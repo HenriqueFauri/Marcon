@@ -46,7 +46,10 @@ export type Pedido =
   | { tipo: "reordenarSequencias"; ids: string[] }
   | { tipo: "salvarPasso"; id?: string; sequenciaId: string; fonte: string; texto: string; respostaId: string; midiaId: string }
   | { tipo: "apagarPasso"; id: string }
-  | { tipo: "reordenarPassos"; sequenciaId: string; ids: string[] };
+  | { tipo: "reordenarPassos"; sequenciaId: string; ids: string[] }
+  // área WhatsApp (0077): coração no painel e barra de favoritos acima da caixa do WhatsApp
+  | { tipo: "favoritar"; qual: "mensagem" | "midia" | "sequencia"; id: string; favorito: boolean }
+  | { tipo: "favoritos" };
 
 export type Resposta<T = unknown> = { ok: true; dados: T } | { ok: false; erro: string };
 

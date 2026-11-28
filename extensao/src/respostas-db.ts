@@ -3,7 +3,8 @@
 // testar contra o Staging (teste/respostas-staging.ts). Nada aqui lê conversa.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Resposta } from "./mensagens.ts";
-import type { DadosDaConta, RespostaPronta } from "./respostas.ts";
+import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "./respostas.ts";
+import { favoritosDaBarra, juntarItens } from "../../src/lib/itens-whatsapp.ts";
 import type { TipoMidia } from "./midias.ts";
 import type { MidiaResumo, PassoSequencia, Sequencia } from "./sequencias.ts";
 
@@ -55,12 +56,12 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
   // getUser busca no servidor: pega Pix, endereço e telefone que o dono acabou de mudar no app
   const [{ data: usuario }, lista, vitrine, ligadas, seqs, passos, arquivos] = await Promise.all([
     db.auth.getUser(),
-    db.from("respostas_prontas").select("id, titulo, texto, atalho, ordem").order("ordem").order("created_at"),
+    db.from("respostas_prontas").select("id, titulo, texto, atalho, ordem, favorito").order("ordem").order("created_at"),
     linkDaVitrine(db, baseLoja),
     // sem a tabela (banco sem a 0074) ou com erro, as respostas seguem sem mídia
     db.from("midias").select("id, tipo, titulo, resposta_id").not("resposta_id", "is", null).order("created_at"),
     // sem as tabelas (banco sem a 0076) ou com erro, as respostas seguem sem sequências
-    db.from("sequencias").select("id, titulo, ordem").order("ordem").order("created_at"),
+    db.from("sequencias").select("id, titulo, ordem, favorito").order("ordem").order("created_at"),
     db.from("sequencia_passos").select("id, sequencia_id, ordem, texto, resposta_id, midia_id").order("ordem").order("created_at"),
     db.from("midias").select("id, tipo, titulo").limit(200),
   ]);
@@ -83,5 +84,50 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
       passos: seqs.error || passos.error ? [] : ((passos.data ?? []) as PassoSequencia[]),
       arquivos: arquivos.error ? [] : ((arquivos.data ?? []) as MidiaResumo[]),
     },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Barra de favoritos (acima da caixa do WhatsApp): mensagens com o texto já preenchido e arquivos.
+// Sequência fica de fora (avança no painel, passo a passo). Leve: só o que é favorito.
+
+export interface FavoritoDaBarra {
+  tipo: "mensagem" | TipoMidia;
+  id: string;
+  titulo: string;
+  // mensagem: o texto pronto para a caixa, com as variáveis preenchidas
+  texto?: string;
+}
+
+export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): Promise<Resposta<FavoritoDaBarra[]>> {
+  const { data: sessao } = await db.auth.getSession();
+  if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
+  const [{ data: usuario }, respostas, midias, vitrine] = await Promise.all([
+    db.auth.getUser(),
+    db.from("respostas_prontas").select("id, titulo, texto, atalho").eq("favorito", true).order("ordem").order("created_at").limit(30),
+    db.from("midias").select("id, tipo, titulo, nome_arquivo").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
+    linkDaVitrine(db, baseLoja),
+  ]);
+  if (respostas.error && midias.error) return { ok: false, erro: "Não deu para carregar os favoritos." };
+  const meta = (usuario.user?.user_metadata ?? sessao.session.user.user_metadata ?? {}) as Record<string, unknown>;
+  const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+  const dados: DadosDaConta = {
+    negocio: texto(meta.nome_negocio),
+    pix: texto(meta.empresa_pix),
+    endereco: texto(meta.empresa_endereco),
+    telefone: texto(meta.empresa_telefone),
+    vitrine,
+  };
+  const msgs = (respostas.data ?? []) as { id: string; titulo: string; texto: string; atalho: string | null }[];
+  const arqs = (midias.data ?? []) as { id: string; tipo: TipoMidia; titulo: string; nome_arquivo: string }[];
+  const itens = favoritosDaBarra(juntarItens(msgs.map((m) => ({ ...m, favorito: true })), arqs.map((m) => ({ ...m, favorito: true })), []));
+  const porId = new Map(msgs.map((m) => [m.id, m]));
+  return {
+    ok: true,
+    dados: itens.map((i) =>
+      i.tipo === "mensagem"
+        ? { tipo: "mensagem", id: i.id, titulo: i.titulo, texto: preencherVariaveis(porId.get(i.id)?.texto ?? "", dados) }
+        : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo },
+    ),
   };
 }

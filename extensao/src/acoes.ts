@@ -1,0 +1,202 @@
+// O que um clique do dono faz com um item, igual no painel e na barra de favoritos: inserir o texto na
+// caixa do WhatsApp, abrir a prévia do anexo ou mandar UM áudio de voz para a conversa aberta.
+// Nada sai sem o clique do dono; o áudio, por padrão, ainda pergunta o nome da conversa.
+import { pedir, type Pedido, type ResultadoAnexar } from "./mensagens.ts";
+import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
+import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
+import { lerAjustes } from "./ajustes.ts";
+import { avisar, h } from "./ui.ts";
+
+// Texto vazio (resposta em que toda linha usa um dado que a conta não tem): avisa e não insere.
+export const SEM_TEXTO = "Falta dado na conta para esta mensagem. Preencha em Configurações, no Marcon.";
+
+export async function copiar(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    const t = h("textarea", {});
+    t.value = texto;
+    t.style.cssText = "position:fixed;opacity:0";
+    document.body.append(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    return ok;
+  }
+}
+
+// Inserir na caixa do WhatsApp (sem enviar). Sem a caixa, copia para o dono colar.
+// true quando o texto entrou ou foi copiado.
+export async function inserirNaConversa(texto: string, aoPerderSessao?: (erro: string) => void): Promise<boolean> {
+  if (!texto.trim()) {
+    avisar(SEM_TEXTO, true);
+    return false;
+  }
+  const r = await pedir<string>({ tipo: "inserir", texto });
+  if (r.ok) {
+    avisar(r.dados);
+    return true;
+  }
+  if (r.erro.includes("sessão") && aoPerderSessao) {
+    aoPerderSessao(r.erro);
+    return false;
+  }
+  // Plano B automático: o texto já vai para a área de transferência.
+  const copiou = await copiar(texto);
+  avisar(copiou ? `${r.erro} Já copiei o texto: clique na caixa e cole.` : r.erro, true);
+  return copiou;
+}
+
+// Plano B do Anexar: salva o arquivo no computador para o dono arrastar para a conversa
+export function baixarArquivo(a: ArquivoAnexo) {
+  const url = URL.createObjectURL(new Blob([deBase64(a.base64)], { type: a.mime }));
+  const link = h("a", { href: url, download: a.nome });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// Anexar: o arquivo vai para a prévia de anexo do WhatsApp. Quem envia é o dono, na prévia.
+// true quando a prévia abriu.
+export async function anexarComBotao(p: Pedido, botao: HTMLButtonElement, aoPerderSessao?: (erro: string) => void): Promise<boolean> {
+  if (botao.disabled) return false;
+  // botão de texto mostra "Anexando..."; miniatura de foto e chip só escurecem (classe ocupado)
+  const antes = [...botao.childNodes];
+  const deTexto = botao.children.length === 0;
+  botao.disabled = true;
+  if (deTexto) botao.textContent = "Anexando...";
+  else botao.classList.add("ocupado");
+  const r = await pedir<ResultadoAnexar>(p);
+  botao.disabled = false;
+  botao.classList.remove("ocupado");
+  if (deTexto) botao.replaceChildren(...antes);
+  if (!r.ok) {
+    if (r.erro.includes("sessão") && aoPerderSessao) aoPerderSessao(r.erro);
+    else avisar(r.erro, true);
+    return false;
+  }
+  if (r.dados.anexou) {
+    avisar(r.dados.mensagem);
+    return true;
+  }
+  const arquivo = r.dados.arquivo;
+  avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
+  return false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Áudio de voz: converte para OGG/Opus aqui, pergunta qual conversa está aberta no WhatsApp, mostra o
+// nome para o dono confirmar e só então manda UM áudio de voz nela. Sem prévia: o clique em Enviar
+// da confirmação é o envio. Um por vez (os botões ficam travados até voltar). Com "Perguntar antes
+// de enviar áudio" desligado nos Ajustes, o clique no áudio já é o envio, para a conversa aberta.
+
+let vozOcupada = false;
+
+// Confirmação por cima da página com o nome da conversa. true só no clique em Enviar.
+export function confirmarEnvio(nome: string, titulo: string, rascunho: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const fundo = h("div", { class: "confirmar-fundo" });
+    // o nome da conversa aberta fica no próprio botão: o clique manda para quem está escrito nele
+    const enviar = h("button", { class: "btn btn-principal botao-para", type: "button" }, `Enviar para ${nome.length > 40 ? `${nome.slice(0, 39)}…` : nome}`);
+    const cancelar = h("button", { class: "btn btn-secundario", type: "button" }, "Cancelar");
+    const fechar = (ok: boolean) => {
+      fundo.remove();
+      document.removeEventListener("keydown", tecla);
+      resolve(ok);
+    };
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar(false);
+    enviar.addEventListener("click", () => fechar(true));
+    cancelar.addEventListener("click", () => fechar(false));
+    fundo.append(
+      h(
+        "div",
+        { class: "confirmar", role: "dialog", "aria-modal": "true", "aria-label": "Confirmar envio do áudio de voz" },
+        h("strong", {}, "Enviar áudio de voz?"),
+        h("span", { class: "detalhe" }, titulo),
+        h("span", { class: "confirmar-para" }, "Para: ", h("b", {}, nome)),
+        h("span", { class: "detalhe" }, "Vai direto para a conversa, como mensagem de voz."),
+        rascunho ? h("span", { class: "confirmar-aviso" }, "Tem texto na caixa de mensagem que ainda não saiu. Se enviar agora, o áudio chega antes dele.") : null,
+        enviar,
+        cancelar,
+      ),
+    );
+    document.body.append(fundo);
+    document.addEventListener("keydown", tecla);
+    cancelar.focus();
+  });
+}
+
+export async function enviarAudioDeVoz(
+  titulo: string,
+  obterBytes: () => Promise<ArrayBuffer | string>,
+  botao: HTMLButtonElement,
+  aoPerderSessao?: (erro: string) => void,
+  // a barra de favoritos cresce para mostrar a confirmação e volta ao tamanho no fim
+  aoConfirmar?: { abrir: () => void; fechar: () => void },
+): Promise<boolean> {
+  if (vozOcupada) {
+    avisar("Termine o áudio anterior primeiro.", true);
+    return false;
+  }
+  if (!codificaOpus()) {
+    avisar("Este navegador não converte áudio para mensagem de voz. Use o Brave ou o Chrome atualizado.", true);
+    return false;
+  }
+  vozOcupada = true;
+  const antes = [...botao.childNodes];
+  const deTexto = botao.children.length === 0;
+  const rotulo = (t: string) => (deTexto ? (botao.textContent = t) : botao.classList.add("ocupado"));
+  botao.disabled = true;
+  const voltar = () => {
+    vozOcupada = false;
+    botao.disabled = false;
+    botao.classList.remove("ocupado");
+    if (deTexto) botao.replaceChildren(...antes);
+  };
+  try {
+    rotulo("Preparando...");
+    const [bytes, ajustes] = await Promise.all([obterBytes(), lerAjustes()]);
+    if (typeof bytes === "string") {
+      if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
+      else avisar(bytes, true);
+      return false;
+    }
+    let ogg: Uint8Array;
+    try {
+      ogg = (await paraOggOpus(bytes)).ogg;
+    } catch (e) {
+      avisar((e as Error)?.message === "longo" ? "Áudio longo demais para mensagem de voz (até 15 minutos)." : "Não deu para converter esse áudio para mensagem de voz.", true);
+      return false;
+    }
+    const c = await pedir<{ id: string; nome: string; rascunho?: boolean }>({ tipo: "conversaAberta" });
+    if (!c.ok) {
+      avisar(c.erro, true);
+      return false;
+    }
+    if (ajustes.perguntarAudio) {
+      rotulo("Confirme...");
+      aoConfirmar?.abrir();
+      const sim = await confirmarEnvio(c.dados.nome, titulo, c.dados.rascunho === true);
+      aoConfirmar?.fechar();
+      if (!sim) return false;
+    }
+    rotulo("Enviando...");
+    const r = await pedir<string>({ tipo: "enviarVoz", conversa: c.dados.id, base64: paraBase64(ogg) });
+    if (!r.ok) {
+      avisar(r.erro, true);
+      return false;
+    }
+    avisar(`Áudio de voz enviado para ${c.dados.nome}.`);
+    return true;
+  } finally {
+    voltar();
+  }
+}
+
+// bytes de um áudio da biblioteca (ou a mensagem de erro)
+export async function bytesDaMidia(id: string): Promise<ArrayBuffer | string> {
+  const r = await pedir<ArquivoAnexo>({ tipo: "arquivoMidia", id });
+  return r.ok ? deBase64(r.dados.base64).buffer : r.erro;
+}

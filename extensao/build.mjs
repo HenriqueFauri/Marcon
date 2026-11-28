@@ -25,6 +25,7 @@ if (args.includes("--simulacao")) {
       simulacao: join(aqui, "teste", "simulacao.ts"),
       "chrome-falso": join(aqui, "teste", "chrome-falso.ts"),
       painel: join(aqui, "src", "painel.ts"),
+      barra: join(aqui, "src", "barra.ts"),
     },
     bundle: true,
     format: "iife",
@@ -37,6 +38,10 @@ if (args.includes("--simulacao")) {
   cpSync(join(aqui, "src", "painel.css"), join(saida, "painel.css"));
   cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
   copiarFontes(saida);
+  writeFileSync(
+    join(saida, "barra.html"),
+    readFileSync(join(aqui, "src", "barra.html"), "utf8").replace('<script src="barra.js">', '<script src="chrome-falso.js"></script>\n    <script src="barra.js">'),
+  );
   writeFileSync(
     join(saida, "painel.html"),
     readFileSync(join(aqui, "src", "painel.html"), "utf8").replace('<script src="painel.js">', '<script src="chrome-falso.js"></script>\n    <script src="painel.js">'),
@@ -123,6 +128,7 @@ await build({
 await build({
   entryPoints: {
     painel: join(aqui, "src", "painel.ts"),
+    barra: join(aqui, "src", "barra.ts"),
     conteudo: join(aqui, "src", "conteudo.ts"),
     retorno: join(aqui, "src", "retorno.ts"),
     microfone: join(aqui, "src", "microfone.ts"),
@@ -137,7 +143,7 @@ await build({
   outdir: saida,
   define,
 });
-for (const f of ["painel.html", "painel.css", "retorno.html", "microfone.html"]) cpSync(join(aqui, "src", f), join(saida, f));
+for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html", "microfone.html"]) cpSync(join(aqui, "src", f), join(saida, f));
 cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
 copiarFontes(saida);
 // WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas só para o áudio de voz (pagina.ts)
@@ -150,7 +156,7 @@ const manifesto = {
   manifest_version: 3,
   name: cfg.nome,
   version,
-  description: "Busca produtos do Marcon e coloca texto, fotos e PDFs na conversa do WhatsApp Web para você enviar; o áudio de voz sai depois de você confirmar.",
+  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web para você enviar; o áudio de voz sai depois de você confirmar.",
   key, // ID fixo: o mesmo em todo computador, para a URL de retorno do login não mudar
   icons: icones,
   action: { default_title: cfg.nome, default_icon: icones },
@@ -169,6 +175,8 @@ const manifesto = {
     // painel embutido, só para o navegador sem painel lateral
     // (só a página: o que ela carrega vem da própria extensão e não precisa ficar exposto)
     { resources: ["painel.html"], matches: ["https://web.whatsapp.com/*"] },
+    // barra de favoritos acima da caixa de mensagem (a página carrega o resto da própria extensão)
+    { resources: ["barra.html"], matches: ["https://web.whatsapp.com/*"] },
     // volta do login com Google pela aba (plano B)
     { resources: ["retorno.html"], matches: [`${define.__SUPABASE_URL__.slice(1, -1)}/*`, "https://accounts.google.com/*"] },
   ],

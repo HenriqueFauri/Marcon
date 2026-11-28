@@ -118,7 +118,7 @@ svg.icone { flex: none; }
 .texto-perigo { border: 0; background: transparent; color: var(--danger); font: inherit; font-size: 15px; cursor: pointer; padding: 8px 16px; text-align: left; }
 
 /* Abas: o Segmentos do app (pílula cinza, a ativa em branco) */
-.abas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
 .abas button { border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; padding: 8px 4px; cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .abas button:hover { color: var(--ink); }
 .abas button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
@@ -313,3 +313,57 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .btn-perigo:hover:not(:disabled) { filter: brightness(1.05); }
 .linha.detalhe { margin: 0; }
 .grupo-rodape.estado-aviso { color: var(--warning); }
+
+/* Barra de favoritos (barra.html, num quadro acima da caixa do WhatsApp). Fundo transparente: só os
+   chips aparecem; avisos e a confirmação do áudio sobem por cima da conversa quando o quadro cresce. */
+html:has(body.corpo-barra), body.corpo-barra { background: transparent; height: 100%; overflow: hidden; }
+body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
+.barra { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 0 8px 6px; }
+.barra .aviso { position: static; margin: 0 4px; }
+.linha-barra { display: flex; align-items: center; gap: 4px; height: 40px; padding: 4px 4px 4px 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line), 0 2px 8px rgba(0, 0, 0, 0.08); }
+.chips-barra { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.chips-barra::-webkit-scrollbar { display: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; border: 0; border-radius: 999px; background: var(--fill); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px 6px 10px; cursor: pointer; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover:not(:disabled) { background: var(--fill-strong); }
+.chip:disabled, .chip.ocupado { opacity: 0.55; cursor: progress; }
+.chip svg { color: var(--brand-text); }
+.barra-vazia { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.esconder-barra { width: 30px; height: 30px; flex: none; }
+.corpo-barra .confirmar-fundo { align-items: flex-end; padding: 8px; background: transparent; }
+
+/* Interruptor (switch verde do iOS, como o Interruptor do app) */
+.interruptor { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; cursor: pointer; }
+.interruptor .info { gap: 2px; }
+.interruptor input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.interruptor .trilho { flex: none; position: relative; width: 51px; height: 31px; border-radius: 999px; background: var(--fill-strong); transition: background-color 0.15s; }
+.interruptor .trilho::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); transition: transform 0.15s; }
+.interruptor input:checked + .trilho { background: var(--positive); }
+.interruptor input:checked + .trilho::after { transform: translateX(20px); }
+.interruptor input:focus-visible + .trilho { box-shadow: 0 0 0 4px rgba(212, 95, 48, 0.3); }
+.interruptor.compacto { padding: 4px 4px 4px 16px; }
+.interruptor.compacto .nome { font-size: 15px; }
+
+/* Lista única de itens: filtros por tipo (duas fileiras de três) e coração */
+.filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 16px; background: var(--fill); }
+.filtros button { border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 4px; cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filtros button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.linha-filtro { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.linha-filtro .interruptor { flex: 1; padding: 0 4px; }
+.coracao { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.coracao:hover { background: var(--fill); }
+.coracao[aria-pressed="true"] { color: var(--brand-text); }
+.coracao[aria-pressed="true"] svg { fill: currentColor; }
+.item { display: flex; gap: 12px; padding: 12px 8px 12px 16px; align-items: flex-start; }
+.capa.icone-tipo { display: flex; align-items: center; justify-content: center; }
+.capa.tipo-mensagem { background: var(--warning-tint); color: var(--warning); }
+.capa.tipo-audio { background: var(--positive-tint); color: var(--positive); }
+.capa.tipo-video, .capa.tipo-imagem { background: var(--danger-tint); color: var(--danger); }
+.capa.tipo-documento { background: var(--fill); color: var(--ink-2); }
+.capa.tipo-sequencia { background: var(--brand-tint); color: var(--brand-text); }
+.menu-adicionar { display: flex; flex-direction: column; }
+.menu-adicionar[hidden] { display: none; }
+
+/* Ajustes (menu da conta) */
+.ajustes-tela { display: flex; flex-direction: column; gap: 28px; }
+.ajustes-tela .tema { margin: 10px 16px; }

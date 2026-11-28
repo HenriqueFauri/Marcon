@@ -3,7 +3,8 @@
 import type { ProdutoBusca } from "../src/formatar.ts";
 import type { Pedido } from "../src/mensagens.ts";
 import type { MidiaPainel } from "../src/midias-db.ts";
-import { ERRO_ATALHO_REPETIDO, conferirResposta, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
+import { ERRO_ATALHO_REPETIDO, conferirResposta, preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
+import { armazenamentoFalso } from "./armazenamento-falso.ts";
 import type { MidiaDaResposta } from "../src/respostas-db.ts";
 import { conferirPasso, conferirTituloSequencia, type PassoSequencia, type Sequencia } from "../src/sequencias.ts";
 import { FORMATOS, conferirArquivo, conferirTituloMidia, tituloDoArquivo } from "../src/midias.ts";
@@ -68,8 +69,12 @@ const base = { path: "dono/x", mime: "application/pdf", resposta_id: null, orige
 const midiasFalsas: MidiaPainel[] = [
   { ...base, id: "m1", tipo: "documento", titulo: "Catálogo de Natal", nome_arquivo: "Catálogo de Natal.pdf", tamanho: 2_300_000 },
   { ...base, id: "m2", tipo: "audio", titulo: "Como funciona a garantia", nome_arquivo: "Como funciona a garantia.m4a", mime: "audio/mp4", tamanho: 310_000, duracao: 42 },
-  { ...base, id: "m3", tipo: "imagem", titulo: "Tabela de medidas", nome_arquivo: "Tabela de medidas.jpg", mime: "image/jpeg", tamanho: 180_000, miniatura: quadrado("#1f7a4d", "T"), resposta_id: "r2" },
+  { ...base, id: "m3", tipo: "imagem", titulo: "Tabela de medidas", nome_arquivo: "Tabela de medidas.jpg", mime: "image/jpeg", tamanho: 180_000, miniatura: quadrado("#1f7a4d", "T"), resposta_id: "r2", favorito: true },
+  // 0077: vídeo MP4 e documento Word
+  { ...base, id: "m4", tipo: "video", titulo: "Vídeo do vestido", nome_arquivo: "Vídeo do vestido.mp4", path: "dono/v.mp4", mime: "video/mp4", tamanho: 6_400_000, duracao: 18 },
+  { ...base, id: "m5", tipo: "documento", titulo: "Contrato de consignado", nome_arquivo: "Contrato de consignado.docx", path: "dono/c.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", tamanho: 52_000 },
 ];
+midiasFalsas[1].favorito = true;
 
 let logado = false;
 let semProdutos = false;
@@ -119,7 +124,7 @@ const ultimo: { texto?: string; anexo?: string; acoes: string[] } = { acoes };
 // estado das respostas e sequências (muda com criar, editar, apagar e ordenar no painel)
 const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDaResposta[]; sequencias: Sequencia[]; passos: PassoSequencia[] } = {
   respostas: [
-    { id: "r1", titulo: "Saudação", atalho: "oi", ordem: 0, texto: "Oi! Aqui é da {negocio}, tudo bem?\nComo posso te ajudar?" },
+    { id: "r1", titulo: "Saudação", atalho: "oi", ordem: 0, favorito: true, texto: "Oi! Aqui é da {negocio}, tudo bem?\nComo posso te ajudar?" },
     { id: "r2", titulo: "Pix", atalho: "pix", ordem: 1, texto: "Pode pagar no Pix.\nChave: {pix}\nAssim que pagar, me manda o comprovante." },
     { id: "r3", titulo: "Retirada", atalho: "retirada", ordem: 2, texto: "Dá pra retirar aqui.\nEndereço: {endereco}\nMe avisa o horário." },
     { id: "r4", titulo: "Ainda disponível", atalho: "disponivel", ordem: 3, texto: "Tá disponível, sim!\nVeja mais coisas na loja: {vitrine}" },
@@ -129,7 +134,7 @@ const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDa
   midias: [{ id: "m3", tipo: "imagem", titulo: "Tabela de medidas", resposta_id: "r2" }],
   // parte 4: "Primeiro contato" tem um passo de texto com arquivo e um passo vazio (arquivo apagado)
   sequencias: [
-    { id: "s1", titulo: "Primeiro contato", ordem: 0 },
+    { id: "s1", titulo: "Primeiro contato", ordem: 0, favorito: true },
     { id: "s2", titulo: "Fechar venda", ordem: 1 },
   ],
   passos: [
@@ -240,6 +245,24 @@ function gestao(p: Pedido): unknown {
       if (!m) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
       m.resposta_id = p.respostaId;
       return { ok: true, dados: null };
+    }
+    case "favoritar": {
+      const lista: { id: string; favorito?: boolean }[] = p.qual === "mensagem" ? conta.respostas : p.qual === "midia" ? midiasFalsas : conta.sequencias;
+      const x = lista.find((y) => y.id === p.id);
+      if (!x) return { ok: false, erro: "Item não encontrado. Atualize a lista." };
+      x.favorito = p.favorito;
+      return { ok: true, dados: null };
+    }
+    case "favoritos": {
+      const msgs = [...conta.respostas].sort((a, b) => a.ordem - b.ordem).filter((r) => r.favorito);
+      const arqs = midiasFalsas.filter((m) => m.favorito);
+      return {
+        ok: true,
+        dados: [
+          ...msgs.map((r) => ({ tipo: "mensagem", id: r.id, titulo: r.titulo, texto: preencherVariaveis(r.texto, conta.dados) })),
+          ...arqs.map((m) => ({ tipo: m.tipo, id: m.id, titulo: m.titulo })),
+        ],
+      };
     }
     case "apagarMidia": {
       const n = midiasFalsas.findIndex((x) => x.id === p.id);
@@ -371,5 +394,5 @@ function responder(p: Pedido): unknown {
     lastError: undefined,
     sendMessage: (p: Pedido, cb: (r: unknown) => void) => setTimeout(() => cb(responder(p)), 80),
   },
-  storage: { onChanged: { addListener: () => {} } },
+  storage: armazenamentoFalso,
 };

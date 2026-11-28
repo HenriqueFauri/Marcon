@@ -3,12 +3,15 @@
 // 2) coloca uma foto ou PDF na prévia de anexo do WhatsApp (sem enviar);
 // 3) diz o nome da conversa aberta e, depois do clique do dono em "Enviar áudio de voz" confirmado
 //    para essa conversa, manda UM áudio de voz por pagina.ts (mundo da página, WA-JS);
-// 4) no navegador sem painel lateral, mostra ou esconde o painel embutido.
-// Não lê mensagens, não observa a página, não fala com servidor nenhum.
+// 4) no navegador sem painel lateral, mostra ou esconde o painel embutido;
+// 5) põe a barra de favoritos (página da própria extensão, num quadro) acima da caixa de mensagem,
+//    olhando só onde fica o rodapé da conversa aberta (barra-aba.ts).
+// Não lê mensagens, não fala com servidor nenhum.
 import { acharCaixa, inserirTexto } from "./inserir.ts";
 import { anexarArquivo, montarArquivo } from "./anexar.ts";
 import { falarComPagina } from "./voz.ts";
 import type { PedidoAba } from "./mensagens.ts";
+import { iniciarBarra } from "./barra-aba.ts";
 
 const ID_PAINEL = "marcon-painel-embutido";
 
@@ -76,3 +79,5 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
   }
   return false;
 });
+
+iniciarBarra();
