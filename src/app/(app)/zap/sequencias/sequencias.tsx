@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Grupo, Interruptor, Segmentado } from "@/components/ajustes";
+import { Grupo, Interruptor } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
 import { IconDuplicar, IconList, IconMensagem, IconPencil, IconPlus } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, btnGhost, btnPrimary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { EmptyState, Field, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
 import { filtrarMidias, rotuloDaMidia, type TipoMidia } from "@/lib/midias";
 import { filtrarRespostas, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
 import {
@@ -290,7 +290,7 @@ function Detalhe({
   const [ordem, setOrdem] = useState(daSequencia);
   const [editandoNome, setEditandoNome] = useState(false);
   // seletor de item: para um passo novo (null) ou para trocar o item de um passo
-  const [escolhendo, setEscolhendo] = useState<{ passo: PassoSequencia | null } | null>(null);
+  const [escolhendo, setEscolhendo] = useState<{ passo: PassoSequencia | null; parte: Parte } | null>(null);
   const [aberto, setAberto] = useState<PassoSequencia | null>(null);
 
   const preencher = (t: string) => preencherVariaveis(t, dados);
@@ -359,7 +359,7 @@ function Detalhe({
           title="Nenhum passo ainda"
           description="Cada passo é uma mensagem, um áudio, uma foto ou vídeo, ou um documento que você já salvou."
           action={
-            <button type="button" onClick={() => setEscolhendo({ passo: null })} className={btnPrimary}>
+            <button type="button" onClick={() => setEscolhendo({ passo: null, parte: "tudo" })} className={btnPrimary}>
               Adicionar passo
             </button>
           }
@@ -399,7 +399,7 @@ function Detalhe({
         (cheio ? (
           <p className="px-4 text-[13px] text-ink-muted">Limite de {LIMITE_PASSOS} passos por sequência.</p>
         ) : (
-          <button type="button" onClick={() => setEscolhendo({ passo: null })} className={`${btnPrimary} w-full sm:w-auto sm:self-start`}>
+          <button type="button" onClick={() => setEscolhendo({ passo: null, parte: "tudo" })} className={`${btnPrimary} w-full sm:w-auto sm:self-start`}>
             <IconPlus width={17} height={17} />
             Adicionar passo
           </button>
@@ -426,11 +426,12 @@ function Detalhe({
         {editandoNome && <EditorNome sequencia={{ ...sequencia, favorito }} fechar={() => setEditandoNome(false)} />}
       </Modal>
 
-      <Modal open={escolhendo !== null} onClose={() => setEscolhendo(null)} title={escolhendo?.passo ? "Trocar o item do passo" : "Adicionar passo"} size="lg" folha>
+      <Modal open={escolhendo !== null} onClose={() => setEscolhendo(null)} title={!escolhendo?.passo ? "Adicionar passo" : escolhendo.parte === "texto" ? "Trocar o texto do passo" : escolhendo.parte === "arquivo" ? "Trocar o arquivo do passo" : "Trocar o item do passo"} size="lg" folha>
         {escolhendo && (
           <Seletor
             sequenciaId={sequencia.id}
             passo={escolhendo.passo}
+            parte={escolhendo.parte}
             mensagens={mensagens}
             arquivos={arquivos}
             miniaturas={miniaturas}
@@ -450,7 +451,7 @@ function Detalhe({
             mensagens={mensagens}
             arquivos={arquivos}
             dados={dados}
-            trocar={() => setEscolhendo({ passo: aberto })}
+            trocar={(parte) => setEscolhendo({ passo: aberto, parte })}
             fechar={() => setAberto(null)}
           />
         )}
@@ -473,7 +474,7 @@ function VerPasso({
   mensagens: MensagemResumo[];
   arquivos: ArquivoResumo[];
   dados: DadosDaConta;
-  trocar: () => void;
+  trocar: (parte: Parte) => void;
   fechar: () => void;
 }) {
   const router = useRouter();
@@ -481,6 +482,9 @@ function VerPasso({
   const texto = bruto ? preencherVariaveis(bruto, dados) : "";
   const arquivo = passo.midia_id ? arquivos.find((a) => a.id === passo.midia_id) : undefined;
   const detalhe = detalheDoPasso(passo, mensagens, arquivos);
+  // passo com texto e arquivo (feito antes ou no painel): troca cada metade sem perder a outra
+  const temTexto = !!bruto;
+  const temArquivo = !!arquivo;
   return (
     <div className="flex flex-col gap-6">
       <Grupo rodape={detalhe || "O item deste passo foi apagado. Troque por outro ou apague o passo."}>
@@ -489,9 +493,20 @@ function VerPasso({
         {arquivo && <p className="text-[15px] text-ink-2">{`${rotuloDaMidia(arquivo)}: ${arquivo.titulo}`}</p>}
       </Grupo>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <button type="button" onClick={trocar} className={`${btnPrimary} w-full sm:w-auto`}>
-          Trocar item
-        </button>
+        {temTexto && temArquivo ? (
+          <>
+            <button type="button" onClick={() => trocar("texto")} className={`${btnPrimary} w-full sm:w-auto`}>
+              Trocar texto
+            </button>
+            <button type="button" onClick={() => trocar("arquivo")} className={`${btnSecondary} w-full sm:w-auto`}>
+              Trocar arquivo
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => trocar("tudo")} className={`${btnPrimary} w-full sm:w-auto`}>
+            Trocar item
+          </button>
+        )}
         <button type="button" onClick={fechar} className={`${btnGhost} w-full sm:w-auto`}>
           Fechar
         </button>
@@ -520,6 +535,7 @@ function VerPasso({
 // Escolher o item do passo entre os já salvos: Mensagem, Áudio, Foto ou vídeo, Documento.
 
 type TipoPasso = "mensagem" | "audio" | "fotos" | "documento";
+type Parte = "tudo" | "texto" | "arquivo";
 
 const TIPOS_PASSO: { valor: TipoPasso; label: string; tipos?: TipoMidia[]; secao: string; vazio: string }[] = [
   { valor: "mensagem", label: "Mensagem", secao: "/zap/mensagens", vazio: "Nenhuma mensagem salva." },
@@ -531,6 +547,7 @@ const TIPOS_PASSO: { valor: TipoPasso; label: string; tipos?: TipoMidia[]; secao
 function Seletor({
   sequenciaId,
   passo,
+  parte,
   mensagens,
   arquivos,
   miniaturas,
@@ -539,6 +556,7 @@ function Seletor({
 }: {
   sequenciaId: string;
   passo: PassoSequencia | null;
+  parte: Parte;
   mensagens: MensagemResumo[];
   arquivos: ArquivoResumo[];
   miniaturas: Record<string, string>;
@@ -548,13 +566,16 @@ function Seletor({
   const router = useRouter();
   const { isPending, run } = useAction();
   const inicialMidia = passo?.midia_id ? arquivos.find((a) => a.id === passo.midia_id) : undefined;
-  const inicial: TipoPasso = inicialMidia && !passo?.resposta_id ? (inicialMidia.tipo === "audio" ? "audio" : inicialMidia.tipo === "documento" ? "documento" : "fotos") : "mensagem";
+  const doArquivo: TipoPasso = inicialMidia?.tipo === "audio" ? "audio" : inicialMidia?.tipo === "documento" ? "documento" : "fotos";
+  const inicial: TipoPasso = parte === "texto" ? "mensagem" : parte === "arquivo" ? doArquivo : inicialMidia && !passo?.resposta_id && !passo?.texto ? doArquivo : "mensagem";
+  // trocar só o texto: só mensagens; só o arquivo: só arquivos
+  const opcoes = TIPOS_PASSO.filter((t) => (parte === "texto" ? t.valor === "mensagem" : parte === "arquivo" ? t.valor !== "mensagem" : true));
   const [tipo, setTipo] = useState<TipoPasso>(inicial);
   const [busca, setBusca] = useState("");
   const cfg = TIPOS_PASSO.find((t) => t.valor === tipo)!;
 
   function escolher(item: { tipo: "mensagem" | "midia"; id: string }) {
-    run(() => salvarPassoComItem(sequenciaId, item, passo?.id), {
+    run(() => salvarPassoComItem(sequenciaId, item, passo?.id, parte), {
       onSuccess: () => {
         fechar();
         router.refresh();
@@ -569,15 +590,32 @@ function Seletor({
 
   return (
     <div className="flex flex-col gap-4">
-      <Segmentado
-        valor={tipo}
-        opcoes={TIPOS_PASSO.map((t) => ({ valor: t.valor, label: t.label }))}
-        onMudar={(v) => {
-          setTipo(v);
-          setBusca("");
-        }}
-        rotulo="Tipo do passo"
-      />
+      {opcoes.length > 1 && (
+        // como o Segmentado do app, em duas fileiras no celular para os rótulos caberem inteiros
+        <div
+          role="radiogroup"
+          aria-label="Tipo do passo"
+          className={`grid gap-0.5 rounded-2xl bg-fill p-[3px] sm:rounded-full ${opcoes.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+        >
+          {opcoes.map((o) => (
+            <button
+              key={o.valor}
+              type="button"
+              role="radio"
+              aria-checked={tipo === o.valor}
+              onClick={() => {
+                setTipo(o.valor);
+                setBusca("");
+              }}
+              className={`truncate rounded-xl px-2 py-2 text-[13px] transition sm:rounded-full ${
+                tipo === o.valor ? "bg-surface font-semibold text-ink shadow-sm" : "font-medium text-ink-2 hover:text-ink"
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
       {vazio ? (
         <p className="px-1 text-[15px] text-ink-muted">
           {cfg.vazio}{" "}

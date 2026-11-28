@@ -10,7 +10,6 @@ import { AvisoPlano } from "@/components/aviso-plano";
 import { AvisoOffline } from "@/components/aviso-offline";
 import { rotuloDaSituacao, situacaoDaAssinatura } from "@/lib/assinatura";
 import { adminConfirmado, ehAdmin } from "@/lib/admin";
-import { lerUsoWhatsapp, temAlgumItem } from "@/lib/itens-whatsapp";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const supabase = await createClient();
@@ -24,14 +23,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // conta nova abrindo o app pela primeira vez: avisa o admin (depois da resposta, sem atrasar a tela)
   after(() => avisarContaNova(user));
 
-  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: usoWhatsapp }] = await Promise.all([
+  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: temMensagem }, { data: temArquivo }, { data: temSequencia }] = await Promise.all([
     supabase.from("parcelas_com_status").select("id", { count: "exact", head: true }).neq("status", "pago"),
     supabase.from("vitrine_pedidos").select("id", { count: "exact", head: true }).eq("status", "novo"),
     supabase.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em").maybeSingle(),
     // só para o aviso do fim do teste dizer que a vitrine sai do ar (RLS: só a do dono)
     supabase.from("vitrines").select("ativa").maybeSingle(),
-    // área WhatsApp no menu: a extensão por enquanto é só do dono (admin) e de quem já tem itens
-    supabase.rpc("uso_whatsapp"),
+    // área WhatsApp no menu: a extensão por enquanto é só do dono (admin) e de quem já tem itens.
+    // Só "existe algum?", pelo índice do dono (o uso completo fica nas páginas da área).
+    supabase.from("respostas_prontas").select("id").limit(1),
+    supabase.from("midias").select("id").limit(1),
+    supabase.from("sequencias").select("id").limit(1),
   ]);
   const situacao = situacaoDaAssinatura(assinaturaRow, user.created_at);
   const plano = rotuloDaSituacao(situacao);
@@ -39,7 +41,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const planoCabecalho = situacao.tipo === "pendente" && situacao.contaComo ? rotuloDaSituacao({ ...situacao, tipo: situacao.contaComo }) : plano;
   const contagens = { "/contas-a-receber": parcelasAbertas ?? 0, "/vitrine": pedidosNovos ?? 0 };
   const admin = await adminConfirmado(user);
-  const whatsapp = ehAdmin(user) || temAlgumItem(lerUsoWhatsapp(usoWhatsapp));
+  const whatsapp = ehAdmin(user) || [temMensagem, temArquivo, temSequencia].some((l) => (l?.length ?? 0) > 0);
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
   const nome =

@@ -131,7 +131,9 @@ $$;
 revoke execute on function preparar_midia() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- 3. Uso da conta na área WhatsApp. Roda com a RLS de quem chama: só conta o que é dele.
+-- 3. Uso da conta na área WhatsApp. Roda com a RLS de quem chama: só conta o que é dele. O espaço
+--    vem de midias_uso_storage(), que lê storage.objects: chamada uma vez só, e só nas páginas da área
+--    (o menu do app confere só se existe algum item, pelo índice do dono).
 
 create or replace function uso_whatsapp() returns jsonb
 language sql
@@ -146,9 +148,10 @@ as $$
     'imagens', (select count(*) from midias where owner_id = auth.uid() and tipo = 'imagem'),
     'videos', (select count(*) from midias where owner_id = auth.uid() and tipo = 'video'),
     'documentos', (select count(*) from midias where owner_id = auth.uid() and tipo = 'documento'),
-    'bytes', (select u.bytes from midias_uso_storage() u),
-    'arquivos_storage', (select u.arquivos from midias_uso_storage() u)
+    'bytes', u.bytes,
+    'arquivos_storage', u.arquivos
   )
+  from midias_uso_storage() u
   where auth.uid() is not null
 $$;
 

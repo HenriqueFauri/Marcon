@@ -60,8 +60,8 @@ const TABELAS = { mensagem: "respostas_prontas", midia: "midias", sequencia: "se
 
 export async function marcarFavorito(qual: keyof typeof TABELAS, id: string, favorito: boolean): Promise<ActionResult> {
   try {
+    if (!Object.hasOwn(TABELAS, qual) || !ehUuid(id)) return { ok: false, error: "Item não encontrado." };
     const tabela = TABELAS[qual];
-    if (!tabela || !ehUuid(id)) return { ok: false, error: "Item não encontrado." };
     const { supabase, user } = await usuario();
     if (!user) return SEM_SESSAO;
     const { data, error } = await supabase.from(tabela).update({ favorito: favorito === true }).eq("id", id).select("id");
@@ -460,11 +460,22 @@ export async function reordenarSequencias(ids: string[]): Promise<ActionResult> 
 }
 
 // Passo escolhido entre os itens salvos: uma mensagem ou um arquivo. Com passoId, troca o item do
-// passo (mantém a posição). O banco confere que a sequência, a mensagem e o arquivo são da conta.
-export async function salvarPassoComItem(sequenciaId: string, item: { tipo: "mensagem" | "midia"; id: string }, passoId?: string): Promise<ActionResult> {
+// passo (mantém a posição). Passo com texto e arquivo (criado antes, ou pelo painel) troca só a
+// metade escolhida (parte "texto" ou "arquivo"); o resto fica. O banco confere que a sequência, a
+// mensagem e o arquivo são da conta.
+export async function salvarPassoComItem(
+  sequenciaId: string,
+  item: { tipo: "mensagem" | "midia"; id: string },
+  passoId?: string,
+  parte: "tudo" | "texto" | "arquivo" = "tudo",
+): Promise<ActionResult> {
   try {
     if (!ehUuid(sequenciaId)) return { ok: false, error: "Sequência não encontrada." };
     if (passoId && !ehUuid(passoId)) return { ok: false, error: "Passo não encontrado." };
+    if (parte !== "tudo" && parte !== "texto" && parte !== "arquivo") return { ok: false, error: "Passo não encontrado." };
+    if ((parte === "texto" && item?.tipo !== "mensagem") || (parte === "arquivo" && item?.tipo !== "midia")) {
+      return { ok: false, error: "Escolha o item do mesmo tipo." };
+    }
     const conferido = conferirPasso(
       item?.tipo === "mensagem"
         ? { fonte: "resposta", texto: "", respostaId: item.id, midiaId: "" }
@@ -475,7 +486,13 @@ export async function salvarPassoComItem(sequenciaId: string, item: { tipo: "men
     if (!user) return SEM_SESSAO;
 
     if (passoId) {
-      const { data, error } = await supabase.from("sequencia_passos").update(conferido.dados).eq("id", passoId).eq("sequencia_id", sequenciaId).select("id");
+      const mudancas =
+        parte === "texto"
+          ? { resposta_id: conferido.dados.resposta_id, texto: null }
+          : parte === "arquivo"
+            ? { midia_id: conferido.dados.midia_id }
+            : conferido.dados;
+      const { data, error } = await supabase.from("sequencia_passos").update(mudancas).eq("id", passoId).eq("sequencia_id", sequenciaId).select("id");
       if (error) return falha(error);
       if (!data || data.length === 0) return { ok: false, error: "Passo não encontrado." };
       atualizar();
