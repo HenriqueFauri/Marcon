@@ -476,7 +476,7 @@ begin
       execute 'reset role';
 
       -- bucket privado, com limite por arquivo e tipos fechados
-      select (not public and file_size_limit = 10485760 and not ('text/html' = any (allowed_mime_types)))::text into t
+      select (not public and file_size_limit <= 16777216 and not ('text/html' = any (allowed_mime_types)))::text into t
         from storage.buckets where id = 'midias';
       if t = 'true' then oks := oks + 1; else falhas := array_append(falhas, 'bucket midias público, sem limite ou aceitando qualquer tipo'); end if;
     end;
@@ -725,6 +725,142 @@ begin
     pulados := array_append(pulados, '0076 (sequências)');
   end if;
 
+  -- 0077: área WhatsApp. Favorito só do dono; vídeo até 16 MB e o resto até 10 MB, com o tamanho do
+  -- Storage; documentos novos com o tipo conferido; uso_whatsapp só conta o que é da conta; anon nada.
+  if to_regprocedure('uso_whatsapp()') is not null then
+    declare
+      rp_f uuid;
+      sq_f uuid;
+      md_f uuid;
+      md_v uuid;
+      t text;
+      j jsonb;
+      fav boolean;
+    begin
+      execute 'reset role';
+      -- o bloco da 0076 deixou A no limite de 50 sequências: abre espaço para uma
+      delete from sequencias where owner_id = a and titulo ~ '^S[0-9]+$';
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into respostas_prontas (titulo, texto) values ('Fav 0077', 'x') returning id into rp_f;
+      insert into sequencias (titulo) values ('Fav 0077') returning id into sq_f;
+      update respostas_prontas set favorito = true where id = rp_f;
+      update sequencias set favorito = true where id = sq_f;
+      select count(*) into n from respostas_prontas where id = rp_f and favorito;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0077: A não marcou a resposta como favorita'); end if;
+      select count(*) into n from sequencias where id = sq_f and favorito;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0077: A não marcou a sequência como favorita'); end if;
+      execute 'reset role';
+
+      -- arquivos no Storage criados como postgres (o bloco da 0074 deixou a conta com 200 arquivos no envio)
+      insert into storage.objects (bucket_id, name, owner, metadata)
+        values ('midias', a::text || '/' || gen_random_uuid()::text || '.mp4', a, jsonb_build_object('size', 12000000, 'mimetype', 'video/mp4'))
+        returning name into t;
+      execute 'set local role authenticated';
+      insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho, duracao)
+        values ('video', 'Vídeo A', 'v.mp4', t, 'video/mp4', 1, 30) returning id into md_v;
+      select tamanho::text || mime into t from midias where id = md_v;
+      if t = '12000000video/mp4' then oks := oks + 1; else falhas := array_append(falhas, ('0077: vídeo de 12 MB não registrou certo: ' || coalesce(t, 'nada'))); end if;
+      update midias set favorito = true where id = md_v;
+      select count(*) into n from midias where id = md_v and favorito;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0077: A não marcou o arquivo como favorito'); end if;
+      execute 'reset role';
+
+      -- foto de 12 MB: passa no bucket (16 MB) mas não na tabela (10 MB)
+      insert into storage.objects (bucket_id, name, owner, metadata)
+        values ('midias', a::text || '/' || gen_random_uuid()::text || '.jpg', a, jsonb_build_object('size', 12000000, 'mimetype', 'image/jpeg'))
+        returning name into t;
+      execute 'set local role authenticated';
+      begin
+        insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho) values ('imagem', 'Grande', 'g.jpg', t, 'image/jpeg', 1);
+        falhas := array_append(falhas, '0077: foto acima de 10 MB aceita');
+      exception when others then
+        if sqlerrm like '%10 MB%' then oks := oks + 1; else falhas := array_append(falhas, ('0077: foto grande recusada pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+      insert into storage.objects (bucket_id, name, owner, metadata)
+        values ('midias', a::text || '/' || gen_random_uuid()::text || '.mp4', a, jsonb_build_object('size', 16777217, 'mimetype', 'video/mp4'))
+        returning name into t;
+      execute 'set local role authenticated';
+      begin
+        insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho) values ('video', 'Enorme', 'e.mp4', t, 'video/mp4', 1);
+        falhas := array_append(falhas, '0077: vídeo acima de 16 MB aceito');
+      exception when others then
+        if sqlerrm like '%16 MB%' then oks := oks + 1; else falhas := array_append(falhas, ('0077: vídeo grande recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+
+      -- documento do Word entra como documento, com o tipo do Storage; foto declarada como vídeo, não
+      insert into storage.objects (bucket_id, name, owner, metadata)
+        values ('midias', a::text || '/' || gen_random_uuid()::text || '.docx', a,
+          jsonb_build_object('size', 100, 'mimetype', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+        returning name into t;
+      execute 'set local role authenticated';
+      insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho)
+        values ('documento', 'Contrato', 'c.docx', t, 'application/pdf', 1) returning id into md_f;
+      select mime into t from midias where id = md_f;
+      if t like '%wordprocessingml%' then oks := oks + 1; else falhas := array_append(falhas, '0077: documento Word não registrou com o tipo do Storage'); end if;
+      execute 'reset role';
+      insert into storage.objects (bucket_id, name, owner, metadata)
+        values ('midias', a::text || '/' || gen_random_uuid()::text || '.mp4', a, jsonb_build_object('size', 100, 'mimetype', 'image/jpeg'))
+        returning name into t;
+      execute 'set local role authenticated';
+      begin
+        insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho) values ('video', 'Falso', 'f.mp4', t, 'video/mp4', 1);
+        falhas := array_append(falhas, '0077: foto registrada como vídeo');
+      exception when check_violation then oks := oks + 1; end;
+      begin
+        insert into midias (tipo, titulo, nome_arquivo, path, mime, tamanho)
+          values ('documento', 'Exe', 'x.exe', a::text || '/' || gen_random_uuid()::text || '.exe', 'application/pdf', 1);
+        falhas := array_append(falhas, '0077: caminho .exe aceito');
+      exception when others then oks := oks + 1; end;
+      j := uso_whatsapp();
+      if (j ->> 'videos')::int >= 1 and (j ->> 'documentos')::int >= 1 and (j ->> 'mensagens')::int >= 1 and (j ->> 'bytes')::bigint > 0 then
+        oks := oks + 1;
+      else
+        falhas := array_append(falhas, ('0077: uso_whatsapp de A errado: ' || coalesce(j::text, 'nada')));
+      end if;
+      execute 'reset role';
+
+      -- B não marca nem desmarca favorito de A, e o uso dele não conta o de A
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      update respostas_prontas set favorito = false where id = rp_f;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0077: B mexeu no favorito da resposta de A'); end if;
+      update midias set favorito = false where id = md_v;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0077: B mexeu no favorito do arquivo de A'); end if;
+      update sequencias set favorito = false where id = sq_f;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0077: B mexeu no favorito da sequência de A'); end if;
+      select count(*) into n from midias where id = md_v;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0077: B leu o vídeo de A'); end if;
+      j := uso_whatsapp();
+      select count(*) into n from midias where tipo = 'video';
+      if (j ->> 'videos')::int = n then oks := oks + 1; else falhas := array_append(falhas, '0077: uso_whatsapp de B contou o de A'); end if;
+      execute 'reset role';
+      select (select favorito from respostas_prontas where id = rp_f) and (select favorito from midias where id = md_v)
+        and (select favorito from sequencias where id = sq_f) into fav;
+      if fav then oks := oks + 1; else falhas := array_append(falhas, '0077: favoritos de A mudaram depois de B'); end if;
+
+      execute 'set local role anon';
+      begin
+        perform uso_whatsapp();
+        falhas := array_append(falhas, '0077: anon chamou uso_whatsapp');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        update midias set favorito = true;
+        falhas := array_append(falhas, '0077: anon mexeu em midias');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'reset role';
+      select (not public and file_size_limit = 16777216 and 'video/mp4' = any (allowed_mime_types) and not ('text/html' = any (allowed_mime_types)))::text into t
+        from storage.buckets where id = 'midias';
+      if t = 'true' then oks := oks + 1; else falhas := array_append(falhas, '0077: bucket midias sem vídeo, com limite errado ou aceitando HTML'); end if;
+    end;
+  else
+    pulados := array_append(pulados, '0077 (área WhatsApp)');
+  end if;
   if cardinality(falhas) = 0 then
     raise exception 'SEGURANCA OK: % testes passaram. Pulados: %. (resultado, tudo desfeito)', oks, pulados;
   else

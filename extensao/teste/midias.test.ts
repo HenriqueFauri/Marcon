@@ -11,6 +11,8 @@ import {
   formatoDeGravacao,
   formatoDoArquivo,
   LIMITE_ARQUIVO,
+  LIMITE_VIDEO,
+  rotuloDaMidia,
   nomeParaEnvio,
   tituloDoArquivo,
 } from "../src/midias.ts";
@@ -29,19 +31,49 @@ test("formato pelo nome e pelo tipo que o navegador informa", () => {
   assert.equal(formatoDoArquivo("voz.mp4", "audio/mp4"), "m4a");
 });
 
-test("recusa o que o WhatsApp não abre como foto, PDF ou áudio", () => {
-  assert.equal(formatoDoArquivo("video.mp4", "video/mp4"), null);
+test("vídeo MP4 e documentos do escritório entram (0077)", () => {
+  assert.equal(formatoDoArquivo("video.mp4", "video/mp4"), "mp4");
+  assert.equal(formatoDoArquivo("video.mp4", ""), "mp4");
+  assert.equal(formatoDoArquivo("clipe.m4v", "video/mp4"), "mp4");
+  assert.equal(formatoDoArquivo("contrato.docx", ""), "docx");
+  assert.equal(formatoDoArquivo("planilha.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "xlsx");
+  assert.equal(formatoDoArquivo("lista.csv", "application/vnd.ms-excel"), "csv");
+  assert.equal(formatoDoArquivo("leia.txt", "text/plain"), "txt");
+});
+
+test("recusa o que o WhatsApp não abre ou que é arriscado", () => {
+  assert.equal(formatoDoArquivo("video.mov", "video/quicktime"), null);
+  assert.equal(formatoDoArquivo("video.mp4", "video/webm"), null);
   assert.equal(formatoDoArquivo("gravacao.webm", "audio/webm"), null);
-  assert.equal(formatoDoArquivo("planilha.xlsx", "application/vnd.ms-excel"), null);
+  assert.equal(formatoDoArquivo("planilha.xls", "application/vnd.ms-excel"), null);
+  assert.equal(formatoDoArquivo("macro.docm", ""), null);
   assert.equal(formatoDoArquivo("foto.heic", "image/heic"), null);
   assert.equal(formatoDoArquivo("pagina.html", "text/html"), null);
 });
 
-test("confere tamanho antes de enviar", () => {
+test("confere tamanho antes de enviar: 10 MB, vídeo 16 MB", () => {
   assert.deepEqual(conferirArquivo("a.pdf", "application/pdf", 1000), { ok: true, ext: "pdf" });
   assert.equal(conferirArquivo("a.pdf", "application/pdf", 0).ok, false);
   assert.equal(conferirArquivo("a.pdf", "application/pdf", LIMITE_ARQUIVO + 1).ok, false);
   assert.equal(conferirArquivo("a.exe", "", 10).ok, false);
+  assert.deepEqual(conferirArquivo("v.mp4", "video/mp4", LIMITE_ARQUIVO + 1), { ok: true, ext: "mp4" });
+  assert.equal(conferirArquivo("v.mp4", "video/mp4", LIMITE_VIDEO + 1).ok, false);
+  assert.equal(conferirArquivo("f.jpg", "image/jpeg", LIMITE_ARQUIVO + 1).ok, false);
+});
+
+test("lista de um tipo só recusa os outros", () => {
+  assert.equal(conferirArquivo("a.pdf", "application/pdf", 10, ["audio"]).ok, false);
+  assert.match((conferirArquivo("a.pdf", "application/pdf", 10, ["audio"]) as { erro: string }).erro, /áudio/);
+  assert.equal(conferirArquivo("v.mp4", "video/mp4", 10, ["imagem", "video"]).ok, true);
+  assert.equal(conferirArquivo("a.m4a", "audio/mp4", 10, ["imagem", "video"]).ok, false);
+});
+
+test("rótulo do documento pelo tipo", () => {
+  assert.equal(rotuloDaMidia({ tipo: "documento", path: `${DONO}/${ID}.docx` }), "Word");
+  assert.equal(rotuloDaMidia({ tipo: "documento", mime: "text/csv" }), "CSV");
+  assert.equal(rotuloDaMidia({ tipo: "documento" }), "PDF");
+  assert.equal(rotuloDaMidia({ tipo: "video" }), "Vídeo");
+  assert.equal(detalheDaMidia({ tipo: "video", tamanho: 2 * 1024 * 1024, duracao: 75, origem: "arquivo" }), "Vídeo · 1:15 · 2,0 MB");
 });
 
 test("gravação: prefere M4A (AAC), aceita OGG, nunca WebM", () => {

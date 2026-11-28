@@ -27,7 +27,12 @@ export function Modal({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.matches(":modal")) {
+      // aberto já no primeiro desenho (ex.: ?novo=1): o HTML pode chegar com o atributo open, que
+      // mostra o dialog sem ser modal. Tira o atributo (sem disparar o fechar) e abre como modal.
+      if (dialog.open) dialog.removeAttribute("open");
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 

@@ -130,7 +130,7 @@ test("sequência sem passos não tem ação", () => {
 
 test("nome e detalhe do passo nas listas do app", () => {
   assert.equal(tituloDoPasso(passos[3], respostas, midias), "Pix");
-  assert.equal(detalheDoPasso(passos[3], respostas, midias), "Resposta pronta");
+  assert.equal(detalheDoPasso(passos[3], respostas, midias), "Mensagem");
   assert.equal(tituloDoPasso(passos[2], respostas, midias), "Catálogo");
   assert.equal(detalheDoPasso(passos[2], respostas, midias), "Foto: Catálogo");
   assert.equal(detalheDoPasso(passos[0], respostas, midias), "Texto · Áudio: Explicando");

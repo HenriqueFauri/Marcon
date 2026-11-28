@@ -126,9 +126,9 @@ try {
     console.log(`        ${feitas.join(" | ")}`);
     assert.deepEqual(feitas, [
       "Passo 1 de 4: Inserir texto",
-      "Passo 2 de 4: Anexar PDF",
+      "Passo 2 de 4: Anexar documento",
       "Passo 3 de 4: Inserir texto",
-      "Passo 3 de 4: Anexar PDF",
+      "Passo 3 de 4: Anexar documento",
       "Passo 4 de 4: Inserir texto",
     ]);
     const primeiro = roteiro.passos[0].acoes[0];

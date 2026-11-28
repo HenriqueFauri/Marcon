@@ -88,7 +88,7 @@ test("conferirTituloMidia e mensagens do banco da biblioteca", () => {
   assert.equal(conferirTituloMidia("a".repeat(81)).ok, false);
   assert.equal(erroDaMidiaNoBanco("Limite de 200 arquivos na biblioteca de mídia."), "Limite de 200 arquivos na biblioteca de mídia.");
   assert.equal(erroDaMidiaNoBanco("A biblioteca de mídia passou de 50 MB. Apague algum arquivo antes."), "A biblioteca de mídia passou de 50 MB. Apague algum arquivo antes.");
-  assert.equal(erroDaMidiaNoBanco("registro relacionado não encontrado (resposta_id)"), "Resposta pronta não encontrada.");
+  assert.equal(erroDaMidiaNoBanco("registro relacionado não encontrado (resposta_id)"), "Mensagem não encontrada.");
   assert.equal(erroDaMidiaNoBanco("erro qualquer"), null);
   assert.match(ERRO_BIBLIOTECA_CHEIA, /MB ou 200 arquivos/);
 });
