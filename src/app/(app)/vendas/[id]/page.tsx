@@ -25,7 +25,8 @@ export const metadata: Metadata = { title: "Detalhe da venda" };
 // mesmo nome em convite-indicacao.tsx: marca que o convite do Indique e ganhe já apareceu neste aparelho
 const COOKIE_CONVITE = "marcon-convite-indicacao";
 
-// link e mensagem do convite; nunca lança: o convite é extra e não pode derrubar a tela da venda
+// link e mensagem do convite; cria a linha em afiliados se a pessoa ainda não abriu o Indique e ganhe.
+// Nunca lança: o convite é extra e não pode derrubar a tela da venda
 async function montarConvite(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   try {
     const [afiliado, base] = await Promise.all([garantirAfiliado(supabase, userId), enderecoDoApp()]);
@@ -36,7 +37,8 @@ async function montarConvite(supabase: Awaited<ReturnType<typeof createClient>>,
       mensagem: mensagemDeConvite(link),
       rodape: `Você ganha ${percentual}% de cada cobrança paga por quem assinar pelo seu link: ${formatBRL(comissaoDe(PLANOS.marcon.valor, percentual))} por mês no mensal.`,
     };
-  } catch {
+  } catch (e) {
+    console.error("[indicacao] convite da primeira venda", e);
     return null;
   }
 }
@@ -81,18 +83,20 @@ export default async function VendaDetalhePage({ params }: PageProps<"/vendas/[i
     ? { data: null }
     : await supabase.from("vendas").select("id").neq("status", "cancelada").limit(2);
   const primeiraVenda = !cancelada && algumasVendas?.length === 1;
-  const { data: entradasData } = primeiraVenda
-    ? await supabase
-        .from("lancamentos_caixa")
-        .select("valor")
-        .eq("venda_id", venda.id)
-        .eq("tipo", "entrada")
-        .eq("afeta_caixa", true)
-    : { data: null };
-  // convite do Indique e ganhe: só na primeira venda e uma vez por aparelho
-  const convite =
-    primeiraVenda && user && !(await cookies()).has(COOKIE_CONVITE) ? await montarConvite(supabase, user.id) : null;
-  const entrouNoCaixa =(entradasData ?? []).reduce((s, l) => s + Number(l.valor), 0);
+  // convite do Indique e ganhe: só na primeira venda e uma vez por aparelho (em paralelo com as entradas)
+  const mostrarConvite = primeiraVenda && !!user && !(await cookies()).has(COOKIE_CONVITE);
+  const [{ data: entradasData }, convite] = await Promise.all([
+    primeiraVenda
+      ? supabase
+          .from("lancamentos_caixa")
+          .select("valor")
+          .eq("venda_id", venda.id)
+          .eq("tipo", "entrada")
+          .eq("afeta_caixa", true)
+      : Promise.resolve({ data: null }),
+    mostrarConvite && user ? montarConvite(supabase, user.id) : Promise.resolve(null),
+  ]);
+  const entrouNoCaixa = (entradasData ?? []).reduce((s, l) => s + Number(l.valor), 0);
   // item avulso (sem produto) não mexe no estoque
   const unidadesDoEstoque = itens.filter((i) => i.produto_id).reduce((s, i) => s + i.quantidade, 0);
   // uma parcela recebida em partes ocupa mais de uma linha: o total é o maior número
