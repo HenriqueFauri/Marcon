@@ -103,6 +103,7 @@ export interface RespostaPronta {
   texto: string;
   atalho: string | null;
   ordem: number;
+  favorito?: boolean;
 }
 
 // busca por título, texto e atalho. "/pix" ou "pix" acha o atalho primeiro.

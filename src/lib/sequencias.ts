@@ -17,6 +17,7 @@ export interface Sequencia {
   id: string;
   titulo: string;
   ordem: number;
+  favorito?: boolean;
 }
 
 export interface PassoSequencia {

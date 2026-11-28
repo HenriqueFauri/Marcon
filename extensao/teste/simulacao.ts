@@ -8,6 +8,8 @@ import { paraBase64 } from "../src/base64.ts";
 import { falarComPagina } from "../src/voz.ts";
 import { paraOggOpus } from "../src/ogg-opus.ts";
 import "../src/pagina.ts";
+import { iniciarBarra } from "../src/barra-aba.ts";
+import { armazenamentoFalso } from "./armazenamento-falso.ts";
 
 const caixa = document.getElementById("caixa") as HTMLDivElement;
 const main = document.getElementById("main") as HTMLDivElement;
@@ -219,7 +221,21 @@ async function testeOpus(segundos = 4) {
   return { bytes: ogg.length, duracao, decodificado: volta.duration, canais: volta.numberOfChannels, taxa: volta.sampleRate, cabecalho };
 }
 
+// barra de favoritos: o mesmo script da aba (barra-aba.ts), com o chrome.* trocado por um falso; o quadro
+// carrega barra.html desta mesma pasta (com o chrome-falso)
+(globalThis as unknown as { chrome: unknown }).chrome = { runtime: { getURL: (p: string) => `/${p}` }, storage: armazenamentoFalso };
+iniciarBarra();
+function barra() {
+  const el = document.getElementById("marcon-barra-favoritos");
+  if (!el || el.style.display === "none") return { visivel: false };
+  const r = el.getBoundingClientRect();
+  const f = document.querySelector("#main footer")!.getBoundingClientRect();
+  return { visivel: true, encostaNaCaixa: Math.abs(r.bottom - f.top) < 2, mesmaLargura: Math.abs(r.width - f.width) < 2, altura: r.height };
+}
+
 (window as unknown as { marcon: unknown }).marcon = {
+  barra,
+  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v } }),
   inserir,
   inserirTexto: inserirLivre,
   anexar,

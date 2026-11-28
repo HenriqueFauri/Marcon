@@ -173,3 +173,19 @@ export async function reordenarPassos(db: SupabaseClient, sequenciaId: string, i
   const { error } = await db.rpc("reordenar_passos_sequencia", { p_sequencia: sequenciaId, p_ids: ids });
   return error ? { ok: false, erro: "Não deu para mudar a ordem. Tente de novo." } : { ok: true, dados: null };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Favorito (coração no painel; o que é favorito aparece na barra acima da caixa do WhatsApp)
+
+const TABELAS_FAVORITO = { mensagem: "respostas_prontas", midia: "midias", sequencia: "sequencias" } as const;
+export type QualFavorito = keyof typeof TABELAS_FAVORITO;
+
+export async function marcarFavorito(db: SupabaseClient, qual: string, id: string, favorito: boolean): Promise<Resposta<null>> {
+  if (!(await dono(db))) return { ok: false, erro: SEM_SESSAO };
+  if (!Object.hasOwn(TABELAS_FAVORITO, qual) || !ehUuid(id)) return { ok: false, erro: "Item não encontrado." };
+  const tabela = TABELAS_FAVORITO[qual as QualFavorito];
+  const { data, error } = await db.from(tabela).update({ favorito: favorito === true }).eq("id", id).select("id");
+  if (error) return { ok: false, erro: "Não deu para mudar o favorito. Tente de novo." };
+  if (!data || data.length === 0) return { ok: false, erro: "Item não encontrado. Atualize a lista." };
+  return { ok: true, dados: null };
+}

@@ -2,8 +2,8 @@
 // todo texto vindo do banco entra por textContent, nunca como HTML.
 import { AMBIENTE, BASE_LOJA } from "./config.ts";
 import { estoqueTotal, formatarMensagem, formatarPreco, type ProdutoBusca } from "./formatar.ts";
-import { pedir, type Pedido, type ResultadoAnexar, type Sessao } from "./mensagens.ts";
-import { filtrarRespostas, preencherVariaveis, type RespostaPronta } from "./respostas.ts";
+import { pedir, type ResultadoAnexar, type Sessao } from "./mensagens.ts";
+import { preencherVariaveis, type RespostaPronta } from "./respostas.ts";
 import type { RespostasDaConta } from "./respostas-db.ts";
 import {
   assinaturaDaVenda,
@@ -22,26 +22,17 @@ import {
   type VendaFeita,
   type VendaRapida,
 } from "./venda.ts";
-import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
-import {
-  ACEITA,
-  FORMATOS,
-  ROTULO_TIPO,
-  conferirArquivo,
-  detalheDaMidia,
-  filtrarMidias,
-  formatarDuracao,
-  LIMITE_GRAVACAO_SEG,
-  formatoDeGravacao,
-} from "./midias.ts";
+import { paraBase64 } from "./base64.ts";
+import { ACEITA, FORMATOS, ROTULO_TIPO, conferirArquivo, detalheDaMidia, formatarDuracao, LIMITE_GRAVACAO_SEG, formatoDeGravacao, rotuloDaMidia } from "./midias.ts";
 import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
-import type { ProdutoComFoto } from "./busca.ts";
 import type { DadosConta } from "./conta-db.ts";
-import { icone } from "./icones.ts";
-import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
-import { avisar, botaoTexto, cabecaDoGrupo, comBotao, criarAviso, grupo, h, linhaNova, pilhaDeTelas, setas } from "./ui.ts";
+import { icone, type NomeIcone } from "./icones.ts";
+import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, criarAviso, grupo, h, pilhaDeTelas } from "./ui.ts";
 import { editorMidia, editorNovaSequencia, editorPasso, editorResposta, editorSequencia, type Contexto } from "./editores.ts";
 import { comprimirImagem } from "../../src/lib/imagem.ts";
+import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
+import { SEM_TEXTO, anexarComBotao, baixarArquivo, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa } from "./acoes.ts";
+import { aplicarTema, avisarMudanca, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
 import {
   INICIO,
   acaoAtual,
@@ -62,26 +53,7 @@ const app = document.getElementById("app")!;
 const embutido = new URLSearchParams(location.search).get("modo") === "embutido";
 
 // Tema como no app: Claro por padrão, Escuro só com a escolha do dono (guardada neste navegador)
-const CHAVE_TEMA = "marcon-tema";
-function temaAtual(): "light" | "dark" {
-  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-}
-function aplicarTema(tema: "light" | "dark", guardar = true) {
-  if (tema === "dark") document.documentElement.setAttribute("data-theme", "dark");
-  else document.documentElement.removeAttribute("data-theme");
-  if (guardar) {
-    try {
-      localStorage.setItem(CHAVE_TEMA, tema);
-    } catch {
-      // sem armazenamento: vale só enquanto o painel está aberto
-    }
-  }
-}
-try {
-  aplicarTema(localStorage.getItem(CHAVE_TEMA) === "dark" ? "dark" : "light", false);
-} catch {
-  aplicarTema("light", false);
-}
+aplicarTema(temaGuardado(), false);
 
 // Topo antes de entrar (ou enquanto carrega): a marca do Marcon
 function topo() {
@@ -103,9 +75,9 @@ function botaoFechar() {
 }
 
 // A conta num lugar só: o topo (quadrado com a inicial, nome do negócio e nome do dono; o e-mail só
-// quando a conta não tem nome) abre um menu com o e-mail, Seu plano, Claro e Escuro e Sair.
-// O e-mail aparece uma vez só: no topo ou no menu.
-function contaNoTopo(email: string, aoSair: () => Promise<void>) {
+// quando a conta não tem nome) abre um menu com o e-mail, Seu plano, Gerenciar (a área WhatsApp do
+// app, no ambiente desta extensão), Ajustes e Sair. O e-mail aparece uma vez só: no topo ou no menu.
+function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () => void) {
   const inicial = h("div", { class: "marca-inicial", "aria-hidden": "true" }, "M");
   const negocio = h("p", { class: "marca-negocio" }, "Marcon");
   const dono = h("p", { class: "marca-dono" }, email);
@@ -120,22 +92,25 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>) {
   const emailNoMenu = h("p", { class: "menu-email", hidden: "" }, email);
   const selo = h("span", { class: "selo-plano" }, "...");
   const plano = h("a", { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, h("span", {}, "Seu plano"), selo);
-  const botaoTema = (valor: "light" | "dark", rotulo: string) => {
-    const b = h("button", { type: "button", "aria-pressed": String(temaAtual() === valor) }, icone(valor === "light" ? "sol" : "lua", 14), rotulo);
-    b.addEventListener("click", () => {
-      aplicarTema(valor);
-      for (const x of tema.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
-    });
-    return b;
-  };
-  const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
+  const gerenciar = h(
+    "a",
+    { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" },
+    h("span", { class: "com-icone" }, icone("externo"), "Gerenciar"),
+    h("span", { class: "detalhe" }, "No Marcon"),
+  );
+  gerenciar.addEventListener("click", () => fechar());
+  const ajustes = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("ajustes"), "Ajustes"));
+  ajustes.addEventListener("click", () => {
+    fechar();
+    aoAjustes();
+  });
   const sair = h("button", { class: "menu-linha sair", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("sair"), "Sair"));
   sair.addEventListener("click", async () => {
     sair.disabled = true;
     fechar();
     await aoSair();
   });
-  const menu = h("div", { class: "menu-conta", role: "menu", "aria-label": "Conta", hidden: "" }, emailNoMenu, plano, h("div", { class: "menu-tema" }, tema), sair);
+  const menu = h("div", { class: "menu-conta", role: "menu", "aria-label": "Conta", hidden: "" }, emailNoMenu, plano, gerenciar, ajustes, sair);
 
   function fechar() {
     menu.hidden = true;
@@ -179,158 +154,6 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>) {
       }
     },
   };
-}
-
-// Plano B do Anexar: salva o arquivo no computador para o dono arrastar para a conversa
-function baixarArquivo(a: ArquivoAnexo) {
-  const url = URL.createObjectURL(new Blob([deBase64(a.base64)], { type: a.mime }));
-  const link = h("a", { href: url, download: a.nome });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
-
-// Anexar: o arquivo vai para a prévia de anexo do WhatsApp. Quem envia é o dono, na prévia.
-async function anexarComBotao(p: Pedido, botao: HTMLButtonElement, aoPerderSessao?: (erro: string) => void) {
-  if (botao.disabled) return;
-  // botão de texto mostra "Anexando..."; miniatura de foto só escurece (classe ocupado)
-  const antes = [...botao.childNodes];
-  const deTexto = botao.children.length === 0;
-  botao.disabled = true;
-  if (deTexto) botao.textContent = "Anexando...";
-  else botao.classList.add("ocupado");
-  const r = await pedir<ResultadoAnexar>(p);
-  botao.disabled = false;
-  botao.classList.remove("ocupado");
-  if (deTexto) botao.replaceChildren(...antes);
-  if (!r.ok) {
-    if (r.erro.includes("sessão") && aoPerderSessao) return aoPerderSessao(r.erro);
-    return avisar(r.erro, true);
-  }
-  if (r.dados.anexou) return avisar(r.dados.mensagem);
-  const arquivo = r.dados.arquivo;
-  avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Áudio de voz: converte para OGG/Opus aqui, pergunta qual conversa está aberta no WhatsApp, mostra o
-// nome para o dono confirmar e só então manda UM áudio de voz nela. Sem prévia: o clique em Enviar
-// da confirmação é o envio. Um por vez (os botões ficam travados até voltar).
-
-let vozOcupada = false;
-
-// Confirmação por cima do painel com o nome da conversa. true só no clique em Enviar.
-function confirmarEnvio(nome: string, titulo: string, rascunho: boolean): Promise<boolean> {
-  return new Promise((resolve) => {
-    const fundo = h("div", { class: "confirmar-fundo" });
-    // o nome da conversa aberta fica no próprio botão: o clique manda para quem está escrito nele
-    const enviar = h("button", { class: "btn btn-principal botao-para", type: "button" }, `Enviar para ${nome.length > 40 ? `${nome.slice(0, 39)}…` : nome}`);
-    const cancelar = h("button", { class: "btn btn-secundario", type: "button" }, "Cancelar");
-    const fechar = (ok: boolean) => {
-      fundo.remove();
-      document.removeEventListener("keydown", tecla);
-      resolve(ok);
-    };
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar(false);
-    enviar.addEventListener("click", () => fechar(true));
-    cancelar.addEventListener("click", () => fechar(false));
-    fundo.append(
-      h(
-        "div",
-        { class: "confirmar", role: "dialog", "aria-modal": "true", "aria-label": "Confirmar envio do áudio de voz" },
-        h("strong", {}, "Enviar áudio de voz?"),
-        h("span", { class: "detalhe" }, titulo),
-        h("span", { class: "confirmar-para" }, "Para: ", h("b", {}, nome)),
-        h("span", { class: "detalhe" }, "Vai direto para a conversa, como mensagem de voz."),
-        rascunho ? h("span", { class: "confirmar-aviso" }, "Tem texto na caixa de mensagem que ainda não saiu. Se enviar agora, o áudio chega antes dele.") : null,
-        enviar,
-        cancelar,
-      ),
-    );
-    document.body.append(fundo);
-    document.addEventListener("keydown", tecla);
-    cancelar.focus();
-  });
-}
-
-async function enviarAudioDeVoz(
-  titulo: string,
-  obterBytes: () => Promise<ArrayBuffer | string>,
-  botao: HTMLButtonElement,
-  aoPerderSessao?: (erro: string) => void,
-): Promise<boolean> {
-  if (vozOcupada) {
-    avisar("Termine o áudio anterior primeiro.", true);
-    return false;
-  }
-  if (!codificaOpus()) {
-    avisar("Este navegador não converte áudio para mensagem de voz. Use o Brave ou o Chrome atualizado.", true);
-    return false;
-  }
-  vozOcupada = true;
-  const rotulo = botao.textContent;
-  botao.disabled = true;
-  const voltar = () => {
-    vozOcupada = false;
-    botao.disabled = false;
-    botao.textContent = rotulo;
-  };
-  try {
-    botao.textContent = "Preparando...";
-    const bytes = await obterBytes();
-    if (typeof bytes === "string") {
-      if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
-      else avisar(bytes, true);
-      return false;
-    }
-    let ogg: Uint8Array;
-    try {
-      ogg = (await paraOggOpus(bytes)).ogg;
-    } catch (e) {
-      avisar((e as Error)?.message === "longo" ? "Áudio longo demais para mensagem de voz (até 15 minutos)." : "Não deu para converter esse áudio para mensagem de voz.", true);
-      return false;
-    }
-    const c = await pedir<{ id: string; nome: string; rascunho?: boolean }>({ tipo: "conversaAberta" });
-    if (!c.ok) {
-      avisar(c.erro, true);
-      return false;
-    }
-    botao.textContent = "Confirme...";
-    if (!(await confirmarEnvio(c.dados.nome, titulo, c.dados.rascunho === true))) return false;
-    botao.textContent = "Enviando...";
-    const r = await pedir<string>({ tipo: "enviarVoz", conversa: c.dados.id, base64: paraBase64(ogg) });
-    if (!r.ok) {
-      avisar(r.erro, true);
-      return false;
-    }
-    avisar(`Áudio de voz enviado para ${c.dados.nome}.`);
-    return true;
-  } finally {
-    voltar();
-  }
-}
-
-// bytes de um áudio da biblioteca (ou a mensagem de erro)
-async function bytesDaMidia(id: string): Promise<ArrayBuffer | string> {
-  const r = await pedir<ArquivoAnexo>({ tipo: "arquivoMidia", id });
-  return r.ok ? deBase64(r.dados.base64).buffer : r.erro;
-}
-
-async function copiar(texto: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(texto);
-    return true;
-  } catch {
-    const t = h("textarea", {});
-    t.value = texto;
-    t.style.cssText = "position:fixed;opacity:0";
-    document.body.append(t);
-    t.select();
-    const ok = document.execCommand("copy");
-    t.remove();
-    return ok;
-  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -413,50 +236,19 @@ function acoes(p: ProdutoBusca, variacaoId?: string) {
 }
 
 // Inserir (coloca na caixa do WhatsApp, sem enviar) e Copiar (plano B)
-// Texto vazio (resposta em que toda linha usa um dado que a conta não tem): avisa e não insere.
-const SEM_TEXTO = "Falta dado na conta para esta resposta. Preencha em Configurações, no Marcon.";
-
 function inserirCopiar(texto: () => string, alvo: string) {
-  return h(
-    "div",
-    { class: "acoes" },
-    h(
-      "button",
-      {
-        class: "btn-pequeno destaque",
-        type: "button",
-        "aria-label": `Inserir ${alvo}`,
-        on: {
-          click: async () => {
-            if (!texto().trim()) return avisar(SEM_TEXTO, true);
-            const r = await pedir<string>({ tipo: "inserir", texto: texto() });
-            if (r.ok) avisar(r.dados);
-            else {
-              // Plano B automático: o texto já vai para a área de transferência.
-              const copiou = await copiar(texto());
-              avisar(copiou ? `${r.erro} Já copiei o texto: clique na caixa e cole.` : r.erro, true);
-            }
-          },
-        },
-      },
-      "Inserir",
-    ),
-    h(
-      "button",
-      {
-        class: "btn-pequeno neutro",
-        type: "button",
-        "aria-label": `Copiar ${alvo}`,
-        on: {
-          click: async () => {
-            if (!texto().trim()) return avisar(SEM_TEXTO, true);
-            avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
-          },
-        },
-      },
-      "Copiar",
-    ),
-  );
+  const inserir = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
+  inserir.addEventListener("click", async () => {
+    inserir.disabled = true;
+    await inserirNaConversa(texto(), perderSessao);
+    inserir.disabled = false;
+  });
+  const copiarB = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Copiar ${alvo}` }, "Copiar");
+  copiarB.addEventListener("click", async () => {
+    if (!texto().trim()) return avisar(SEM_TEXTO, true);
+    avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
+  });
+  return h("div", { class: "acoes" }, inserir, copiarB);
 }
 
 // Foto do produto direto do estoque: Anexar foto manda a capa; Fotos abre as outras para escolher.
@@ -573,8 +365,8 @@ let tocando: { seqId: string; pos: Posicao } | null = null;
 // "Anexar PDF" vira "anexar PDF" (só a primeira letra)
 const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
-function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: { editar: (id: string) => void; nova: () => void }) {
-  const el = h("div", { class: "grupo" });
+function blocoSequencias(aoPerderSessao: (erro: string) => void) {
+  const el = h("div", { class: "grupo", hidden: "" });
   let conta: RespostasDaConta | null = null;
   let ocupado = false;
 
@@ -588,21 +380,8 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: {
 
   // faz a ação do clique; devolve true se o texto entrou (ou foi copiado para o dono colar) ou a prévia abriu
   async function fazer(a: Acao, botao: HTMLButtonElement): Promise<boolean> {
-    if (a.tipo === "texto") {
-      const r = await pedir<string>({ tipo: "inserir", texto: a.texto });
-      if (r.ok) {
-        avisar(r.dados);
-        return true;
-      }
-      if (r.erro.includes("sessão")) {
-        aoPerderSessao(r.erro);
-        return false;
-      }
-      // copiou: o dono cola com a própria mão e o painel já aponta para a ação seguinte do passo
-      const copiou = await copiar(a.texto);
-      avisar(copiou ? `${r.erro} Já copiei o texto: clique na caixa e cole.` : r.erro, true);
-      return copiou;
-    }
+    // copiou (sem a caixa): o dono cola com a própria mão e o painel já aponta para a ação seguinte
+    if (a.tipo === "texto") return inserirNaConversa(a.texto, aoPerderSessao);
     // áudio: mensagem de voz direto na conversa, depois da confirmação com o nome dela
     if (a.midia.tipo === "audio") return enviarAudioDeVoz(a.midia.titulo, () => bytesDaMidia(a.midia.id), botao, aoPerderSessao);
     botao.textContent = "Anexando...";
@@ -621,52 +400,10 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: {
     return false;
   }
 
-  // organizar: setas de subir e descer; a ordem vai ao banco a cada toque (como no app)
-  let organizando = false;
-  let ordenando = false;
-  async function moverSeq(i: number, delta: -1 | 1) {
-    const seqs = conta?.sequencias ?? [];
-    const j = i + delta;
-    if (!conta || ordenando || j < 0 || j >= seqs.length) return;
-    const nova = [...seqs];
-    [nova[i], nova[j]] = [nova[j], nova[i]];
-    conta.sequencias = nova;
-    lista();
-    ordenando = true;
-    const r = await pedir({ tipo: "reordenarSequencias", ids: nova.map((s) => s.id) });
-    ordenando = false;
-    if (!r.ok) {
-      conta.sequencias = seqs;
-      lista();
-      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-      avisar(r.erro, true);
-    }
-  }
-
+  // sem sequência aberta, o bloco some: a lista das sequências é a lista única de itens
   function lista() {
-    const seqs = conta?.sequencias ?? [];
-    if (seqs.length < 2) organizando = false;
-    const linhas = seqs.map((s, i) => {
-      const r = roteiroDe(s.id);
-      const n = r?.passos.length ?? 0;
-      const info = h("div", { class: "info" }, h("span", { class: "nome" }, s.titulo), h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`));
-      if (organizando) return h("div", { class: "linha-seq" }, info, setas(s.titulo, i, seqs.length, moverSeq));
-      const comecar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
-      if (n === 0) comecar.disabled = true;
-      comecar.addEventListener("click", () => {
-        tocando = { seqId: s.id, pos: INICIO };
-        desenhar();
-      });
-      const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${s.titulo}` }, icone("lapis", 14), "Editar");
-      editar.addEventListener("click", () => acoesDaLista.editar(s.id));
-      return h("div", { class: "linha-seq" }, info, comecar, editar);
-    });
-    const organizar = seqs.length > 1 ? botaoTexto(organizando ? "Pronto" : "Organizar", () => ((organizando = !organizando), lista()), organizando ? "Terminar de organizar as sequências" : "Organizar sequências") : null;
-    el.replaceChildren(
-      cabecaDoGrupo(seqs.length === 0 ? "Sequências" : seqs.length === 1 ? "1 sequência" : `${seqs.length} sequências`, organizar),
-      h("div", { class: "cartao" }, ...linhas, organizando ? null : linhaNova("Nova sequência", acoesDaLista.nova)),
-      ...(seqs.length === 0 ? [h("p", { class: "grupo-rodape" }, "Passos em ordem, um clique por vez. Quem envia é você.")] : []),
-    );
+    el.hidden = true;
+    el.replaceChildren();
   }
 
   function tocador(r: Roteiro, pos: Posicao) {
@@ -707,7 +444,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: {
       const conteudo =
         acao.tipo === "texto"
           ? h("span", { class: "texto-passo" }, acao.texto)
-          : h("span", { class: "nome" }, `${ROTULO_TIPO[acao.midia.tipo]}: ${acao.midia.titulo}`);
+          : h("span", { class: "nome" }, `${rotuloDaMidia(acao.midia)}: ${acao.midia.titulo}`);
       corpo = [
         h(
           "div",
@@ -723,6 +460,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: {
     const rodape = r.pulados > 0
       ? `${r.pulados === 1 ? "1 passo vazio ficou de fora" : `${r.pulados} passos vazios ficaram de fora`}. Cada clique põe um passo na conversa. Quem envia é você.`
       : "Cada clique põe um passo na conversa. Quem envia é você.";
+    el.hidden = false;
     el.replaceChildren(
       h("h2", { class: "grupo-titulo" }, `${r.titulo} · ${rotuloProgresso(r, pos)}`),
       h("div", { class: "cartao tocador", role: "group", "aria-label": `Sequência ${r.titulo}` }, ...corpo),
@@ -758,36 +496,90 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, acoesDaLista: {
       conta = c;
       desenhar();
     },
+    comecar(seqId: string) {
+      tocando = { seqId, pos: INICIO };
+      desenhar();
+    },
+    // passos que vão para a conversa (os vazios ficam de fora)
+    passosDe: (seqId: string) => roteiroDe(seqId)?.passos.length ?? 0,
   };
 }
 
 // ---------------------------------------------------------------------------------------------
-// Respostas prontas (criadas no app, em Configurações). Carrega ao abrir a aba, ao voltar ao painel
-// e no botão Atualizar. O texto já sai com as variáveis preenchidas pelos dados da conta.
+// Itens: mensagens, áudios, fotos e vídeos, documentos e sequências numa lista só (como a área
+// WhatsApp do app), com busca, filtro por tipo e "Só favoritos". O coração põe o item na barra de
+// favoritos, acima da caixa do WhatsApp. Cada clique faz uma coisa só; quem envia é o dono.
 
-function secaoRespostas(aoPerderSessao: (erro: string) => void, outrasMudaram: () => void) {
-  const campo = h("input", {
-    type: "search",
-    placeholder: "Título, texto ou /atalho",
-    "aria-label": "Buscar resposta",
-    autocomplete: "off",
-  });
+const ICONE_TIPO: Record<TipoItem, NomeIcone> = {
+  mensagem: "mensagem",
+  audio: "onda",
+  imagem: "foto",
+  video: "video",
+  documento: "documento",
+  sequencia: "lista",
+};
+
+function iconeDoItem(tipo: TipoItem) {
+  return h("div", { class: `capa icone-tipo tipo-${tipo}`, "aria-hidden": "true" }, icone(ICONE_TIPO[tipo], 22));
+}
+
+// switch verde do iOS (o Interruptor do app)
+function interruptor(titulo: string, ligado: boolean, aoMudar: (v: boolean) => void, ajuda?: string, compacto = false) {
+  const entrada = h("input", { type: "checkbox", role: "switch" });
+  entrada.checked = ligado;
+  entrada.addEventListener("change", () => aoMudar(entrada.checked));
+  return h(
+    "label",
+    { class: compacto ? "interruptor compacto" : "interruptor" },
+    h("span", { class: "info" }, h("span", { class: "nome" }, titulo), ajuda ? h("span", { class: "detalhe" }, ajuda) : null),
+    entrada,
+    h("span", { class: "trilho", "aria-hidden": "true" }),
+  );
+}
+
+function secaoItens(aoPerderSessao: (erro: string) => void) {
+  const campo = h("input", { type: "search", placeholder: "Nome, texto ou /atalho", "aria-label": "Buscar item", autocomplete: "off" });
   const lista = h("div", { class: "grupo" });
   let conta: RespostasDaConta | null = null;
+  let midias: MidiaPainel[] | null = null;
   let emCurso: Promise<void> | null = null;
-  let organizando = false;
+  let tocandoAudio: { id: string; audio: HTMLAudioElement; botao: HTMLButtonElement } | null = null;
 
-  const atualizar = h(
-    "button",
-    { class: "btn-pequeno neutro", type: "button", on: { click: () => carregar(true) } },
-    "Atualizar",
+  const salvo = sessionStorage.getItem("marcon_filtro") as FiltroItem | null;
+  let filtro: FiltroItem = FILTROS_ITEM.some((f) => f.valor === salvo) ? (salvo as FiltroItem) : "tudo";
+  let soFavoritos = sessionStorage.getItem("marcon_so_favoritos") === "1";
+
+  const atualizar = h("button", { class: "btn-pequeno neutro", type: "button", on: { click: () => carregar(true) } }, "Atualizar");
+
+  // ---- filtros por tipo (duas fileiras de três, para nenhum rótulo cortar em 380 px) e Só favoritos
+  const botoesFiltro = FILTROS_ITEM.map((f) => {
+    const b = h("button", { type: "button", "aria-pressed": String(f.valor === filtro) }, f.rotulo);
+    b.addEventListener("click", () => {
+      filtro = f.valor;
+      sessionStorage.setItem("marcon_filtro", filtro);
+      for (const x of botoesFiltro) x.setAttribute("aria-pressed", String(x === b));
+      desenhar();
+    });
+    return b;
+  });
+  const filtros = h("div", { class: "filtros", role: "group", "aria-label": "Tipo de item" }, ...botoesFiltro);
+  const soFav = interruptor(
+    "Só favoritos",
+    soFavoritos,
+    (v) => {
+      soFavoritos = v;
+      sessionStorage.setItem("marcon_so_favoritos", v ? "1" : "0");
+      desenhar();
+    },
+    undefined,
+    true,
   );
 
   // ---- editores (abrem no lugar da lista; Voltar traz a lista de volta, com a busca como estava)
   const ctx: Contexto = {
     mudou: async () => {
       await carregar();
-      outrasMudaram();
+      avisarMudanca();
     },
     aoPerderSessao: (erro) => {
       pilha.fecharTodas();
@@ -830,132 +622,260 @@ function secaoRespostas(aoPerderSessao: (erro: string) => void, outrasMudaram: (
     if (trocar) pilha.trocar(tela);
     else pilha.abrir(tela);
   }
-  const sequencias = blocoSequencias(aoPerderSessao, {
-    editar: (id) => abrirSequencia(id),
-    nova: () => pilha.abrir(editorNovaSequencia({ ...ctx, voltar, criada: (id, titulo) => abrirSequencia(id, true, { id, titulo, ordem: 0 }) })),
+  function abrirMidia(m: MidiaPainel) {
+    pilha.abrir(editorMidia(m, miniaturaMidia(m), { ...ctx, voltar }));
+  }
+  const sequencias = blocoSequencias(aoPerderSessao);
+
+  // ---- Adicionar: mensagem, arquivo do computador (as mesmas regras do app), gravar áudio, sequência
+  const entrada = h("input", { type: "file", accept: ACEITA, hidden: "", "aria-label": "Escolher arquivo" });
+  const grav = gravador(() => {
+    gravacao.hidden = true;
+    ctx.mudou();
+  }, aoPerderSessao);
+  const fecharGravacao = botaoTexto("Fechar", () => {
+    grav.cancelar();
+    gravacao.hidden = true;
+  });
+  const gravacao = h("section", { class: "grupo", hidden: "" }, cabecaDoGrupo("Gravar áudio", fecharGravacao), h("div", { class: "cartao" }, grav.el));
+  const botaoAdicionar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-expanded": "false", "aria-haspopup": "true" }, icone("mais", 14), "Adicionar");
+  const fecharMenu = () => {
+    menuAdicionar.hidden = true;
+    botaoAdicionar.setAttribute("aria-expanded", "false");
+  };
+  const linhaMenu = (rotulo: string, nome: NomeIcone, fazer: () => void): HTMLButtonElement =>
+    h("button", { class: "linha-nova", type: "button", on: { click: () => (fecharMenu(), fazer()) } }, icone(nome, 18), rotulo);
+  const menuAdicionar: HTMLDivElement = h(
+    "div",
+    { class: "cartao menu-adicionar", hidden: "" },
+    linhaMenu("Mensagem", "mensagem", () => abrirResposta(null)),
+    linhaMenu("Arquivo do computador", "documento", () => entrada.click()),
+    linhaMenu("Gravar áudio", "onda", () => {
+      gravacao.hidden = false;
+      gravacao.scrollIntoView({ block: "nearest" });
+    }),
+    linhaMenu("Sequência", "lista", () =>
+      pilha.abrir(editorNovaSequencia({ ...ctx, voltar, criada: (id, titulo) => abrirSequencia(id, true, { id, titulo, ordem: 0 }) })),
+    ),
+  );
+  botaoAdicionar.addEventListener("click", () => {
+    menuAdicionar.hidden = !menuAdicionar.hidden;
+    botaoAdicionar.setAttribute("aria-expanded", String(!menuAdicionar.hidden));
+  });
+  entrada.addEventListener("change", async () => {
+    const original = entrada.files?.[0];
+    entrada.value = "";
+    if (!original) return;
+    const imagem = ["image/jpeg", "image/png", "image/webp"].includes(original.type);
+    const antes = conferirArquivo(original.name, original.type, original.size);
+    // foto grande ainda pode ficar abaixo do limite depois de reduzida: só recusa o resto
+    if (!antes.ok && !imagem) return avisar(antes.erro, true);
+    await comBotao(botaoAdicionar, "Enviando...", async () => {
+      const arquivo = imagem ? await comprimirImagem(original) : original;
+      const final = conferirArquivo(arquivo.name, arquivo.type, arquivo.size);
+      if (!final.ok) return avisar(final.erro, true);
+      const tipo = FORMATOS[final.ext].tipo;
+      const duracao = tipo === "audio" || tipo === "video" ? await duracaoDoAudio(arquivo) : null;
+      const r = await pedir<MidiaPainel>({ tipo: "subirMidia", base64: paraBase64(await arquivo.arrayBuffer()), nome: arquivo.name, mime: arquivo.type, duracao });
+      if (!r.ok) {
+        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
+        return avisar(r.erro, true);
+      }
+      avisar("Arquivo adicionado. Confira o nome.");
+      await ctx.mudou();
+      abrirMidia(midias?.find((x) => x.id === r.dados.id) ?? { ...r.dados, miniatura: null });
+    });
   });
 
-  let ordenando = false;
-  async function mover(i: number, delta: -1 | 1) {
-    if (!conta || ordenando) return;
-    const antes = conta.respostas;
-    const j = i + delta;
-    if (j < 0 || j >= antes.length) return;
-    const nova = [...antes];
-    [nova[i], nova[j]] = [nova[j], nova[i]];
-    conta.respostas = nova;
-    desenhar();
-    ordenando = true;
-    const r = await pedir({ tipo: "reordenarRespostas", ids: nova.map((x) => x.id) });
-    ordenando = false;
-    if (!r.ok) {
-      if (conta) conta.respostas = antes;
-      desenhar();
-      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-      avisar(r.erro, true);
+  // ---- Ouvir um áudio aqui no painel, antes de mandar
+  async function ouvir(m: MidiaPainel, botao: HTMLButtonElement) {
+    if (tocandoAudio) {
+      tocandoAudio.audio.pause();
+      tocandoAudio.botao.textContent = "Ouvir";
+      const mesmo = tocandoAudio.id === m.id;
+      tocandoAudio = null;
+      if (mesmo) return;
     }
+    const r = await pedir<string>({ tipo: "urlMidia", id: m.id });
+    if (!r.ok) return avisar(r.erro, true);
+    const audio = new Audio(r.dados);
+    tocandoAudio = { id: m.id, audio, botao };
+    botao.textContent = "Parar";
+    audio.addEventListener("ended", () => {
+      botao.textContent = "Ouvir";
+      tocandoAudio = null;
+    });
+    audio.play().catch(() => {
+      botao.textContent = "Ouvir";
+      tocandoAudio = null;
+      avisar("Não deu para tocar o áudio aqui.", true);
+    });
   }
 
-  function desenhar() {
-    if (!conta) return;
-    const buscando = campo.value.trim() !== "";
-    // buscando, só as respostas; sem busca, as sequências ficam em cima
-    sequencias.el.hidden = buscando;
-    if (conta.respostas.length === 0) {
-      organizando = false;
-      lista.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, "Respostas prontas"),
-        h(
-          "div",
-          { class: "cartao" },
-          h("div", { class: "vazio" }, h("strong", {}, "Nenhuma resposta pronta"), "Textos que você manda sempre: Pix, entrega, saudação."),
-          linhaNova("Nova resposta", () => abrirResposta(null)),
-        ),
-      );
-      return;
-    }
-    if (buscando) organizando = false;
-    const achadas = filtrarRespostas(conta.respostas, campo.value);
-    if (achadas.length === 0) {
-      lista.replaceChildren(h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada encontrado"), "Tente outra palavra ou o atalho.")));
-      return;
-    }
-    const dados = conta.dados;
-    const titulo = achadas.length === 1 ? "1 resposta" : `${achadas.length} respostas`;
-    const organizar =
-      !buscando && conta.respostas.length > 1
-        ? botaoTexto(organizando ? "Pronto" : "Organizar", () => ((organizando = !organizando), desenhar()), organizando ? "Terminar de organizar as respostas" : "Organizar respostas")
-        : null;
-    const linhas = achadas.map((r, i) => {
-      if (organizando) {
-        return h(
-          "div",
-          { class: "linha-item" },
-          h("div", { class: "info" }, h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null)),
-          setas(r.titulo, i, achadas.length, mover),
-        );
+  // ---- coração: muda na hora e volta se o banco recusar; a barra do WhatsApp recarrega
+  function coracao(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; titulo: string; favorito?: boolean }) {
+    const b = h("button", { class: "coracao", type: "button" }, icone("coracao", 20));
+    const pintar = () => {
+      b.setAttribute("aria-pressed", String(!!alvo.favorito));
+      b.setAttribute("aria-label", alvo.favorito ? `Tirar ${alvo.titulo} dos favoritos` : `Pôr ${alvo.titulo} nos favoritos`);
+      // sequência não vai para a barra (avança aqui no painel): o favorito dela vale para Só favoritos
+      b.title =
+        qual === "sequencia"
+          ? alvo.favorito
+            ? "Favorito: aparece em Só favoritos"
+            : "Pôr nos favoritos (Só favoritos)"
+          : alvo.favorito
+            ? "Favorito: está na barra do WhatsApp"
+            : "Pôr na barra de favoritos";
+    };
+    pintar();
+    b.addEventListener("click", async () => {
+      if (b.disabled) return;
+      const novo = !alvo.favorito;
+      alvo.favorito = novo;
+      pintar();
+      b.disabled = true;
+      const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
+      b.disabled = false;
+      if (!r.ok) {
+        alvo.favorito = !novo;
+        pintar();
+        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
+        return avisar(r.erro, true);
       }
-      const texto = () => preencherVariaveis(r.texto, dados);
-      const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${r.titulo}` }, icone("lapis", 14), "Editar");
-      editar.addEventListener("click", () => abrirResposta(r));
-      const botoes = inserirCopiar(texto, r.titulo);
-      botoes.append(editar);
-      return h(
-        "div",
-        { class: "resposta" },
-        h(
-          "div",
-          { class: "info" },
-          h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
-          h("span", { class: "previa" }, texto() || "Nada"),
-          botoes,
-          ...(conta?.midias ?? [])
-            .filter((m) => m.resposta_id === r.id)
-            .map((m) => {
-              const voz = m.tipo === "audio";
-              const rotulo = voz ? "Enviar áudio de voz" : "Anexar";
-              const b = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${rotulo} ${m.titulo}` }, rotulo);
-              b.addEventListener("click", () =>
-                voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
-              );
-              return h("div", { class: "anexo-ligado" }, h("span", { class: "detalhe" }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`), b);
-            }),
-        ),
-      );
+      avisarMudanca();
+      if (soFavoritos && !novo) desenhar();
     });
-    lista.replaceChildren(
-      cabecaDoGrupo(titulo, organizar),
-      h("div", { class: "cartao" }, ...linhas, organizando || buscando ? null : linhaNova("Nova resposta", () => abrirResposta(null))),
-      h("p", { class: "grupo-rodape" }, organizando ? "A ordem vale no app e na extensão." : "Inserir coloca o texto na conversa aberta. Quem envia é você."),
+    return b;
+  }
+
+  function linhaMensagem(r: RespostaPronta, dados: RespostasDaConta["dados"]) {
+    const texto = () => preencherVariaveis(r.texto, dados);
+    const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${r.titulo}` }, icone("lapis", 14), "Editar");
+    editar.addEventListener("click", () => abrirResposta(r));
+    const botoes = inserirCopiar(texto, r.titulo);
+    botoes.append(editar);
+    return h(
+      "div",
+      { class: "item" },
+      iconeDoItem("mensagem"),
+      h(
+        "div",
+        { class: "info" },
+        h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
+        h("span", { class: "previa" }, texto() || "Nada"),
+        botoes,
+        ...(conta?.midias ?? [])
+          .filter((m) => m.resposta_id === r.id)
+          .map((m) => {
+            const voz = m.tipo === "audio";
+            const rotulo = voz ? "Enviar áudio de voz" : "Anexar";
+            const b = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${rotulo} ${m.titulo}` }, rotulo);
+            b.addEventListener("click", () =>
+              voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
+            );
+            return h("div", { class: "anexo-ligado" }, h("span", { class: "detalhe" }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`), b);
+          }),
+      ),
+      coracao("mensagem", r),
     );
   }
 
-  // pedido que chega durante outro espera ele acabar e carrega de novo (dado salvo agora aparece)
+  function linhaArquivo(m: MidiaPainel) {
+    const voz = m.tipo === "audio";
+    const rotulo = voz ? "Enviar áudio de voz" : "Anexar";
+    const acao = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `${rotulo} ${m.titulo}` }, rotulo);
+    acao.addEventListener("click", () =>
+      voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
+    );
+    const ouvirBotao = voz ? h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Ouvir ${m.titulo}` }, "Ouvir") : null;
+    ouvirBotao?.addEventListener("click", () => ouvir(m, ouvirBotao));
+    const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${m.titulo}` }, icone("lapis", 14), "Editar");
+    editar.addEventListener("click", () => abrirMidia(m));
+    return h(
+      "div",
+      { class: "item" },
+      miniaturaMidia(m),
+      h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, detalheDaMidia(m)), h("div", { class: "acoes" }, acao, ouvirBotao, editar)),
+      coracao("midia", m),
+    );
+  }
+
+  function linhaSequencia(s: Sequencia) {
+    const n = sequencias.passosDe(s.id);
+    const comecar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
+    if (n === 0) comecar.disabled = true;
+    comecar.addEventListener("click", () => {
+      sequencias.comecar(s.id);
+      window.scrollTo(0, 0);
+    });
+    const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${s.titulo}` }, icone("lapis", 14), "Editar");
+    editar.addEventListener("click", () => abrirSequencia(s.id));
+    return h(
+      "div",
+      { class: "item" },
+      iconeDoItem("sequencia"),
+      h("div", { class: "info" }, h("span", { class: "nome" }, s.titulo), h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`), h("div", { class: "acoes" }, comecar, editar)),
+      coracao("sequencia", s),
+    );
+  }
+
+  function desenhar() {
+    if (!conta || !midias) return;
+    const respostas = conta.respostas;
+    const seqs = conta.sequencias ?? [];
+    const itens = juntarItens(respostas, midias, seqs);
+    if (itens.length === 0) {
+      lista.replaceChildren(
+        h("h2", { class: "grupo-titulo" }, "Itens"),
+        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada salvo ainda"), "Mensagens, áudios, fotos, vídeos, documentos e sequências que você manda sempre. Toque em Adicionar.")),
+      );
+      return;
+    }
+    const achados = filtrarItens(itens, campo.value, filtro, soFavoritos);
+    if (achados.length === 0) {
+      const motivo = soFavoritos ? "Nenhum favorito aqui. Toque no coração de um item." : "Tente outra palavra ou outro tipo.";
+      lista.replaceChildren(h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada encontrado"), motivo)));
+      return;
+    }
+    const porResposta = new Map(respostas.map((r) => [r.id, r]));
+    const porMidia = new Map(midias.map((m) => [m.id, m]));
+    const porSeq = new Map(seqs.map((s) => [s.id, s]));
+    const linhas = achados.map((i) =>
+      i.tipo === "mensagem" ? linhaMensagem(porResposta.get(i.id)!, conta!.dados) : i.tipo === "sequencia" ? linhaSequencia(porSeq.get(i.id)!) : linhaArquivo(porMidia.get(i.id)!),
+    );
+    lista.replaceChildren(
+      h("h2", { class: "grupo-titulo" }, achados.length === 1 ? "1 item" : `${achados.length} itens`),
+      h("div", { class: "cartao" }, ...linhas),
+      h("p", { class: "grupo-rodape" }, "Inserir põe o texto na caixa; Anexar abre a prévia do WhatsApp; o áudio vai como voz. Quem envia é você."),
+    );
+  }
+
+  // pedido que chega durante outro espera ele acabar e carrega de novo (item salvo agora aparece)
   async function carregar(manual = false): Promise<void> {
     if (emCurso) {
       await emCurso.catch(() => {});
       if (manual) return;
     }
-    return carregarAgora(manual);
-  }
-  function carregarAgora(manual: boolean): Promise<void> {
     const agora = (async () => {
       atualizar.disabled = true;
       atualizar.textContent = "Atualizando...";
       if (!conta) lista.replaceChildren(h("p", { class: "vazio" }, "Carregando..."));
-      const r = await pedir<RespostasDaConta>({ tipo: "respostas" });
+      const [r, m] = await Promise.all([pedir<RespostasDaConta>({ tipo: "respostas" }), pedir<MidiaPainel[]>({ tipo: "midias" })]);
       atualizar.disabled = false;
       atualizar.textContent = "Atualizar";
-      if (!r.ok) {
-        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-        if (conta) avisar(r.erro, true);
-        else lista.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
+      const erro = !r.ok ? r.erro : !m.ok ? m.erro : null;
+      if (erro) {
+        if (erro.includes("sessão")) return aoPerderSessao(erro);
+        if (conta) avisar(erro, true);
+        else lista.replaceChildren(h("p", { class: "erro-campo" }, erro));
         return;
       }
-      conta = r.dados;
-      sequencias.atualizar(conta);
+      conta = r.ok ? r.dados : conta;
+      midias = m.ok ? m.dados : midias;
+      if (conta) sequencias.atualizar(conta);
       desenhar();
-      if (manual) avisar(conta.respostas.length === 1 ? "1 resposta." : `${conta.respostas.length} respostas.`);
+      if (manual) avisar("Lista atualizada.");
     })().finally(() => {
       if (emCurso === agora) emCurso = null;
     });
@@ -968,6 +888,8 @@ function secaoRespostas(aoPerderSessao: (erro: string) => void, outrasMudaram: (
     "div",
     { class: "secao" },
     h("div", { class: "linha-busca" }, h("div", { class: "busca" }, iconeLupa(), campo), atualizar),
+    h("div", { class: "grupo" }, filtros, h("div", { class: "linha-filtro" }, soFav, botaoAdicionar), menuAdicionar, entrada),
+    gravacao,
     sequencias.el,
     lista,
   );
@@ -980,7 +902,11 @@ function secaoRespostas(aoPerderSessao: (erro: string) => void, outrasMudaram: (
     focar: () => {
       if (!pilha.aberta()) campo.focus();
     },
-    carregou: () => conta !== null,
+    carregou: () => conta !== null && midias !== null,
+    parar: () => {
+      grav.cancelar();
+      tocandoAudio?.audio.pause();
+    },
   };
 }
 
@@ -1398,7 +1324,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 
 function miniaturaMidia(m: MidiaPainel) {
   if (m.miniatura) return h("img", { class: "capa", src: m.miniatura, alt: "", loading: "lazy" });
-  return h("div", { class: `capa vazia tipo-${m.tipo}`, "aria-hidden": "true" }, m.tipo === "documento" ? "PDF" : m.tipo === "audio" ? "Áudio" : "Foto");
+  return iconeDoItem(m.tipo);
 }
 
 // Gravar áudio com o microfone. Vai como mensagem de voz para a conversa aberta, só no clique do dono
@@ -1531,244 +1457,6 @@ function gravador(aoSalvar: () => void, aoPerderSessao: (erro: string) => void) 
 
   inicio();
   return { el: corpo, cancelar: () => parar?.() };
-}
-
-function secaoMidia(aoPerderSessao: (erro: string) => void, outrasMudaram: () => void) {
-  const campo = h("input", { type: "search", placeholder: "Produto ou arquivo", "aria-label": "Buscar produto ou arquivo", autocomplete: "off" });
-  const lista = h("div", { class: "grupo" });
-  let midias: MidiaPainel[] | null = null;
-  let carregando = false;
-  let tocando: { id: string; audio: HTMLAudioElement; botao: HTMLButtonElement } | null = null;
-
-  const atualizar = h("button", { class: "btn-pequeno neutro", type: "button", on: { click: () => carregar(true) } }, "Atualizar");
-  const grav = gravador(() => {
-    carregar();
-    outrasMudaram();
-  }, aoPerderSessao);
-
-  async function ouvir(m: MidiaPainel, botao: HTMLButtonElement) {
-    if (tocando) {
-      tocando.audio.pause();
-      tocando.botao.textContent = "Ouvir";
-      const mesmo = tocando.id === m.id;
-      tocando = null;
-      if (mesmo) return;
-    }
-    const r = await pedir<string>({ tipo: "urlMidia", id: m.id });
-    if (!r.ok) return avisar(r.erro, true);
-    const audio = new Audio(r.dados);
-    tocando = { id: m.id, audio, botao };
-    botao.textContent = "Parar";
-    audio.addEventListener("ended", () => {
-      botao.textContent = "Ouvir";
-      tocando = null;
-    });
-    audio.play().catch(() => {
-      botao.textContent = "Ouvir";
-      tocando = null;
-      avisar("Não deu para tocar o áudio aqui.", true);
-    });
-  }
-
-  // Fotos do estoque: produtos com foto (os primeiros em ordem de nome, ou os da busca)
-  const listaProdutos = h("div", { class: "grupo" });
-  let produtos: ProdutoComFoto[] | null = null;
-  let ultimaBusca = 0;
-  let timer: number | undefined;
-
-  async function carregarProdutos() {
-    const n = ++ultimaBusca;
-    const r = await pedir<ProdutoComFoto[]>({ tipo: "produtosComFoto", termo: campo.value.trim() });
-    if (n !== ultimaBusca) return; // chegou resposta de uma busca antiga
-    if (!r.ok) {
-      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-      listaProdutos.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
-      return;
-    }
-    produtos = r.dados;
-    desenharProdutos();
-  }
-
-  function desenharProdutos() {
-    if (!produtos) return;
-    const buscando = campo.value.trim().length >= 2;
-    if (produtos.length === 0) {
-      listaProdutos.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, "Fotos do estoque"),
-        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, buscando ? "Nenhum produto com foto" : "Nenhum produto com foto ainda"), buscando ? "Tente outra palavra." : "Ponha fotos nos produtos, no Marcon.")),
-      );
-      return;
-    }
-    listaProdutos.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, "Fotos do estoque"),
-      h(
-        "div",
-        { class: "cartao" },
-        ...produtos.map((p) =>
-          h(
-            "div",
-            { class: "produto" },
-            p.capa ? h("img", { class: "capa", src: p.capa, alt: "", loading: "lazy" }) : h("div", { class: "capa vazia", "aria-hidden": "true" }, (p.nome.trim()[0] ?? "?").toUpperCase()),
-            h("div", { class: "info" }, h("span", { class: "nome" }, p.nome), fotosDoItem(p)),
-          ),
-        ),
-      ),
-      h("p", { class: "grupo-rodape" }, buscando ? "Anexar abre a prévia do WhatsApp com a foto. Quem envia é você." : "Alguns produtos com foto. Busque pelo nome para achar outro."),
-    );
-  }
-
-  // ---- Editar um arquivo (nome, resposta ligada, apagar): abre no lugar da lista
-  const ctx: Contexto = {
-    mudou: async () => {
-      await carregar();
-      outrasMudaram();
-    },
-    aoPerderSessao: (erro) => {
-      pilha.fecharTodas();
-      aoPerderSessao(erro);
-    },
-  };
-  function abrirEditor(m: MidiaPainel) {
-    pilha.abrir(editorMidia(m, miniaturaMidia(m), { ...ctx, voltar: () => pilha.fechar() }));
-  }
-
-  // ---- Adicionar arquivo do computador: as mesmas regras e o mesmo caminho da tela do app (confere
-  // tipo e tamanho, reduz foto, sobe para a pasta do dono e registra). Depois abre o editor para o nome.
-  const entrada = h("input", { type: "file", accept: ACEITA, hidden: "", "aria-label": "Escolher arquivo" });
-  const escolher = h("button", { class: "btn-pequeno neutro", type: "button" }, "Escolher arquivo");
-  escolher.addEventListener("click", () => entrada.click());
-  entrada.addEventListener("change", async () => {
-    const original = entrada.files?.[0];
-    entrada.value = "";
-    if (!original) return;
-    const imagem = ["image/jpeg", "image/png", "image/webp"].includes(original.type);
-    const antes = conferirArquivo(original.name, original.type, original.size);
-    // foto grande ainda pode ficar abaixo do limite depois de reduzida: só recusa o resto
-    if (!antes.ok && !imagem) return avisar(antes.erro, true);
-    await comBotao(escolher, "Enviando...", async () => {
-      const arquivo = imagem ? await comprimirImagem(original) : original;
-      const final = conferirArquivo(arquivo.name, arquivo.type, arquivo.size);
-      if (!final.ok) return avisar(final.erro, true);
-      const duracao = FORMATOS[final.ext].tipo === "audio" ? await duracaoDoAudio(arquivo) : null;
-      const r = await pedir<MidiaPainel>({
-        tipo: "subirMidia",
-        base64: paraBase64(await arquivo.arrayBuffer()),
-        nome: arquivo.name,
-        mime: arquivo.type,
-        duracao,
-      });
-      if (!r.ok) {
-        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-        return avisar(r.erro, true);
-      }
-      avisar("Arquivo adicionado. Confira o nome.");
-      await ctx.mudou();
-      abrirEditor(midias?.find((x) => x.id === r.dados.id) ?? { ...r.dados, miniatura: null });
-    });
-  });
-  const linhaArquivo = h(
-    "div",
-    { class: "linha-item" },
-    h("div", { class: "info" }, h("span", { class: "nome" }, "Arquivo do computador"), h("span", { class: "detalhe" }, "Foto, PDF ou áudio, até 10 MB.")),
-    escolher,
-    entrada,
-  );
-
-  function desenhar() {
-    if (!midias) return;
-    if (midias.length === 0) {
-      lista.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, "Biblioteca"),
-        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nenhum arquivo ainda"), "Grave um áudio ou escolha um arquivo acima.")),
-      );
-      return;
-    }
-    const achadas = filtrarMidias(midias, campo.value);
-    if (achadas.length === 0) {
-      lista.replaceChildren(h("h2", { class: "grupo-titulo" }, "Biblioteca"), h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada na biblioteca"), "Tente outra palavra.")));
-      return;
-    }
-    lista.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, achadas.length === 1 ? "Biblioteca · 1 arquivo" : `Biblioteca · ${achadas.length} arquivos`),
-      h(
-        "div",
-        { class: "cartao" },
-        ...achadas.map((m) => {
-          const voz = m.tipo === "audio";
-          const rotulo = voz ? "Enviar áudio de voz" : "Anexar";
-          const acao = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `${rotulo} ${m.titulo}` }, rotulo);
-          acao.addEventListener("click", () =>
-            voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
-          );
-          const ouvirBotao = voz ? h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Ouvir ${m.titulo}` }, "Ouvir") : null;
-          ouvirBotao?.addEventListener("click", () => ouvir(m, ouvirBotao));
-          const editar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Editar ${m.titulo}` }, icone("lapis", 14), "Editar");
-          editar.addEventListener("click", () => abrirEditor(m));
-          const info = h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, detalheDaMidia(m)), h("div", { class: "acoes" }, acao, ouvirBotao, editar));
-          return h("div", { class: "produto" }, miniaturaMidia(m), info);
-        }),
-      ),
-      h("p", { class: "grupo-rodape" }, "Anexar abre a prévia do WhatsApp; o áudio vai como mensagem de voz depois de você confirmar a conversa."),
-    );
-  }
-
-  // pedido que chega durante outro espera ele acabar e carrega de novo (arquivo salvo agora aparece)
-  let emCurso: Promise<void> | null = null;
-  async function carregar(manual = false): Promise<void> {
-    if (emCurso) {
-      await emCurso.catch(() => {});
-      if (manual) return;
-    }
-    const agora = (async () => {
-      atualizar.disabled = true;
-      atualizar.textContent = "Atualizando...";
-      if (!produtos) listaProdutos.replaceChildren(h("p", { class: "vazio" }, "Carregando..."));
-      const [r] = await Promise.all([pedir<MidiaPainel[]>({ tipo: "midias" }), carregarProdutos()]);
-      atualizar.disabled = false;
-      atualizar.textContent = "Atualizar";
-      if (!r.ok) {
-        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-        if (midias) avisar(r.erro, true);
-        else lista.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
-        return;
-      }
-      midias = r.dados;
-      desenhar();
-      if (manual) avisar("Lista atualizada.");
-    })().finally(() => {
-      if (emCurso === agora) emCurso = null;
-    });
-    emCurso = agora;
-    return agora;
-  }
-
-  campo.addEventListener("input", () => {
-    desenhar();
-    clearTimeout(timer);
-    timer = window.setTimeout(carregarProdutos, 250);
-  });
-  const principal = h(
-    "div",
-    { class: "secao" },
-    h("div", { class: "linha-busca" }, h("div", { class: "busca" }, iconeLupa(), campo), atualizar),
-    h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Adicionar"), h("div", { class: "cartao" }, grav.el, linhaArquivo)),
-    lista,
-    listaProdutos,
-  );
-  const el = h("div", { class: "secao" }, principal);
-  const pilha = pilhaDeTelas(principal);
-  return {
-    el,
-    carregar,
-    focar: () => {
-      if (!pilha.aberta()) campo.focus();
-    },
-    carregou: () => midias !== null,
-    parar: () => {
-      grav.cancelar();
-      tocando?.audio.pause();
-    },
-  };
 }
 
 // duração do áudio pelo próprio navegador (sem baixar nada de novo); null se não der em 3 s (como no app)
@@ -1904,7 +1592,7 @@ function telaPrincipal(sessao: Sessao) {
   });
 
   async function sair() {
-    midia.parar();
+    itens.parar();
     await pedir({ tipo: "sair" });
     limparVenda();
     contaDaVenda = null;
@@ -1913,67 +1601,70 @@ function telaPrincipal(sessao: Sessao) {
 
   const produtos = h("div", { class: "secao" }, h("div", { class: "busca" }, lupa, campo), resultados);
   const sairDaSessao = (erro: string) => {
-    midia.parar();
+    itens.parar();
     telaEntrar(erro);
   };
   perderSessao = sairDaSessao;
-  // salvar ou apagar numa aba recarrega a outra (arquivo ligado a resposta, passo com arquivo)
-  const respostas = secaoRespostas(sairDaSessao, () => {
-    if (midia.carregou()) midia.carregar();
-  });
-  respostas.el.hidden = true;
-  const midia = secaoMidia(sairDaSessao, () => {
-    if (respostas.carregou()) respostas.carregar();
-  });
-  midia.el.hidden = true;
+  const itens = secaoItens(sairDaSessao);
+  itens.el.hidden = true;
   const vender = secaoVender(sairDaSessao);
   vender.el.hidden = true;
 
-  // controle segmentado: Produtos, Respostas, Mídia ou Vender (a escolha vale enquanto o painel está aberto)
-  type Aba = "produtos" | "respostas" | "midia" | "vender";
+  // controle segmentado: Produtos, Itens ou Vender (a escolha vale enquanto o painel está aberto)
+  type Aba = "produtos" | "itens" | "vender";
   const botaoAba = (rotulo: string, aba: Aba) =>
     h("button", { type: "button", role: "tab", "aria-selected": "false", on: { click: () => mostrar(aba) } }, rotulo);
   const abas: Record<Aba, HTMLButtonElement> = {
     produtos: botaoAba("Produtos", "produtos"),
-    respostas: botaoAba("Respostas", "respostas"),
-    midia: botaoAba("Mídia", "midia"),
+    itens: botaoAba("Itens", "itens"),
     vender: botaoAba("Vender", "vender"),
   };
   function mostrar(aba: Aba) {
     produtos.hidden = aba !== "produtos";
-    respostas.el.hidden = aba !== "respostas";
-    midia.el.hidden = aba !== "midia";
+    itens.el.hidden = aba !== "itens";
     vender.el.hidden = aba !== "vender";
     for (const [nome, botao] of Object.entries(abas)) botao.setAttribute("aria-selected", String(nome === aba));
     sessionStorage.setItem("marcon_aba", aba);
-    if (aba === "respostas") {
-      if (!respostas.carregou()) respostas.carregar();
-      respostas.focar();
-    } else if (aba === "midia") {
-      if (!midia.carregou()) midia.carregar();
-      midia.focar();
+    if (aba === "itens") {
+      if (!itens.carregou()) itens.carregar();
+      itens.focar();
     } else if (aba === "vender") vender.abrir();
     else campo.focus();
   }
 
   recarregarRespostas = () => {
-    if (respostas.carregou() && document.body.contains(respostas.el)) respostas.carregar();
-    if (midia.carregou() && document.body.contains(midia.el)) midia.carregar();
+    if (itens.carregou() && document.body.contains(itens.el)) itens.carregar();
   };
 
+  // Ajustes: no lugar da tela, com "‹ Voltar"; fecha e volta para onde estava
+  const barraAbas = h("div", { class: "abas", role: "tablist", "aria-label": "O que fazer" }, abas.produtos, abas.itens, abas.vender);
+  let ajustesAbertos: HTMLElement | null = null;
+  function abrirAjustes() {
+    if (ajustesAbertos) return;
+    const escondidos = [barraAbas, produtos, itens.el, vender.el].filter((x) => !x.hidden);
+    for (const x of escondidos) x.hidden = true;
+    ajustesAbertos = telaAjustes(() => {
+      ajustesAbertos?.remove();
+      ajustesAbertos = null;
+      for (const x of escondidos) x.hidden = false;
+    });
+    avisoEl.before(ajustesAbertos);
+    window.scrollTo(0, 0);
+  }
+
   // a conta num lugar só, no topo; sem rodapé, o espaço vai para o conteúdo
-  const conta = contaNoTopo(sessao.email, sair);
+  const conta = contaNoTopo(sessao.email, sair, abrirAjustes);
   app.replaceChildren(
     conta.el,
-    h("div", { class: "abas", role: "tablist", "aria-label": "O que fazer" }, abas.produtos, abas.respostas, abas.midia, abas.vender),
+    barraAbas,
     produtos,
-    respostas.el,
-    midia.el,
+    itens.el,
     vender.el,
     avisoEl,
   );
   const salva = sessionStorage.getItem("marcon_aba");
-  mostrar(salva === "respostas" || salva === "midia" || salva === "vender" ? salva : "produtos");
+  // quem usava Respostas ou Mídia volta para Itens, a lista que juntou as duas
+  mostrar(salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : "produtos");
   buscar(); // busca vazia: já abre com a lista de produtos
 
   // nome do negócio, do dono e o plano chegam depois; o painel já está usável
@@ -1981,6 +1672,37 @@ function telaPrincipal(sessao: Sessao) {
     if (!document.body.contains(conta.el)) return;
     conta.mostrar(r.ok ? r.dados : null);
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ajustes deste navegador: perguntar antes do áudio de voz, a barra de favoritos e o tema
+
+function telaAjustes(aoVoltar: () => void) {
+  const corpo = h("div", { class: "ajustes-tela" }, cabecalhoEditor("Voltar", "Ajustes", aoVoltar));
+  lerAjustes().then((a) => {
+    const perguntar = interruptor(
+      "Perguntar antes de enviar áudio",
+      a.perguntarAudio,
+      (v) => gravarAjustes({ perguntarAudio: v }),
+      "Mostra o nome da conversa e espera o seu Enviar. Desligado, o clique no áudio já manda a voz para a conversa aberta.",
+    );
+    const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }), "Os itens com coração, acima da caixa de mensagem.");
+    const botaoTema = (valor: "light" | "dark", rotulo: string) => {
+      const b = h("button", { type: "button", "aria-pressed": String(temaAtual() === valor) }, icone(valor === "light" ? "sol" : "lua", 14), rotulo);
+      b.addEventListener("click", () => {
+        aplicarTema(valor);
+        for (const x of tema.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+      });
+      return b;
+    };
+    const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
+    corpo.append(
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra), h("p", { class: "grupo-rodape" }, "Toque no coração de uma mensagem ou de um arquivo, aqui ou no Marcon, para ele ir para a barra. Sequência favorita fica em Só favoritos, aqui no painel.")),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Tema"), h("div", { class: "cartao" }, tema)),
+    );
+  });
+  return corpo;
 }
 
 // ---------------------------------------------------------------------------------------------

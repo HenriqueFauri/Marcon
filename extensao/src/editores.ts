@@ -148,7 +148,7 @@ export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta
     await comBotao(acoes.botao, "Salvando...", async () => {
       const r = await pedir<{ id: string }>({ tipo: "salvarResposta", id: resposta?.id, titulo: titulo.value, texto: texto.caixa.value, atalho: atalho.value });
       if (!deuCerto(r, ctx)) return;
-      avisar(resposta ? "Resposta salva." : "Resposta criada.");
+      avisar(resposta ? "Mensagem salva." : "Mensagem criada.");
       await ctx.mudou();
       ctx.voltar();
     });
@@ -157,11 +157,11 @@ export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta
   const el = h(
     "div",
     { class: "secao" },
-    cabecalhoEditor("Respostas", resposta ? resposta.titulo : "Nova resposta", ctx.voltar),
+    cabecalhoEditor("Itens", resposta ? resposta.titulo : "Nova mensagem", ctx.voltar),
     h(
       "section",
       { class: "grupo" },
-      h("h2", { class: "grupo-titulo" }, "Resposta"),
+      h("h2", { class: "grupo-titulo" }, "Mensagem"),
       h(
         "div",
         { class: "cartao formulario" },
@@ -172,14 +172,14 @@ export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta
       texto.chips,
     ),
     vista.el,
-    resposta ? arquivosDaResposta(conta, resposta, ctx) : grupoSoTexto("Arquivos junto", "Depois de salvar, ligue aqui fotos, PDFs ou áudios a esta resposta."),
+    resposta ? arquivosDaResposta(conta, resposta, ctx) : grupoSoTexto("Arquivos junto", "Depois de salvar, ligue aqui fotos, vídeos, documentos ou áudios a esta mensagem."),
     acoes.el,
     resposta
-      ? linhaApagar("Apagar resposta", async () => {
-          if (!(await confirmarApagar(`Apagar “${resposta.titulo}”?`, "A resposta sai do app e da extensão."))) return;
+      ? linhaApagar("Apagar mensagem", async () => {
+          if (!(await confirmarApagar(`Apagar “${resposta.titulo}”?`, "A mensagem sai do app e da extensão."))) return;
           const r = await pedir({ tipo: "apagarResposta", id: resposta.id });
           if (!deuCerto(r, ctx)) return;
-          avisar("Resposta apagada.");
+          avisar("Mensagem apagada.");
           await ctx.mudou();
           ctx.voltar();
         })
@@ -274,7 +274,7 @@ export function editorNovaSequencia(ctx: Contexto & { voltar: () => void; criada
   return h(
     "div",
     { class: "secao" },
-    cabecalhoEditor("Respostas", "Nova sequência", ctx.voltar),
+    cabecalhoEditor("Itens", "Nova sequência", ctx.voltar),
     h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Sequência"), h("div", { class: "cartao formulario" }, campoComRotulo("Nome", nome)), h("p", { class: "grupo-rodape" }, "Passos em ordem. No painel, cada clique põe um passo na conversa; quem envia é você.")),
     acoes.el,
   );
@@ -359,7 +359,7 @@ export function editorSequencia(
   return h(
     "div",
     { class: "secao" },
-    cabecalhoEditor("Respostas", seq.titulo, ctx.voltar),
+    cabecalhoEditor("Itens", seq.titulo, ctx.voltar),
     h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Nome"), h("div", { class: "cartao formulario" }, h("div", { class: "linha-item" }, nome, salvarNome))),
     grupoPassos,
     linhaApagar("Apagar sequência", async () => {
@@ -379,11 +379,11 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
   const texto = caixaDeTexto(passo?.texto ?? "", LIMITE_TEXTO_PASSO, "Oi! Aqui é da {negocio}. Vou te mandar o catálogo.", () => vista.atualizar(texto.caixa.value));
   const respostas = conta.respostas;
   const arquivos = conta.arquivos ?? [];
-  const escolhaResposta = h("select", { class: "seletor-cheio", "aria-label": "Resposta pronta" }, ...respostas.map((r) => h("option", { value: r.id }, r.titulo)));
+  const escolhaResposta = h("select", { class: "seletor-cheio", "aria-label": "Mensagem" }, ...respostas.map((r) => h("option", { value: r.id }, r.titulo)));
   if (passo?.resposta_id && respostas.some((r) => r.id === passo.resposta_id)) escolhaResposta.value = passo.resposta_id;
   const escolhaArquivo = h(
     "select",
-    { class: "seletor-cheio", "aria-label": "Foto, PDF ou áudio" },
+    { class: "seletor-cheio", "aria-label": "Arquivo" },
     h("option", { value: "" }, "Nenhum"),
     ...arquivos.map((m) => h("option", { value: m.id }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`)),
   );
@@ -398,8 +398,8 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
     } else if (fonte === "resposta") {
       corpoTexto.replaceChildren(
         respostas.length === 0
-          ? h("p", { class: "grupo-rodape" }, "Nenhuma resposta pronta. Crie uma na lista de respostas.")
-          : h("div", { class: "cartao formulario" }, campoComRotulo("Resposta pronta", escolhaResposta, "O passo usa o texto dela como estiver na hora.")),
+          ? h("p", { class: "grupo-rodape" }, "Nenhuma mensagem salva. Crie uma na lista de itens.")
+          : h("div", { class: "cartao formulario" }, campoComRotulo("Mensagem", escolhaResposta, "O passo usa o texto dela como estiver na hora.")),
       );
     } else corpoTexto.replaceChildren(h("p", { class: "grupo-rodape" }, "O passo só tem o arquivo."));
   }
@@ -435,7 +435,7 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
         "Texto do passo",
         [
           { valor: "escrever", rotulo: "Escrever" },
-          { valor: "resposta", rotulo: "Resposta" },
+          { valor: "resposta", rotulo: "Mensagem" },
           { valor: "nenhum", rotulo: "Sem texto" },
         ],
         fonte,
@@ -445,13 +445,13 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
         },
       ),
       corpoTexto,
-      ficouVazio ? h("p", { class: "grupo-rodape estado-aviso" }, "A resposta pronta ou o arquivo deste passo foi apagado. Escolha outro texto ou arquivo.") : null,
+      ficouVazio ? h("p", { class: "grupo-rodape estado-aviso" }, "A mensagem ou o arquivo deste passo foi apagado. Escolha outro texto ou arquivo.") : null,
     ),
     h(
       "section",
       { class: "grupo" },
       h("h2", { class: "grupo-titulo" }, "Arquivo"),
-      h("div", { class: "cartao formulario" }, campoComRotulo("Foto, PDF ou áudio", escolhaArquivo)),
+      h("div", { class: "cartao formulario" }, campoComRotulo("Arquivo", escolhaArquivo)),
       h("p", { class: "grupo-rodape" }, arquivos.length === 0 ? "A biblioteca está vazia. Adicione arquivos na aba Mídia." : "Opcional. Com texto e arquivo, o texto entra primeiro."),
     ),
     acoes.el,
@@ -474,7 +474,7 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
 export function editorMidia(m: MidiaPainel, miniatura: HTMLElement, ctx: Contexto & { voltar: () => void }) {
   const nome = h("input", { class: "campo", type: "text", maxlength: String(LIMITE_TITULO_MIDIA), "aria-label": "Nome" });
   nome.value = m.titulo;
-  const escolhaResposta = h("select", { class: "seletor-cheio", "aria-label": "Resposta pronta" }, h("option", { value: "" }, "Nenhuma"));
+  const escolhaResposta = h("select", { class: "seletor-cheio", "aria-label": "Mensagem" }, h("option", { value: "" }, "Nenhuma"));
   escolhaResposta.disabled = true;
   // as respostas da conta, para ligar o arquivo a uma delas
   pedir<RespostasDaConta>({ tipo: "respostas" }).then((r) => {
@@ -500,13 +500,13 @@ export function editorMidia(m: MidiaPainel, miniatura: HTMLElement, ctx: Context
   return h(
     "div",
     { class: "secao" },
-    cabecalhoEditor("Mídia", m.titulo, ctx.voltar),
+    cabecalhoEditor("Itens", m.titulo, ctx.voltar),
     h("section", { class: "grupo" }, h("div", { class: "cartao" }, h("div", { class: "produto" }, miniatura, h("div", { class: "info" }, h("span", { class: "nome" }, m.nome_arquivo), h("span", { class: "detalhe" }, detalheDaMidia(m)))))),
     h(
       "section",
       { class: "grupo" },
       h("h2", { class: "grupo-titulo" }, "Arquivo"),
-      h("div", { class: "cartao formulario" }, campoComRotulo("Nome", nome, "Também é o nome com que o arquivo chega na conversa."), campoComRotulo("Junto da resposta", escolhaResposta, "Opcional. Aparece junto dela, com Anexar.")),
+      h("div", { class: "cartao formulario" }, campoComRotulo("Nome", nome, "Também é o nome com que o arquivo chega na conversa."), campoComRotulo("Junto da mensagem", escolhaResposta, "Opcional. Aparece junto dela, com Anexar.")),
     ),
     acoes.el,
     linhaApagar("Apagar arquivo", async () => {

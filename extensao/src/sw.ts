@@ -6,7 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AMBIENTE, BASE_LOJA, SUPABASE_ANON, SUPABASE_URL } from "./config.ts";
 import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from "./busca.ts";
 import { dadosDaConta } from "./conta-db.ts";
-import { carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
+import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import type { Pedido, PedidoAba, Resposta, ResultadoAnexar, Sessao } from "./mensagens.ts";
 import { mensagemDeFalha, type ResultadoInsercao } from "./inserir.ts";
@@ -28,6 +28,7 @@ import {
   apagarPasso,
   apagarResposta,
   apagarSequencia,
+  marcarFavorito,
   reordenarPassos,
   reordenarRespostas,
   reordenarSequencias,
@@ -334,6 +335,10 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return apagarPasso(supabase, String(p.id ?? ""));
     case "reordenarPassos":
       return reordenarPassos(supabase, String(p.sequenciaId ?? ""), p.ids);
+    case "favoritar":
+      return marcarFavorito(supabase, String(p.qual ?? ""), String(p.id ?? ""), p.favorito === true);
+    case "favoritos":
+      return carregarFavoritos(supabase, BASE_LOJA);
     case "abrirMicrofone":
       await chrome.tabs.create({ url: chrome.runtime.getURL("microfone.html") });
       return { ok: true, dados: null };
@@ -346,7 +351,7 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
 }
 
 chrome.runtime.onMessage.addListener((pedido: Pedido, remetente, responder) => {
-  // Só as páginas da própria extensão (painel e retorno) podem pedir. O script que roda dentro do
+  // Só as páginas da própria extensão (painel, barra de favoritos e retorno) podem pedir. O script que roda dentro do
   // WhatsApp não pede nada ao service worker.
   if (remetente.id !== chrome.runtime.id || !remetente.url?.startsWith(ORIGEM)) return false;
   atender(pedido, remetente)

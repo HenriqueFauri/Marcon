@@ -8,7 +8,7 @@ import {
   BUCKET_MIDIAS,
   ERRO_BIBLIOTECA_CHEIA,
   FORMATOS,
-  LIMITE_ARQUIVO,
+  LIMITE_VIDEO,
   LIMITE_GRAVACAO_SEG,
   LIMITE_TITULO_MIDIA,
   caminhoDaMidia,
@@ -33,7 +33,7 @@ export interface FotoProduto {
   variacao: string | null;
 }
 
-const CAMPOS = "id, tipo, titulo, nome_arquivo, path, mime, tamanho, duracao, origem, resposta_id, created_at";
+const CAMPOS = "id, tipo, titulo, nome_arquivo, path, mime, tamanho, duracao, origem, resposta_id, favorito, created_at";
 const SEM_SESSAO = "Sua sessão acabou. Entre de novo.";
 
 async function logado(db: SupabaseClient): Promise<string | null> {
@@ -88,7 +88,8 @@ export async function fotosDoProduto(db: SupabaseClient, produtoId: string): Pro
 async function baixar(db: SupabaseClient, bucket: string, path: string): Promise<{ base64: string; mime: string } | null> {
   const { data, error } = await db.storage.from(bucket).download(path);
   if (error || !data) return null;
-  if (data.size > LIMITE_ARQUIVO) return null;
+  // o maior arquivo da biblioteca é o vídeo (16 MB); foto e PDF já entram até 10 MB
+  if (data.size > LIMITE_VIDEO) return null;
   return { base64: paraBase64(await data.arrayBuffer()), mime: data.type };
 }
 
@@ -159,7 +160,7 @@ export async function subirMidia(db: SupabaseClient, a: NovoArquivo): Promise<Re
   const titulo = conferirTituloMidia(String(a.titulo ?? "").replace(/\s+/g, " ").trim().slice(0, LIMITE_TITULO_MIDIA));
   const nome = titulo.ok ? titulo.titulo : tituloDoArquivo(a.nome);
   const duracaoBruta = a.duracao == null ? NaN : Number(a.duracao); // sem duração lida: null, não 0
-  const duracao = formato.tipo === "audio" && Number.isFinite(duracaoBruta) && duracaoBruta >= 0 ? Math.min(900, Math.round(duracaoBruta)) : null;
+  const duracao = (formato.tipo === "audio" || formato.tipo === "video") && Number.isFinite(duracaoBruta) && duracaoBruta >= 0 ? Math.min(900, Math.round(duracaoBruta)) : null;
 
   const path = caminhoDaMidia(dono, crypto.randomUUID(), conferido.ext);
   const subida = await db.storage
