@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { Parcela, Venda, VendaItem } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
@@ -11,11 +12,36 @@ import { IconHome, IconWallet } from "@/components/icons";
 import { CancelarVendaButton } from "./cancelar-venda-button";
 import { DevolverItemButton } from "./devolver-item-button";
 import { ReciboCard } from "./recibo-card";
+import { ConviteIndicacao } from "./convite-indicacao";
 import { MarcaViuLucro } from "../../passo-lucro";
 import { ReceberButton } from "../../contas-a-receber/receber-button";
 import { DesfazerRecebimento } from "../../contas-a-receber/desfazer-recebimento";
+import { PLANOS } from "@/lib/planos";
+import { comissaoDe, linkDeIndicacao, mensagemDeConvite, percentualDoAfiliado } from "@/lib/indicacao";
+import { enderecoDoApp, garantirAfiliado } from "@/lib/indicacao-servidor";
 
 export const metadata: Metadata = { title: "Detalhe da venda" };
+
+// mesmo nome em convite-indicacao.tsx: marca que o convite do Indique e ganhe já apareceu neste aparelho
+const COOKIE_CONVITE = "marcon-convite-indicacao";
+
+// link e mensagem do convite; cria a linha em afiliados se a pessoa ainda não abriu o Indique e ganhe.
+// Nunca lança: o convite é extra e não pode derrubar a tela da venda
+async function montarConvite(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  try {
+    const [afiliado, base] = await Promise.all([garantirAfiliado(supabase, userId), enderecoDoApp()]);
+    const link = linkDeIndicacao(base, afiliado.codigo);
+    const percentual = percentualDoAfiliado(afiliado.percentual);
+    return {
+      link,
+      mensagem: mensagemDeConvite(link),
+      rodape: `Você ganha ${percentual}% de cada cobrança paga por quem assinar pelo seu link: ${formatBRL(comissaoDe(PLANOS.marcon.valor, percentual))} por mês no mensal.`,
+    };
+  } catch (e) {
+    console.error("[indicacao] convite da primeira venda", e);
+    return null;
+  }
+}
 
 const STATUS_PARCELA = {
   pendente: { label: "Pendente", tone: "warning", texto: "text-warning" },
@@ -57,14 +83,19 @@ export default async function VendaDetalhePage({ params }: PageProps<"/vendas/[i
     ? { data: null }
     : await supabase.from("vendas").select("id").neq("status", "cancelada").limit(2);
   const primeiraVenda = !cancelada && algumasVendas?.length === 1;
-  const { data: entradasData } = primeiraVenda
-    ? await supabase
-        .from("lancamentos_caixa")
-        .select("valor")
-        .eq("venda_id", venda.id)
-        .eq("tipo", "entrada")
-        .eq("afeta_caixa", true)
-    : { data: null };
+  // convite do Indique e ganhe: só na primeira venda e uma vez por aparelho (em paralelo com as entradas)
+  const mostrarConvite = primeiraVenda && !!user && !(await cookies()).has(COOKIE_CONVITE);
+  const [{ data: entradasData }, convite] = await Promise.all([
+    primeiraVenda
+      ? supabase
+          .from("lancamentos_caixa")
+          .select("valor")
+          .eq("venda_id", venda.id)
+          .eq("tipo", "entrada")
+          .eq("afeta_caixa", true)
+      : Promise.resolve({ data: null }),
+    mostrarConvite && user ? montarConvite(supabase, user.id) : Promise.resolve(null),
+  ]);
   const entrouNoCaixa = (entradasData ?? []).reduce((s, l) => s + Number(l.valor), 0);
   // item avulso (sem produto) não mexe no estoque
   const unidadesDoEstoque = itens.filter((i) => i.produto_id).reduce((s, i) => s + i.quantidade, 0);
@@ -141,6 +172,8 @@ export default async function VendaDetalhePage({ params }: PageProps<"/vendas/[i
             <LinhaLink href="/" icone={<IconHome width={17} height={17} />} tom="bg-brand text-on-brand" rotulo="Ir para o Início" />
           </Grupo>
         )}
+
+        {convite && <ConviteIndicacao link={convite.link} mensagem={convite.mensagem} rodape={convite.rodape} />}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <StatCard label="Total" value={formatBRL(venda.valor_total)} />
