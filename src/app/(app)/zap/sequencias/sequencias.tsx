@@ -417,6 +417,7 @@ function Detalhe({
             router.refresh();
           }}
           className="text-[15px] text-danger hover:opacity-80"
+          ariaLabel="Apagar sequência"
         >
           Apagar sequência
         </ConfirmButton>
@@ -487,10 +488,10 @@ function VerPasso({
   const temArquivo = !!arquivo;
   return (
     <div className="flex flex-col gap-6">
-      <Grupo rodape={detalhe || "O item deste passo foi apagado. Troque por outro ou apague o passo."}>
+      <Grupo rodape={!detalhe ? "O item deste passo foi apagado. Troque por outro ou apague o passo." : temTexto && temArquivo ? detalhe : arquivo ? rotuloDaMidia(arquivo) : undefined}>
         <p className="text-[17px] font-medium text-ink">{tituloDoPasso(passo, mensagens, arquivos)}</p>
         {texto && <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-ink-2">{texto}</p>}
-        {arquivo && <p className="text-[15px] text-ink-2">{`${rotuloDaMidia(arquivo)}: ${arquivo.titulo}`}</p>}
+        {arquivo && texto && <p className="text-[15px] text-ink-2">{`${rotuloDaMidia(arquivo)}: ${arquivo.titulo}`}</p>}
       </Grupo>
       <div className="flex flex-col gap-2 sm:flex-row">
         {temTexto && temArquivo ? (
@@ -523,6 +524,7 @@ function VerPasso({
             router.refresh();
           }}
           className="text-[15px] text-danger hover:opacity-80"
+          ariaLabel="Apagar passo"
         >
           Apagar passo
         </ConfirmButton>

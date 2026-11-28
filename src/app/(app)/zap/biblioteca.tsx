@@ -24,12 +24,12 @@ import {
   LIMITE_CONTA,
   LIMITE_TITULO_MIDIA,
   LIMITE_VIDEO,
+  ROTULO_TIPO,
   caminhoDaMidia,
   conferirArquivo,
   detalheDaMidia,
   filtrarMidias,
   formatarTamanho,
-  rotuloDaMidia,
   tituloDoArquivo,
   type Midia,
   type TipoMidia,
@@ -170,7 +170,7 @@ export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta,
     <Modal
       open={editor.aberto !== null}
       onClose={editor.fechar}
-      title={editor.aberto === "novo" ? cfg.novo : `Editar ${editor.aberto ? rotuloDaMidia(editor.aberto).toLowerCase() : ""}`}
+      title={editor.aberto === "novo" ? cfg.novo : `Editar ${editor.aberto ? ROTULO_TIPO[editor.aberto.tipo].toLowerCase() : ""}`}
       size="lg"
       folha
     >

@@ -174,6 +174,7 @@ export function RodapeDoEditor({
             onConfirm={apagar.onConfirmar}
             onDone={apagar.onFeito}
             className="text-[15px] text-danger hover:opacity-80"
+            ariaLabel={apagar.rotulo}
           >
             {apagar.rotulo}
           </ConfirmButton>
