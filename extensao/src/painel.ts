@@ -718,7 +718,15 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     const pintar = () => {
       b.setAttribute("aria-pressed", String(!!alvo.favorito));
       b.setAttribute("aria-label", alvo.favorito ? `Tirar ${alvo.titulo} dos favoritos` : `Pôr ${alvo.titulo} nos favoritos`);
-      b.title = alvo.favorito ? "Favorito: está na barra do WhatsApp" : "Pôr na barra de favoritos";
+      // sequência não vai para a barra (avança aqui no painel): o favorito dela vale para Só favoritos
+      b.title =
+        qual === "sequencia"
+          ? alvo.favorito
+            ? "Favorito: aparece em Só favoritos"
+            : "Pôr nos favoritos (Só favoritos)"
+          : alvo.favorito
+            ? "Favorito: está na barra do WhatsApp"
+            : "Pôr na barra de favoritos";
     };
     pintar();
     b.addEventListener("click", async () => {
@@ -1690,7 +1698,7 @@ function telaAjustes(aoVoltar: () => void) {
     const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
     corpo.append(
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra), h("p", { class: "grupo-rodape" }, "Toque no coração de um item, aqui ou no Marcon, para ele ir para a barra.")),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra), h("p", { class: "grupo-rodape" }, "Toque no coração de uma mensagem ou de um arquivo, aqui ou no Marcon, para ele ir para a barra. Sequência favorita fica em Só favoritos, aqui no painel.")),
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Tema"), h("div", { class: "cartao" }, tema)),
     );
   });

@@ -320,7 +320,7 @@ html:has(body.corpo-barra), body.corpo-barra { background: transparent; height: 
 body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
 .barra { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 0 8px 6px; }
 .barra .aviso { position: static; margin: 0 4px; }
-.linha-barra { display: flex; align-items: center; gap: 4px; height: 40px; padding: 4px 4px 4px 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line), 0 2px 8px rgba(0, 0, 0, 0.08); }
+.linha-barra { display: flex; align-items: center; gap: 4px; height: 40px; max-width: 100%; align-self: flex-start; padding: 4px 4px 4px 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line), 0 2px 8px rgba(0, 0, 0, 0.08); }
 .chips-barra { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .chips-barra::-webkit-scrollbar { display: none; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 200px; border: 0; border-radius: 999px; background: var(--fill); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px 6px 10px; cursor: pointer; }

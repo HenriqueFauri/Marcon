@@ -10,7 +10,9 @@ const ALTURA_PADRAO = 48;
 const ALTURA_MAXIMA = 320;
 
 let ligada = true;
-let alturaPedida = ALTURA_PADRAO;
+// começa escondida: a barra diz o tamanho quando carrega (e altura 0 sem login)
+let alturaPedida = 0;
+let larguraPedida = 0;
 let quadro: HTMLIFrameElement | null = null;
 let caixa: HTMLDivElement | null = null;
 
@@ -34,14 +36,16 @@ function criar() {
   document.documentElement.appendChild(caixa);
 }
 
-// encaixa a barra acima do rodapé (mesma largura); some sem conversa ou desligada
+// encaixa a barra acima do rodapé, do tamanho dos chips; some sem conversa, desligada ou sem login.
+// Desligada, nem olha o rodapé.
 export function posicionar() {
-  const r = rodape();
-  if (!ligada || alturaPedida <= 0 || !r) {
+  const r = ligada ? rodape() : null;
+  // o quadro nasce escondido na primeira conversa aberta: carrega e diz o tamanho (altura 0 sem login)
+  if (r && !caixa) criar();
+  if (!r || alturaPedida <= 0) {
     if (caixa) caixa.style.display = "none";
     return;
   }
-  if (!caixa) criar();
   const ret = r.getBoundingClientRect();
   if (ret.width < 200 || ret.top <= 0) {
     caixa!.style.display = "none";
@@ -51,7 +55,7 @@ export function posicionar() {
   Object.assign(caixa!.style, {
     display: "block",
     left: `${ret.left}px`,
-    width: `${ret.width}px`,
+    width: `${Math.min(ret.width, Math.max(160, larguraPedida))}px`,
     top: `${ret.top - altura}px`,
     height: `${altura}px`,
   });
@@ -77,6 +81,8 @@ export function iniciarBarra() {
     const n = Number(d.altura);
     if (!Number.isFinite(n)) return;
     alturaPedida = Math.max(0, Math.min(ALTURA_MAXIMA, Math.round(n)));
+    const l = Number((d as { largura?: unknown }).largura);
+    larguraPedida = Number.isFinite(l) ? Math.max(0, Math.min(2000, Math.round(l))) : 0;
     posicionar();
   });
   // a conversa troca, a janela muda de tamanho, o painel embutido abre: confere a posição de tempos

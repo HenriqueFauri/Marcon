@@ -133,8 +133,9 @@ export async function enviarAudioDeVoz(
   obterBytes: () => Promise<ArrayBuffer | string>,
   botao: HTMLButtonElement,
   aoPerderSessao?: (erro: string) => void,
-  // a barra de favoritos cresce para mostrar a confirmação e volta ao tamanho no fim
-  aoConfirmar?: { abrir: () => void; fechar: () => void },
+  // a barra de favoritos cresce para mostrar a confirmação e volta ao tamanho no fim; sempre: pergunta
+  // mesmo com o ajuste desligado (na barra, o chip fica colado na caixa: clique errado não vira envio)
+  aoConfirmar?: { abrir: () => void; fechar: () => void; sempre?: boolean },
 ): Promise<boolean> {
   if (vozOcupada) {
     avisar("Termine o áudio anterior primeiro.", true);
@@ -157,7 +158,20 @@ export async function enviarAudioDeVoz(
   };
   try {
     rotulo("Preparando...");
-    const [bytes, ajustes] = await Promise.all([obterBytes(), lerAjustes()]);
+    // sem pergunta, o destino é a conversa aberta NO CLIQUE: guarda agora e confere de novo antes de
+    // mandar (a conversão leva segundos; trocar de conversa no meio não pode mudar o destino)
+    const ajustes = await lerAjustes();
+    const perguntar = ajustes.perguntarAudio || aoConfirmar?.sempre === true;
+    let doClique: { id: string; nome: string } | null = null;
+    if (!perguntar) {
+      const c0 = await pedir<{ id: string; nome: string }>({ tipo: "conversaAberta" });
+      if (!c0.ok) {
+        avisar(c0.erro, true);
+        return false;
+      }
+      doClique = c0.dados;
+    }
+    const bytes = await obterBytes();
     if (typeof bytes === "string") {
       if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
       else avisar(bytes, true);
@@ -175,7 +189,11 @@ export async function enviarAudioDeVoz(
       avisar(c.erro, true);
       return false;
     }
-    if (ajustes.perguntarAudio) {
+    if (doClique && doClique.id !== c.dados.id) {
+      avisar("A conversa aberta mudou enquanto o áudio era preparado. Nada foi enviado. Confira e clique de novo.", true);
+      return false;
+    }
+    if (perguntar) {
       rotulo("Confirme...");
       aoConfirmar?.abrir();
       const sim = await confirmarEnvio(c.dados.nome, titulo, c.dados.rascunho === true);
@@ -188,7 +206,12 @@ export async function enviarAudioDeVoz(
       avisar(r.erro, true);
       return false;
     }
-    avisar(`Áudio de voz enviado para ${c.dados.nome}.`);
+    // sem a pergunta, o aviso do texto na caixa vem depois: o áudio chegou antes dele
+    avisar(
+      !perguntar && c.dados.rascunho
+        ? `Áudio de voz enviado para ${c.dados.nome}. O texto que está na caixa ainda não saiu.`
+        : `Áudio de voz enviado para ${c.dados.nome}.`,
+    );
     return true;
   } finally {
     voltar();

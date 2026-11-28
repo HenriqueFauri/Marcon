@@ -18,11 +18,18 @@ const ALTURA_BARRA = 48;
 const ALTURA_ABERTA = 300; // confirmação do áudio e avisos aparecem por cima da conversa
 const ORIGEM_WHATSAPP = "https://web.whatsapp.com";
 
-// pede ao script da aba a altura do quadro (0 esconde: sem login)
+// pede ao script da aba a altura e a largura do quadro (altura 0 esconde: sem login). A largura é a
+// dos chips: o resto da faixa fica livre para os cliques do WhatsApp (seta de ir ao fim, clipe).
+const ultimoEnvio = { altura: -1, largura: -1 };
 function altura(px: number) {
+  const aberta = px > ALTURA_BARRA;
+  const largura = aberta ? 460 : Math.ceil(chips.scrollWidth + 62);
+  if (ultimoEnvio.altura === px && ultimoEnvio.largura === largura) return;
+  ultimoEnvio.altura = px;
+  ultimoEnvio.largura = largura;
   try {
-    // só a altura vai na mensagem; destino: a página que embute a barra (o WhatsApp; na simulação, a página local)
-    window.parent.postMessage({ fonte: "marcon-barra", altura: px }, location.ancestorOrigins?.[0] ?? ORIGEM_WHATSAPP);
+    // só o tamanho vai na mensagem; destino: a página que embute a barra (o WhatsApp; na simulação, a página local)
+    window.parent.postMessage({ fonte: "marcon-barra", altura: px, largura }, location.ancestorOrigins?.[0] ?? ORIGEM_WHATSAPP);
   } catch {
     // fora do WhatsApp (simulação): nada a fazer
   }
@@ -34,6 +41,9 @@ function ajustarAltura() {
   altura(confirmando || !aviso.hidden ? ALTURA_ABERTA : ALTURA_BARRA);
 }
 new MutationObserver(ajustarAltura).observe(aviso, { attributes: true, attributeFilter: ["hidden"] });
+// o quadro nasce escondido (sem layout, a largura medida sai errada): confere de tempos em tempos e
+// reenvia só quando o tamanho mudou (altura() não repete o mesmo envio)
+window.setInterval(() => chips.isConnected && ajustarAltura(), 700);
 
 const ICONE: Record<FavoritoDaBarra["tipo"], NomeIcone> = {
   mensagem: "mensagem",
@@ -72,6 +82,8 @@ function chip(f: FavoritoDaBarra) {
       await enviarAudioDeVoz(f.titulo, () => bytesDaMidia(f.id), b, undefined, {
         abrir: () => ((confirmando = true), ajustarAltura()),
         fechar: () => ((confirmando = false), ajustarAltura()),
+        // na barra o áudio sempre pergunta o nome da conversa (o chip fica colado na caixa de mensagem)
+        sempre: true,
       });
       return;
     }
