@@ -18,6 +18,7 @@ import {
   IconTruck,
   IconUsers,
   IconWallet,
+  IconWhatsapp,
   IconX,
 } from "./icons";
 import { Badge } from "./ui";
@@ -39,6 +40,8 @@ const NAV: NavItem[] = [
   { href: "/clientes", label: "Clientes", icon: IconUsers },
   { href: "/anuncios", label: "Anúncios", icon: IconMegaphone },
   { href: "/vitrine", label: "Vitrine", icon: IconStore },
+  // mensagens, áudios, fotos e vídeos, documentos e sequências da extensão do WhatsApp Web
+  { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
   { href: "/produtos", label: "Produtos", icon: IconBox },
   { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },
   // Caixa: abas Extrato (/fluxo-de-caixa), A receber e A pagar
@@ -56,7 +59,7 @@ const NAV_DESTAQUE = ["/fluxo-de-caixa", "/clientes", "/vitrine"];
 
 // no computador o menu se divide em grupos, como na barra lateral do Mac
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
-  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/anuncios", "/vitrine"] },
+  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/anuncios", "/vitrine", "/zap"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
   { titulo: "Dinheiro", hrefs: ["/fluxo-de-caixa", "/relatorios"] },
   { titulo: null, hrefs: ["/indique", "/configuracoes"] },
@@ -153,19 +156,22 @@ function ListaNav({
   onNavigate,
   contagens,
   admin,
+  whatsapp,
   sem = [],
 }: {
   pathname: string;
   onNavigate?: () => void;
   contagens?: Contagens;
   admin?: boolean;
+  // área WhatsApp: só para quem usa a extensão (admin ou conta que já tem itens)
+  whatsapp?: boolean;
   // itens que já aparecem em outro lugar (no celular: barra de baixo e destaques do Mais)
   sem?: string[];
 }) {
   const porHref = new Map(NAV.map((i) => [i.href, i]));
   const grupos = GRUPOS.map((g) => ({
     titulo: g.titulo,
-    hrefs: (g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs).filter((h) => !sem.includes(h)),
+    hrefs: (g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs).filter((h) => !sem.includes(h) && (whatsapp || h !== "/zap")),
   })).filter((g) => g.hrefs.length > 0);
   return (
     <nav className="flex flex-col gap-4" aria-label="Menu principal">
@@ -188,12 +194,14 @@ export function Sidebar({
   contagens,
   plano,
   admin,
+  whatsapp,
 }: {
   nomeNegocio: string;
   nome: string;
   contagens?: Contagens;
   plano: PlanoNav;
   admin?: boolean;
+  whatsapp?: boolean;
 }) {
   const pathname = usePathname();
   return (
@@ -205,7 +213,7 @@ export function Sidebar({
         <BuscaGlobal variante="barra" />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <ListaNav pathname={pathname} contagens={contagens} admin={admin} />
+        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} />
       </div>
       <div className="mt-3">
         <PlanoLink plano={plano} pathname={pathname} />
@@ -225,6 +233,7 @@ export function MobileNav({
   plano,
   planoCabecalho,
   admin,
+  whatsapp,
 }: {
   nomeNegocio: string;
   nome: string;
@@ -232,6 +241,7 @@ export function MobileNav({
   plano: PlanoNav;
   planoCabecalho?: PlanoNav; // o que o cabeçalho mostra; sem ele, o mesmo do menu
   admin?: boolean;
+  whatsapp?: boolean;
 }) {
   const pathname = usePathname();
   const [aberto, setAberto] = useState(false);
@@ -376,6 +386,7 @@ export function MobileNav({
             onNavigate={() => setAberto(false)}
             contagens={contagens}
             admin={admin}
+            whatsapp={whatsapp}
             sem={[...NAV_MOBILE, ...NAV_DESTAQUE]}
           />
           <PlanoLink plano={plano} pathname={pathname} onNavigate={() => setAberto(false)} />

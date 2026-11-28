@@ -11,7 +11,7 @@ export const LIMITE_PASSOS = 20;
 export const LIMITE_TITULO_SEQUENCIA = 60;
 export const LIMITE_TEXTO_PASSO = 2000;
 
-export type TipoMidiaPasso = "imagem" | "documento" | "audio";
+export type TipoMidiaPasso = "imagem" | "video" | "documento" | "audio";
 
 export interface Sequencia {
   id: string;
@@ -40,7 +40,7 @@ export interface RespostaResumo {
   texto: string;
 }
 
-const ROTULO_MIDIA: Record<TipoMidiaPasso, string> = { imagem: "foto", documento: "PDF", audio: "áudio" };
+const ROTULO_MIDIA: Record<TipoMidiaPasso, string> = { imagem: "foto", video: "vídeo", documento: "documento", audio: "áudio" };
 
 // Nome do passo nas listas: título da resposta, começo do texto ou título do arquivo
 export function tituloDoPasso(p: PassoSequencia, respostas: RespostaResumo[], midias: MidiaResumo[]): string {
@@ -53,10 +53,10 @@ export function tituloDoPasso(p: PassoSequencia, respostas: RespostaResumo[], mi
   return "Passo vazio";
 }
 
-// Detalhe do passo ("Resposta pronta · Foto: Catálogo"). Vazio quando não há o que dizer.
+// Detalhe do passo ("Mensagem · Foto: Catálogo"). Vazio quando não há o que dizer.
 export function detalheDoPasso(p: PassoSequencia, respostas: RespostaResumo[], midias: MidiaResumo[]): string {
   const partes: string[] = [];
-  if (p.resposta_id && respostas.some((r) => r.id === p.resposta_id)) partes.push("Resposta pronta");
+  if (p.resposta_id && respostas.some((r) => r.id === p.resposta_id)) partes.push("Mensagem");
   else if (p.texto?.trim()) partes.push("Texto");
   const midia = p.midia_id ? midias.find((m) => m.id === p.midia_id) : undefined;
   if (midia) {

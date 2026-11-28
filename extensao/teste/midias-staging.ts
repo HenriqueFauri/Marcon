@@ -168,13 +168,13 @@ try {
     assert.ok((await anon.storage.from("midias").upload(`${idA}/${randomUUID()}.pdf`, new Blob([bytesPdf], { type: "application/pdf" }))).error);
   });
 
-  await caso("bucket recusa tipo fora da lista e arquivo acima de 10 MB", async () => {
+  await caso("bucket recusa tipo fora da lista e arquivo acima de 16 MB (0077)", async () => {
     const html = await A.storage.from("midias").upload(`${idA}/${randomUUID()}.pdf`, new Blob(["<script>"], { type: "text/html" }), { contentType: "text/html" });
     assert.ok(html.error, "aceitou text/html");
     const grande = await A.storage
       .from("midias")
-      .upload(`${idA}/${randomUUID()}.pdf`, new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "application/pdf" }), { contentType: "application/pdf" });
-    assert.ok(grande.error, "aceitou arquivo acima de 10 MB");
+      .upload(`${idA}/${randomUUID()}.pdf`, new Blob([new Uint8Array(16 * 1024 * 1024 + 1)], { type: "video/mp4" }), { contentType: "video/mp4" });
+    assert.ok(grande.error, "aceitou arquivo acima de 16 MB");
   });
 
   await caso("registro sem arquivo no Storage é recusado", async () => {

@@ -270,3 +270,36 @@ export const IconChart = (p: P) => (
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
   </Icon>
 );
+// coração: favorito (preenchido com fill="currentColor")
+export const IconHeart = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 20s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20Z" />
+  </Icon>
+);
+// onda de som: áudios
+export const IconOnda = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
+  </Icon>
+);
+// folha com dobra: documentos
+export const IconDocumento = (p: P) => (
+  <Icon {...p}>
+    <path d="M7 3.5h7l4.5 4.5v12.5H7Z" />
+    <path d="M14 3.5V8h4.5M9.5 12.5h6M9.5 16h4" />
+  </Icon>
+);
+// câmera de vídeo: vídeos
+export const IconVideo = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="6.5" width="12.5" height="11" rx="2.5" />
+    <path d="m15.5 10.5 5-3v9l-5-3" />
+  </Icon>
+);
+// dois cartões: duplicar
+export const IconDuplicar = (p: P) => (
+  <Icon {...p}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+  </Icon>
+);

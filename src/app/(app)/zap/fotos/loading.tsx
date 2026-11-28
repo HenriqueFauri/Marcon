@@ -1,5 +1,5 @@
 import { EsqueletoLista } from "@/components/esqueleto";
 
-export default function Loading() {
+export default function Carregando() {
   return <EsqueletoLista />;
 }

@@ -130,7 +130,7 @@ try {
     assert.ok(tirar.ok);
     assert.ok((await ligarMidia(A, midia, resposta2)).ok);
     // tipo que o app não aceita também não passa pelo painel
-    const xls = await subirMidia(A, { base64: paraBase64(pdf.buffer), nome: "planilha.xlsx", mime: "application/vnd.ms-excel", duracao: null });
+    const xls = await subirMidia(A, { base64: paraBase64(pdf.buffer), nome: "planilha.xls", mime: "application/vnd.ms-excel", duracao: null });
     assert.equal(xls.ok, false);
   });
 
