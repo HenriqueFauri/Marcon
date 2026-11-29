@@ -1,6 +1,7 @@
 import type { ProdutoBusca } from "./formatar.ts";
 import type { VendaRapida } from "../../src/lib/venda-rapida.ts";
 import type { ArquivoAnexo } from "./base64.ts";
+import type { EstadoExecucao, No, TipoEnvio } from "../../src/lib/fluxos.ts";
 
 // Pedidos que o painel faz ao service worker. Tudo que fala com o Supabase fica no service worker.
 export type Pedido =
@@ -49,7 +50,35 @@ export type Pedido =
   | { tipo: "reordenarPassos"; sequenciaId: string; ids: string[] }
   // área WhatsApp (0077): coração no painel e barra de favoritos acima da caixa do WhatsApp
   | { tipo: "favoritar"; qual: "mensagem" | "midia" | "sequencia"; id: string; favorito: boolean }
-  | { tipo: "favoritos" };
+  | { tipo: "favoritos" }
+  // fluxos automáticos (0078): o que o motor da aba está fazendo, histórico, parar e retomar
+  | { tipo: "fluxosPainel" }
+  | { tipo: "ligarFluxos"; ligado: boolean }
+  | { tipo: "ligarFluxo"; id: string; ativo: boolean }
+  | { tipo: "pararFluxo"; conversa: string }
+  | { tipo: "retomarFluxo"; conversa: string }
+  | { tipo: "recarregarFluxos" };
+
+// Pedidos do motor dos fluxos (script da aba do WhatsApp) ao service worker. Só estes: o script da aba
+// não pede mais nada.
+export type PedidoMotor =
+  | { tipo: "motorFluxos" }
+  | { tipo: "motorIniciar"; execucao: { id: string; fluxoId: string; conversa: string; nome: string; no: string; passo: string } }
+  | { tipo: "motorAtualizar"; id: string; mudanca: { estado: EstadoExecucao; no: string | null; passo: string | null; motivo?: string | null } }
+  | { tipo: "motorReservar"; envio: { execucaoId: string; noId: string; tipo: TipoEnvio; resumo: string } }
+  | { tipo: "motorConteudo"; no: No }
+  | { tipo: "motorMudou"; ligado: boolean; rodando: number; pausados: number };
+
+export const PEDIDOS_DO_MOTOR = ["motorFluxos", "motorIniciar", "motorAtualizar", "motorReservar", "motorConteudo", "motorMudou"];
+
+// O que a aba conta ao painel sobre o motor
+export interface RetratoMotor {
+  ativo: boolean; // esta aba roda o motor (só uma roda)
+  ligado: boolean;
+  escutando: boolean; // a WA-JS está passando as mensagens
+  execucoes: { conversa: string; nome: string; fluxo: string; estado: EstadoExecucao; passo: string; acordarEm: number | null; enviados: number; iniciadaEm: number }[];
+  eventos: { em: number; conversa: string; nome: string; texto: string }[];
+}
 
 export type Resposta<T = unknown> = { ok: true; dados: T } | { ok: false; erro: string };
 
@@ -74,7 +103,11 @@ export type PedidoAba =
   | { tipo: "conversa" }
   | { tipo: "caixaTemTexto" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }
-  | { tipo: "alternarPainel" };
+  | { tipo: "alternarPainel" }
+  | { tipo: "fluxosEstado" }
+  | { tipo: "pararFluxo"; conversa: string }
+  | { tipo: "retomarFluxo"; conversa: string }
+  | { tipo: "recarregarFluxos" };
 
 export function pedir<T>(p: Pedido): Promise<Resposta<T>> {
   return new Promise((resolve) => {

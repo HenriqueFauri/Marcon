@@ -146,6 +146,15 @@ const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDa
   ],
 };
 
+const fluxosFalsos = {
+  ligado: false,
+  lista: [
+    { id: "fl1", titulo: "Preço", ativo: true },
+    { id: "fl2", titulo: "Catálogo", ativo: true },
+    { id: "fl3", titulo: "Rascunho", ativo: false },
+  ],
+};
+
 let proximo = 100;
 const novoId = () => `00000000-0000-4000-8000-${String(++proximo).padStart(12, "0")}`;
 const gravacoes: string[] = [];
@@ -377,6 +386,49 @@ function responder(p: Pedido): unknown {
     case "salvarGravacao":
       midiasFalsas.unshift({ ...midiasFalsas[1], id: `g${Date.now()}`, titulo: p.titulo, origem: "gravacao", duracao: Math.round(p.duracao) });
       return { ok: true, dados: midiasFalsas[0] };
+    // fluxos automáticos: o painel mostra o interruptor, o que roda agora e o histórico
+    case "fluxosPainel": {
+      const agora = Date.now();
+      return {
+        ok: true,
+        dados: {
+          ligado: fluxosFalsos.ligado,
+          motor: {
+            ativo: true,
+            ligado: fluxosFalsos.ligado,
+            escutando: fluxosFalsos.ligado,
+            execucoes: fluxosFalsos.ligado
+              ? [
+                  { conversa: "5511999990001@c.us", nome: "Maria Souza", fluxo: "Preço", estado: "esperando", passo: "Esperando 30 segundos", acordarEm: agora + 25000, enviados: 1, iniciadaEm: agora - 20000 },
+                  { conversa: "5511999990002@c.us", nome: "João", fluxo: "Catálogo", estado: "pausada", passo: "Pausado: você escreveu", acordarEm: null, enviados: 2, iniciadaEm: agora - 600000 },
+                ]
+              : [],
+            eventos: fluxosFalsos.ligado ? [{ em: agora - 20000, conversa: "5511999990001@c.us", nome: "Maria Souza", texto: "Enviou: Texto" }] : [],
+          },
+          historico: {
+            fluxos: fluxosFalsos.lista,
+            enviosHoje: 12,
+            execucoes: [
+              { id: "x1", fluxo_titulo: "Preço", contato_nome: "Ana", conversa: "5511999990003@c.us", estado: "concluida", passo_atual: null, motivo: "Fluxo concluído.", iniciada_em: new Date(agora - 3600000).toISOString(), terminada_em: null, enviados: 3 },
+              { id: "x2", fluxo_titulo: "Catálogo", contato_nome: null, conversa: "5511999990004@c.us", estado: "interrompida", passo_atual: null, motivo: "Você escreveu na conversa.", iniciada_em: new Date(agora - 7200000).toISOString(), terminada_em: null, enviados: 1 },
+            ],
+          },
+        },
+      };
+    }
+    case "ligarFluxos":
+      fluxosFalsos.ligado = p.ligado;
+      return { ok: true, dados: null };
+    case "ligarFluxo": {
+      const f = fluxosFalsos.lista.find((x) => x.id === p.id);
+      if (f && p.ativo && f.id === "fl3") return { ok: false, erro: "Arrume o fluxo no app antes de ligar: Falta o Iniciar." };
+      if (f) f.ativo = p.ativo;
+      return { ok: true, dados: null };
+    }
+    case "pararFluxo":
+    case "retomarFluxo":
+      acoes.push(`${p.tipo}:${p.conversa}`);
+      return { ok: true, dados: null };
     case "inserir":
       ultimo.texto = p.texto;
       acoes.push(`inserir:${p.texto.slice(0, 30)}`);

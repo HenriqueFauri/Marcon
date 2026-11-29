@@ -1,17 +1,29 @@
 // Roda no mundo da própria página do WhatsApp Web, junto da biblioteca WA-JS (wa.js, Apache 2.0), que
-// expõe as funções internas do WhatsApp. Só atende dois pedidos do script da extensão, sempre depois
-// de um clique do dono no painel:
+// expõe as funções internas do WhatsApp. Atende o script da extensão (conteudo.ts):
 // 1) "conversa": nome e id da conversa aberta (para o painel mostrar para quem vai);
 // 2) "enviarVoz": envia UM áudio OGG/Opus como mensagem de voz na conversa aberta, só se ela ainda é a
 //    mesma que o dono confirmou. Sem fila, sem atraso, sem "gravando" simulado.
-// Não lê mensagens, não observa conversas, não fala com servidor nenhum.
+// 3) Fluxos automáticos (desde a 0.6.0), só enquanto o interruptor "Fluxos ligados" do painel está
+//    ligado: "escutar" passa cada mensagem nova ao motor (conteudo.ts) com o mínimo para as condições
+//    (conversa, texto, se é minha, se o contato é salvo); "enviarAuto" manda UM texto, voz ou arquivo
+//    na conversa que o motor pediu (só contato ou grupo; nunca status, lista ou canal) sem marcar a
+//    conversa como lida; "respostaDesde" diz se o cliente respondeu enquanto a página estava fechada.
+// Não guarda mensagens, não fala com servidor nenhum.
+
+type ConteudoAuto =
+  | { tipo: "texto"; texto: string }
+  | { tipo: "voz"; base64: string; mime: string }
+  | { tipo: "arquivo"; como: "image" | "video" | "document"; base64: string; mime: string; nome: string; legenda: string };
 
 interface Pedido {
   fonte: "marcon-ext";
   id: string;
-  acao: "conversa" | "enviarVoz";
+  acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "respostaDesde";
   conversa?: string;
   base64?: string;
+  ligado?: boolean;
+  conteudo?: ConteudoAuto;
+  desde?: number;
 }
 
 interface ChatWpp {
@@ -21,15 +33,35 @@ interface ChatWpp {
   contact?: { formattedName?: string; pushname?: string };
 }
 
+interface MsgWpp {
+  id: { _serialized: string; fromMe: boolean; remote: { _serialized?: string } | string };
+  type?: string;
+  body?: string;
+  caption?: string;
+  t?: number;
+  isNewMsg?: boolean;
+  isStatusV3?: boolean;
+  notifyName?: string;
+}
+
 interface Wpp {
   isReady?: boolean;
+  on?(evento: string, fazer: (m: MsgWpp) => void): void;
   chat: {
     getActiveChat(): ChatWpp | undefined;
     sendFileMessage(chatId: unknown, conteudo: string, opcoes: Record<string, unknown>): Promise<unknown>;
+    sendTextMessage?(chatId: unknown, conteudo: string, opcoes: Record<string, unknown>): Promise<unknown>;
+    getMessages?(chatId: string, opcoes: Record<string, unknown>): Promise<MsgWpp[]>;
   };
+  contact?: { get(id: string): Promise<{ isMyContact?: boolean; formattedName?: string; pushname?: string } | undefined> };
 }
 
 const LIMITE_BASE64 = 8 * 1024 * 1024; // ~6 MB de áudio: bem acima de 2 minutos em Opus
+const LIMITE_ARQUIVO_BASE64 = 23 * 1024 * 1024; // vídeo de 16 MB em base64
+// as mesmas regras de tipoDaConversa (src/lib/fluxos.ts), repetidas porque esta página não importa nada
+const CONTATO = /^[0-9]{5,20}@(c\.us|lid)$/;
+const GRUPO = /^[0-9]{5,20}(-[0-9]{5,20})?@g\.us$/;
+const MIME = /^[a-z]+\/[\w.+-]+$/;
 
 function wpp(): Wpp | null {
   const w = (window as unknown as { WPP?: Wpp }).WPP;
@@ -41,15 +73,105 @@ function nomeDa(chat: ChatWpp): string {
 }
 
 let enviando = false;
+let escutando = false;
+let registrado = false;
+
+function idDaConversa(m: MsgWpp): string {
+  const r = m.id?.remote;
+  return typeof r === "string" ? r : String(r?._serialized ?? "");
+}
+
+function textoDa(m: MsgWpp): string {
+  // no texto puro vem o corpo; na foto, vídeo e documento, a legenda (o corpo da mídia é a miniatura)
+  const t = m.type === "chat" ? m.body : m.caption;
+  return typeof t === "string" ? t.slice(0, 2000) : "";
+}
+
+async function avisarMensagem(w: Wpp, m: MsgWpp) {
+  if (!escutando || !m?.id || m.isNewMsg === false) return;
+  const conversa = idDaConversa(m);
+  // status, listas de transmissão e canais nem saem daqui
+  if (m.isStatusV3 || !(CONTATO.test(conversa) || GRUPO.test(conversa))) return;
+  const deMim = m.id.fromMe === true;
+  let salvo = false;
+  let nome = typeof m.notifyName === "string" ? m.notifyName : "";
+  if (!deMim && CONTATO.test(conversa)) {
+    const c = await w.contact?.get(conversa).catch(() => undefined);
+    salvo = c?.isMyContact === true;
+    nome = c?.formattedName || c?.pushname || nome;
+  }
+  window.postMessage(
+    {
+      fonte: "marcon-pagina",
+      evento: "mensagem",
+      mensagem: { id: String(m.id._serialized ?? ""), conversa, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000 },
+    },
+    location.origin,
+  );
+}
+
+function idDoEnvio(r: unknown): string | undefined {
+  const id = (r as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : undefined;
+}
+
+async function enviarAuto(w: Wpp, conversa: string, c: ConteudoAuto): Promise<Record<string, unknown>> {
+  // sem marcar como lida: o dono continua vendo a conversa como não lida; sem "digitando" simulado
+  const comum = { markIsRead: false, delay: 0, createChat: false };
+  if (c.tipo === "texto") {
+    if (typeof c.texto !== "string" || !c.texto.trim() || c.texto.length > 4000 || !w.chat.sendTextMessage) return { ok: false, motivo: "invalido" };
+    return { ok: true, idMensagem: idDoEnvio(await w.chat.sendTextMessage(conversa, c.texto, comum)) };
+  }
+  if (typeof c.base64 !== "string" || c.base64.length === 0 || c.base64.length > LIMITE_ARQUIVO_BASE64 || !MIME.test(String(c.mime))) {
+    return { ok: false, motivo: "invalido" };
+  }
+  if (c.tipo === "voz") {
+    const r = await w.chat.sendFileMessage(conversa, `data:audio/ogg;base64,${c.base64}`, { ...comum, type: "audio", isPtt: true, waveform: true, mimetype: "audio/ogg; codecs=opus" });
+    return { ok: true, idMensagem: idDoEnvio(r) };
+  }
+  if (c.como !== "image" && c.como !== "video" && c.como !== "document") return { ok: false, motivo: "invalido" };
+  const r = await w.chat.sendFileMessage(conversa, `data:${c.mime};base64,${c.base64}`, {
+    ...comum,
+    type: c.como,
+    mimetype: c.mime,
+    filename: String(c.nome ?? "arquivo").slice(0, 120),
+    caption: c.legenda ? String(c.legenda).slice(0, 1000) : undefined,
+  });
+  return { ok: true, idMensagem: idDoEnvio(r) };
+}
 
 window.addEventListener("message", async (ev: MessageEvent) => {
   const p = ev.data as Pedido | undefined;
   if (ev.source !== window || !p || p.fonte !== "marcon-ext" || typeof p.id !== "string") return;
-  const responder = (r: Record<string, unknown>) => window.postMessage({ fonte: "marcon-pagina", id: p.id, ...r }, location.origin);
+  // o id do pedido vai por último: nada da resposta pode trocá-lo
+  const responder = (r: Record<string, unknown>) => window.postMessage({ ...r, fonte: "marcon-pagina", id: p.id }, location.origin);
 
   const w = wpp();
   if (!w) return responder({ ok: false, motivo: "carregando" });
   try {
+    if (p.acao === "escutar") {
+      escutando = p.ligado === true;
+      if (escutando && !registrado && typeof w.on === "function") {
+        registrado = true;
+        w.on("chat.new_message", (m) => void avisarMensagem(w, m).catch(() => {}));
+      }
+      return responder({ ok: true, escutando });
+    }
+    if (p.acao === "enviarAuto") {
+      const conversa = String(p.conversa ?? "");
+      if (!escutando) return responder({ ok: false, motivo: "desligado" });
+      if (!(CONTATO.test(conversa) || GRUPO.test(conversa)) || !p.conteudo) return responder({ ok: false, motivo: "invalido" });
+      return responder(await enviarAuto(w, conversa, p.conteudo));
+    }
+    if (p.acao === "respostaDesde") {
+      const conversa = String(p.conversa ?? "");
+      const desde = Number(p.desde) || 0;
+      if (!CONTATO.test(conversa) && !GRUPO.test(conversa)) return responder({ ok: true, texto: null });
+      const lista = (await w.chat.getMessages?.(conversa, { count: 20 }).catch(() => [])) ?? [];
+      const dele = lista.filter((m) => m?.id && !m.id.fromMe && (Number(m.t) || 0) * 1000 > desde);
+      return responder({ ok: true, texto: dele.length ? textoDa(dele[0]) : null });
+    }
+
     const chat = w.chat.getActiveChat();
     if (p.acao === "conversa") {
       return responder({ ok: true, conversa: chat ? { id: chat.id._serialized, nome: nomeDa(chat) } : null });
@@ -80,3 +202,6 @@ window.addEventListener("message", async (ev: MessageEvent) => {
     return responder({ ok: false, motivo: "erro", detalhe: String((e as Error)?.message ?? e).slice(0, 200) });
   }
 });
+
+// módulo (a simulação importa este arquivo); no build vira um script comum
+export {};

@@ -34,6 +34,9 @@ if (args.includes("--simulacao")) {
     // a prévia do painel nunca fala com servidor: valores vazios
     define: { __AMBIENTE__: '"staging"', __SUPABASE_URL__: '""', __SUPABASE_ANON__: '""', __BASE_LOJA__: '"https://marcon-staging.vercel.app"' },
   });
+  // fluxos automáticos: WhatsApp falso, a ponte (pagina.ts) e o motor da aba de verdade
+  await build({ entryPoints: { "fluxos-sim": join(aqui, "teste", "fluxos-sim.ts") }, bundle: true, format: "esm", target: "chrome120", outdir: saida, define: { __AMBIENTE__: '"staging"', __SUPABASE_URL__: '""', __SUPABASE_ANON__: '""', __BASE_LOJA__: '"https://marcon-staging.vercel.app"' } });
+  cpSync(join(aqui, "teste", "fluxos.html"), join(saida, "fluxos.html"));
   cpSync(join(aqui, "teste", "simulacao.html"), join(saida, "index.html"));
   cpSync(join(aqui, "src", "painel.css"), join(saida, "painel.css"));
   cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });

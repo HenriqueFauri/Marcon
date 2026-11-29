@@ -9,10 +9,10 @@ export interface Conversa {
 }
 
 export type RespostaPagina =
-  | { ok: true; conversa?: Conversa | null }
+  | { ok: true; conversa?: Conversa | null; idMensagem?: string; texto?: string | null; escutando?: boolean }
   | { ok: false; motivo: MotivoVoz; detalhe?: string };
 
-export function falarComPagina(acao: "conversa" | "enviarVoz", extra: Record<string, unknown> = {}, prazo = 5000): Promise<RespostaPagina> {
+export function falarComPagina(acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "respostaDesde", extra: Record<string, unknown> = {}, prazo = 5000): Promise<RespostaPagina> {
   const id = crypto.randomUUID();
   return new Promise((resolve) => {
     const fim = setTimeout(() => {

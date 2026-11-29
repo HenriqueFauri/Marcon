@@ -8,7 +8,12 @@ import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from
 import { dadosDaConta } from "./conta-db.ts";
 import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
-import type { Pedido, PedidoAba, Resposta, ResultadoAnexar, Sessao } from "./mensagens.ts";
+import { PEDIDOS_DO_MOTOR, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
+import { atualizarExecucao, conteudoDoNo, fluxosAtivos, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
+import { dadosDasVariaveis } from "./respostas-db.ts";
+import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
+import { lerGrafo, validarGrafo } from "../../src/lib/fluxos.ts";
+import type { DadosDaConta } from "./respostas.ts";
 import { mensagemDeFalha, type ResultadoInsercao } from "./inserir.ts";
 import { mensagemDeFalhaAnexo, type ResultadoAnexo } from "./anexar.ts";
 import {
@@ -233,6 +238,80 @@ async function inserir(texto: string, remetente: chrome.runtime.MessageSender): 
 }
 
 // ---------------------------------------------------------------------------------------------
+// Fluxos automáticos: o motor roda na aba do WhatsApp; aqui ficam o banco, o selo do ícone e o
+// caminho do painel até a aba.
+
+// dados das variáveis ({negocio}, {pix}...) guardados por 2 minutos: cada envio de texto usa
+let cacheDados: { ate: number; dados: DadosDaConta } | null = null;
+async function dadosDoEnvio(): Promise<DadosDaConta> {
+  if (cacheDados && cacheDados.ate > Date.now()) return cacheDados.dados;
+  const dados = await dadosDasVariaveis(supabase, BASE_LOJA);
+  cacheDados = { ate: Date.now() + 2 * 60 * 1000, dados };
+  return dados;
+}
+
+// Selo no ícone da extensão: "AUTO" com os fluxos ligados, o número de conversas rodando, nada desligado
+async function selo(ligado: boolean, rodando = 0, pausados = 0) {
+  try {
+    await chrome.action.setBadgeText({ text: !ligado ? "" : rodando > 0 ? String(Math.min(rodando, 99)) : "AUTO" });
+    await chrome.action.setBadgeBackgroundColor({ color: pausados > 0 && rodando === 0 ? "#b26a00" : "#1f8a4c" });
+    await chrome.action.setTitle({ title: ligado ? "Fluxos ligados" + (rodando ? ": " + rodando + " rodando" : "") : "Marcon" });
+  } catch {
+    // navegador sem selo: segue sem
+  }
+}
+chrome.storage.local.get(CHAVE_FLUXOS_LIGADOS).then((r) => selo(r[CHAVE_FLUXOS_LIGADOS] === true)).catch(() => {});
+chrome.storage.onChanged.addListener((mudou, area) => {
+  if (area === "local" && CHAVE_FLUXOS_LIGADOS in mudou) void selo(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);
+});
+
+async function atenderMotor(p: PedidoMotor): Promise<Resposta> {
+  switch (p.tipo) {
+    case "motorFluxos":
+      return fluxosAtivos(supabase);
+    case "motorIniciar":
+      return { ok: true, dados: await iniciarExecucao(supabase, p.execucao) };
+    case "motorAtualizar":
+      return atualizarExecucao(supabase, String(p.id ?? ""), p.mudanca);
+    case "motorReservar":
+      return { ok: true, dados: await reservarEnvio(supabase, p.envio) };
+    case "motorConteudo":
+      return conteudoDoNo(supabase, p.no, dadosDoEnvio, BASE_LOJA);
+    case "motorMudou":
+      await selo(p.ligado === true, Number(p.rodando) || 0, Number(p.pausados) || 0);
+      return { ok: true, dados: null };
+    default:
+      return { ok: false, erro: "Pedido desconhecido." };
+  }
+}
+
+// a aba que roda o motor (só uma roda; as outras respondem ativo: false)
+async function pedirAoMotor(pedido: PedidoAba): Promise<RetratoMotor | null> {
+  const abas = await chrome.tabs.query({ url: WHATSAPP + "*" });
+  for (const aba of abas) {
+    if (!aba.id) continue;
+    const r = (await chrome.tabs.sendMessage(aba.id, pedido, { frameId: 0 }).catch(() => null)) as Resposta<RetratoMotor> | null;
+    if (r?.ok && r.dados.ativo) return r.dados;
+  }
+  return null;
+}
+
+function erroDoGrafo(bruto: unknown): string | null {
+  const v = validarGrafo(lerGrafo(bruto));
+  return v.ok ? null : "Arrume o fluxo no app antes de ligar: " + v.erros[0].mensagem;
+}
+
+async function painelDosFluxos(): Promise<Resposta<{ ligado: boolean; motor: RetratoMotor | null; historico: HistoricoFluxos }>> {
+  const [ligado, motor, historico] = await Promise.all([
+    chrome.storage.local.get(CHAVE_FLUXOS_LIGADOS).then((r) => r[CHAVE_FLUXOS_LIGADOS] === true),
+    pedirAoMotor({ tipo: "fluxosEstado" }),
+    historicoFluxos(supabase),
+  ]);
+  if (!historico.ok) return historico;
+  return { ok: true, dados: { ligado, motor, historico: historico.dados } };
+}
+
+// ---------------------------------------------------------------------------------------------
 
 async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Promise<Resposta> {
   switch (p.tipo) {
@@ -339,6 +418,22 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return marcarFavorito(supabase, String(p.qual ?? ""), String(p.id ?? ""), p.favorito === true);
     case "favoritos":
       return carregarFavoritos(supabase, BASE_LOJA);
+    case "fluxosPainel":
+      return painelDosFluxos();
+    case "ligarFluxos":
+      // o motor da aba ouve a mudança (chrome.storage) e liga ou desliga na hora
+      await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: p.ligado === true });
+      return { ok: true, dados: null };
+    case "ligarFluxo": {
+      const r = await ligarFluxo(supabase, String(p.id ?? ""), p.ativo === true, erroDoGrafo);
+      if (r.ok) await pedirAoMotor({ tipo: "recarregarFluxos" });
+      return r;
+    }
+    case "pararFluxo":
+    case "retomarFluxo":
+      return { ok: true, dados: await pedirAoMotor({ tipo: p.tipo, conversa: String(p.conversa ?? "") }) };
+    case "recarregarFluxos":
+      return { ok: true, dados: await pedirAoMotor({ tipo: "recarregarFluxos" }) };
     case "abrirMicrofone":
       await chrome.tabs.create({ url: chrome.runtime.getURL("microfone.html") });
       return { ok: true, dados: null };
@@ -350,11 +445,22 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
   }
 }
 
-chrome.runtime.onMessage.addListener((pedido: Pedido, remetente, responder) => {
-  // Só as páginas da própria extensão (painel, barra de favoritos e retorno) podem pedir. O script que roda dentro do
-  // WhatsApp não pede nada ao service worker.
-  if (remetente.id !== chrome.runtime.id || !remetente.url?.startsWith(ORIGEM)) return false;
-  atender(pedido, remetente)
+chrome.runtime.onMessage.addListener((pedido: Pedido | PedidoMotor, remetente, responder) => {
+  if (remetente.id !== chrome.runtime.id) return false;
+  // O script da aba do WhatsApp (quadro principal) só pede o que o motor dos fluxos usa: carregar os
+  // fluxos ligados, registrar execução e envio e montar o conteúdo de um passo. Nada além disso.
+  const daAba = !remetente.url?.startsWith(ORIGEM) && remetente.tab?.url?.startsWith(WHATSAPP) && remetente.frameId === 0;
+  if (daAba) {
+    if (!PEDIDOS_DO_MOTOR.includes((pedido as PedidoMotor).tipo)) return false;
+    atenderMotor(pedido as PedidoMotor)
+      .then(responder)
+      .catch(() => responder({ ok: false, erro: "Algo deu errado." } satisfies Resposta));
+    return true;
+  }
+  // O resto só das páginas da própria extensão (painel, barra de favoritos e retorno)
+  if (!remetente.url?.startsWith(ORIGEM)) return false;
+  if (PEDIDOS_DO_MOTOR.includes((pedido as PedidoMotor).tipo)) return false;
+  atender(pedido as Pedido, remetente)
     .then(responder)
     .catch(() => responder({ ok: false, erro: "Algo deu errado. Tente de novo." } satisfies Resposta));
   return true;

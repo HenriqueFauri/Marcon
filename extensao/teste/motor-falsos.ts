@@ -216,7 +216,7 @@ export function emLinha(iniciar: Partial<Extract<No, { tipo: "iniciar" }>["dados
   const nos: No[] = [
     { id: "ini", tipo: "iniciar", x: 0, y: 0, dados: { regras: [{ modo: "contem", texto: "preco" }], salvos: true, naoSalvos: true, grupos: false, dias: [0, 1, 2, 3, 4, 5, 6], de: "00:00", ate: "23:59", ...iniciar } },
   ];
-  passos.forEach(([tipo, dados], i) => nos.push({ id: `p${i + 1}`, tipo, x: 0, y: (i + 1) * 100, dados } as No));
+  passos.forEach(([tipo, dados], i) => nos.push({ id: `p${i + 1}`, tipo, x: 0, y: (i + 1) * 100, dados } as unknown as No));
   const ligacoes = nos.slice(1).map((n, i) => ({ id: `l${i + 1}`, de: nos[i].id, saida: "proximo", para: n.id }));
   return { versao: 1, nos, ligacoes };
 }

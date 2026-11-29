@@ -6,12 +6,15 @@
 // 4) no navegador sem painel lateral, mostra ou esconde o painel embutido;
 // 5) põe a barra de favoritos (página da própria extensão, num quadro) acima da caixa de mensagem,
 //    olhando só onde fica o rodapé da conversa aberta (barra-aba.ts).
-// Não lê mensagens, não fala com servidor nenhum.
+// 6) fluxos automáticos (desde a 0.6.0, só com o interruptor "Fluxos ligados" do painel): o motor
+//    (fluxos-aba.ts e motor.ts) recebe as mensagens novas da página, confere as condições e envia os
+//    passos. Fala com o banco só pelo service worker, com os pedidos "motor*".
 import { acharCaixa, inserirTexto } from "./inserir.ts";
 import { anexarArquivo, montarArquivo } from "./anexar.ts";
 import { falarComPagina } from "./voz.ts";
 import type { PedidoAba } from "./mensagens.ts";
 import { iniciarBarra } from "./barra-aba.ts";
+import { iniciarFluxos, pararConversa, recarregarFluxos, retomarConversa, retratoDoMotor } from "./fluxos-aba.ts";
 
 const ID_PAINEL = "marcon-painel-embutido";
 
@@ -73,6 +76,19 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
     falarComPagina("enviarVoz", { conversa: pedido.conversa, base64: pedido.base64 }, 60000).then(responder);
     return true;
   }
+  if (pedido.tipo === "fluxosEstado") {
+    responder({ ok: true, dados: retratoDoMotor() });
+    return false;
+  }
+  if (pedido.tipo === "pararFluxo" || pedido.tipo === "retomarFluxo") {
+    const conversa = String(pedido.conversa ?? "");
+    (pedido.tipo === "pararFluxo" ? pararConversa(conversa) : retomarConversa(conversa)).then(() => responder({ ok: true, dados: retratoDoMotor() }));
+    return true;
+  }
+  if (pedido.tipo === "recarregarFluxos") {
+    recarregarFluxos().then(() => responder({ ok: true, dados: retratoDoMotor() }));
+    return true;
+  }
   if (pedido.tipo === "alternarPainel") {
     alternarPainel();
     responder({ ok: true });
@@ -81,3 +97,4 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
 });
 
 iniciarBarra();
+iniciarFluxos();

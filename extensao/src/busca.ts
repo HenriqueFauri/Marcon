@@ -180,3 +180,12 @@ export async function produtosComFoto(db: SupabaseClient, bruto: string, baseLoj
     }),
   };
 }
+
+// Um produto pelo id (fluxo automático com nó Produto): o mesmo texto da aba Produtos, com preço e
+// "Disponível" ou "Sob consulta", nunca a quantidade. Produto inativo ou de outra conta: nada.
+export async function produtoPorId(db: SupabaseClient, id: string, baseLoja: string): Promise<ProdutoBusca | null> {
+  const { data, error } = await db.from("produtos").select(CAMPOS).eq("status", "ativo").eq("id", id).maybeSingle();
+  if (error || !data) return null;
+  const [p] = await montar(db, [data as unknown as LinhaProduto], baseLoja);
+  return p ?? null;
+}
