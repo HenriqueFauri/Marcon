@@ -112,11 +112,18 @@ export function favoritosDaBarra<T extends Item>(lista: T[], limite = 30): T[] {
   return lista.filter((i) => i.favorito && i.tipo !== "sequencia").slice(0, limite);
 }
 
-// Nome da cópia ao duplicar: "Pix (cópia)", sem passar do limite do campo
-export function nomeDaCopia(titulo: string, limite: number): string {
-  const sufixo = " (cópia)";
-  const base = titulo.trim().replace(/\s+/g, " ");
-  return `${base.slice(0, Math.max(1, limite - sufixo.length)).trimEnd()}${sufixo}`;
+// Nome da cópia ao duplicar: "Pix (cópia)", "Pix (cópia 2)" se já existe, sem passar do limite do
+// campo. Duplicar uma cópia não empilha "(cópia) (cópia)": volta ao nome de origem e numera.
+export function nomeDaCopia(titulo: string, limite: number, existentes: string[] = []): string {
+  const limpo = titulo.trim().replace(/\s+/g, " ");
+  const base = limpo.replace(/ \(cópia(?: \d+)?\)$/, "") || limpo;
+  const usados = new Set(existentes.map((t) => t.trim().replace(/\s+/g, " ").toLowerCase()));
+  for (let n = 1; n < 1000; n++) {
+    const sufixo = n === 1 ? " (cópia)" : ` (cópia ${n})`;
+    const nome = `${base.slice(0, Math.max(1, limite - sufixo.length)).trimEnd()}${sufixo}`;
+    if (!usados.has(nome.toLowerCase())) return nome;
+  }
+  return `${base.slice(0, Math.max(1, limite - 8)).trimEnd()} (cópia)`;
 }
 
 // Uso da conta (uso_whatsapp, migration 0077)

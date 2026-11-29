@@ -160,6 +160,12 @@ try {
     respostas.push(d.id);
     const { data } = await A.from("respostas_prontas").select("titulo, texto, atalho").eq("id", d.id).single();
     assert.deepEqual(data, { titulo: `Dup ${marca} (cópia)`, texto: "Oi {negocio}", atalho: null });
+    // duplicar de novo (até a própria cópia) não repete o nome
+    const d2 = await acoes.duplicarResposta(d.id);
+    assert.ok(d2.ok, d2.error);
+    respostas.push(d2.id);
+    const { data: n2 } = await A.from("respostas_prontas").select("titulo").eq("id", d2.id).single();
+    assert.equal(n2!.titulo, `Dup ${marca} (cópia 2)`);
     como(B);
     assert.equal((await acoes.duplicarResposta(r.id)).ok, false);
   });

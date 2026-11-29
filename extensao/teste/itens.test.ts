@@ -88,3 +88,10 @@ test("ordem local de Organizar: some quando a lista do servidor muda (reordenar 
   assert.deepEqual(ordemVisivel([...servidor, { id: "e", ordem: 3 }], { de: assinaturaDaOrdem([...servidor, { id: "e", ordem: 3 }]), ids: ["c", "a", "b"] }).map((i) => i.id), ["c", "a", "b", "e"]);
   assert.equal(ordemVisivel(servidor, null), servidor);
 });
+
+test("nome da cópia numera quando já existe e não empilha (cópia)", () => {
+  assert.equal(nomeDaCopia("Seq A", 60, ["Seq A"]), "Seq A (cópia)");
+  assert.equal(nomeDaCopia("Seq A", 60, ["Seq A", "Seq A (cópia)"]), "Seq A (cópia 2)");
+  assert.equal(nomeDaCopia("Seq A (cópia)", 60, ["Seq A", "seq a (cópia)", "Seq A (cópia 2)"]), "Seq A (cópia 3)");
+  assert.ok(nomeDaCopia("x".repeat(80), 60, ["x".repeat(52) + " (cópia)"]).length <= 60);
+});
