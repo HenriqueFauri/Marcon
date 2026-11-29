@@ -149,7 +149,7 @@ await build({
 for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html", "microfone.html"]) cpSync(join(aqui, "src", f), join(saida, f));
 cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
 copiarFontes(saida);
-// WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas só para o áudio de voz (pagina.ts)
+// WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas para o áudio de voz e os fluxos (pagina.ts)
 const waJs = join(aqui, "node_modules", "@wppconnect", "wa-js");
 cpSync(join(waJs, "dist", "wppconnect-wa.js"), join(saida, "wa.js"));
 cpSync(join(waJs, "LICENSE"), join(saida, "wa-js-LICENSE.txt"));
@@ -159,7 +159,7 @@ const manifesto = {
   manifest_version: 3,
   name: cfg.nome,
   version,
-  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web para você enviar; o áudio de voz sai depois de você confirmar.",
+  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web; fluxos automáticos só com o interruptor ligado.",
   key, // ID fixo: o mesmo em todo computador, para a URL de retorno do login não mudar
   icons: icones,
   action: { default_title: cfg.nome, default_icon: icones },

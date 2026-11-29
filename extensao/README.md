@@ -1,6 +1,26 @@
 # Extensão do Marcon para o WhatsApp Web
 
-Painel ao lado do WhatsApp Web que busca os produtos do Marcon e coloca na caixa de mensagem um texto pronto (nome, preço, "Disponível" ou "Sob consulta" e o link da vitrine quando ele vale). **Quem envia é sempre o dono**, com o clique dele: a extensão nunca envia, nunca lê nem guarda conversas, sem resposta automática, disparo ou agendamento.
+Painel ao lado do WhatsApp Web que busca os produtos do Marcon e coloca na caixa de mensagem um texto pronto (nome, preço, "Disponível" ou "Sob consulta" e o link da vitrine quando ele vale). Fora os **fluxos automáticos** (abaixo, desde a 0.6.0, só com o interruptor "Fluxos ligados"), **quem envia é o dono**, com o clique dele. A extensão não guarda conversas e nunca faz disparo em massa nem agendamento.
+
+## Fluxos automáticos (0.6.0, decisão do dono em 29/11/2026)
+
+O dono monta o fluxo no app (`/zap/fluxos`, editor visual de passos) e liga. Com o **WhatsApp Web aberto** e o interruptor geral **Fluxos ligados** na aba **Fluxos** do painel (padrão: desligado), a extensão escuta as mensagens novas, confere as condições do Iniciar e roda os passos sozinha.
+
+- **Passos:** Iniciar (palavra é igual a, contém, começa com, não contém, palavras inteiras sem diferenciar maiúsculas e acentos; contatos salvos e não salvos; grupos desligado por padrão; dias e horário de Brasília), Esperar (fixo ou aleatório, até 24 h), Aguardar resposta (prazo, "respondeu", "não respondeu" e caminhos por palavra), Aleatório (2 a 5 caminhos) e os envios: Texto (com as variáveis), Mensagem salva, Áudio (sai como voz), Foto ou vídeo, Documento e Produto (nome, preço, "Disponível", nunca a quantidade).
+- **Antes de ligar** o grafo é validado (`../src/lib/fluxos.ts`, o mesmo arquivo no app e na extensão): um Iniciar, nenhum passo solto, nenhum ciclo sem Esperar ou Aguardar, cada passo completo. O motor valida de novo antes de rodar.
+- **Travas:** interruptor geral no painel (com o selo "AUTO" ou o número de conversas rodando no ícone); uma execução por conversa (também no banco); o mesmo fluxo não recomeça para o mesmo contato antes do intervalo do fluxo (padrão 24 h, também no banco); **o dono escrever na conversa pausa** o fluxo dela (Retomar e Parar no painel); 200 mensagens automáticas por dia e 30 por execução (banco); 5 s entre envios na extensão e 2 s no banco; nunca status, lista de transmissão ou canal; grupo só com "Grupos" ligado no Iniciar; a conversa não é marcada como lida.
+- **Nunca reenvia:** cada envio é registrado no banco (`fluxo_envios`) ANTES de sair. O estado de cada conversa fica em `chrome.storage.local`; ao recarregar a página, envio que estava saindo encerra a execução sem repetir, e espera ou aguardo retomam se a página voltou em até 15 minutos depois do prazo (senão encerram sem enviar).
+- **Painel, aba Fluxos:** o interruptor geral, "Rodando agora" (conversa, fluxo, passo, quanto falta, Parar e Retomar), os fluxos com liga e desliga, o que aconteceu agora há pouco e o histórico do banco.
+- **Peças:** `src/motor.ts` (motor puro, sem Chrome nem WA-JS), `src/fluxos-aba.ts` (liga o motor na aba; só uma aba roda, por `navigator.locks`), `src/pagina.ts` (escutar, enviarAuto e respostaDesde pela WA-JS), `src/fluxos-db.ts` (banco), `src/painel-fluxos.ts` (aba do painel). O script da aba só pede ao service worker os pedidos `motor*`.
+
+**Riscos que o dono aceitou (29/11/2026):**
+
+- **Bloqueio do número:** mensagem automática é o que o WhatsApp mais vigia. Resposta automática a muitos contatos, ou a quem não puxou conversa, pode levar à restrição ou ao banimento do número. As travas reduzem, não zeram.
+- **Termos do WhatsApp:** automatizar o WhatsApp Web com funções internas (WA-JS) não é permitido pelos termos dele.
+- **A WA-JS pode quebrar quando o WhatsApp atualizar:** os fluxos (e o áudio de voz) param até sair uma WA-JS nova e um build novo da extensão. Sintoma: o painel mostra "Esperando o WhatsApp Web terminar de carregar" ou as execuções terminam em "O WhatsApp não aceitou o envio".
+- **Só roda com o navegador aberto** e o WhatsApp Web aberto numa aba. Fechou, nada sai; a mensagem que chegou com tudo fechado não começa fluxo depois.
+- **Qualquer script da página** (outra extensão instalada) consegue falar com a ponte da WA-JS. Instale só extensões de confiança.
+
 
 Desde a 0.5.0 o painel tem três abas: **Produtos**, **Itens** e **Vender**. **Itens** é uma lista única (como a área WhatsApp do app, em `/zap`) com mensagens (respostas prontas, com as variáveis já preenchidas), áudios, fotos e vídeos, documentos e sequências, com busca (nome, texto ou `/atalho`), filtros por tipo e o interruptor **Só favoritos**. O **coração** de cada item põe o item na **barra de favoritos**. **Adicionar** cria mensagem, sobe arquivo do computador (foto, vídeo MP4 até 16 MB, PDF, Word, Excel, PowerPoint, CSV, TXT ou áudio; o resto até 10 MB), grava áudio ou cria sequência. A edição rápida continua no painel: **Editar** em cada item, **Apagar** no fim do editor sempre com confirmação. As regras e os limites são os do app (as funções `conferir*` de `../src/lib`) e o banco confere tudo de novo. A ordem se organiza no app. Estudo do fluxo do ZapVoice que inspirou isso: `docs/referencia-zapvoice.md`.
 
@@ -84,7 +104,8 @@ node teste/dist/painel-staging.mjs ../.env.staging  # lista de produtos, fotos d
 node teste/midias-staging.ts ../.env.staging        # mídia pela API: conta A sobe e baixa, conta B (criada e apagada aqui) e anon não leem nada de A
 node teste/area-staging.ts ../.env.staging          # 0077: favorito, vídeo e documento, limite por tipo, duplicar, uso_whatsapp, conta B e anon sem acesso
 node teste/favoritos-staging.ts ../.env.staging     # coração e barra pela API: marcar, barra sem sequência, conta B e anon não mexem
-node teste/servir.mjs                               # simulação em http://127.0.0.1:4317 (caixa e prévia do painel)
+node teste/fluxos-staging.ts ../.env.staging        # fluxos (0078) pela API: A liga, o motor de verdade roda contra o banco com um WhatsApp falso, uma execução por conversa, sem reinício, pausada não envia; conta B (criada e apagada aqui) e anon sem acesso
+node teste/servir.mjs                               # simulação em http://127.0.0.1:4317 (caixa e prévia do painel); /fluxos.html = WhatsApp falso com a ponte e o motor de verdade (window.marconFluxos)
 ```
 
 A simulação (`teste/simulacao.html`) tem uma caixa parecida com a do WhatsApp com quatro modos (editor que trata o colar, caixa simples, sem conversa aberta e layout mudado) e expõe `window.marcon.inserir()`, `window.marcon.inserirTexto(texto)` e `window.marcon.estado()` (inclui quantos envios aconteceram, que tem de ser sempre 0). `painel.html` na mesma porta é a prévia do painel com itens e sequências falsos; a página principal mostra também a barra de favoritos (o mesmo `barra-aba.ts`), e `window.marcon.barra()` diz se ela está visível e encostada na caixa; `window.marconUltimo.acoes` lista cada inserir e anexar que o painel pediu (um por clique).

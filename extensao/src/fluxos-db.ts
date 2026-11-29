@@ -60,8 +60,8 @@ export async function atualizarExecucao(
   if (!UUID.test(id) || !ESTADOS.includes(m.estado)) return { ok: false, erro: "Execução inválida." };
   const campos: Record<string, unknown> = { estado: m.estado, no_atual: m.no?.slice(0, 40) ?? null, passo_atual: m.passo?.slice(0, 120) ?? null };
   if (m.motivo !== undefined) campos.motivo = m.motivo?.slice(0, 200) ?? null;
-  const { error } = await db.from("fluxo_execucoes").update(campos).eq("id", id);
-  return error ? { ok: false, erro: "Não deu para atualizar a execução." } : { ok: true, dados: null };
+  const { data, error } = await db.from("fluxo_execucoes").update(campos).eq("id", id).select("id");
+  return error || !data?.length ? { ok: false, erro: "Não deu para atualizar a execução." } : { ok: true, dados: null };
 }
 
 const TIPOS_ENVIO: TipoEnvio[] = ["texto", "resposta", "audio", "midia", "documento", "produto"];
@@ -204,6 +204,7 @@ export async function ligarFluxo(db: SupabaseClient, id: string, ativo: boolean,
     const erro = validar(data.grafo);
     if (erro) return { ok: false, erro };
   }
-  const { error } = await db.from("fluxos").update({ ativo }).eq("id", id);
-  return error ? { ok: false, erro: "Não deu para mudar o fluxo." } : { ok: true, dados: null };
+  const { data, error } = await db.from("fluxos").update({ ativo }).eq("id", id).select("id");
+  if (error) return { ok: false, erro: "Não deu para mudar o fluxo." };
+  return data?.length ? { ok: true, dados: null } : { ok: false, erro: "Fluxo não encontrado." };
 }
