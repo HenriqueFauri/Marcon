@@ -6,6 +6,9 @@
 -- passa por cima deles): 10 MB por arquivo (bucket), 50 MB e 200 arquivos por conta (política de
 -- envio do Storage e gatilho da tabela), só os tipos que o WhatsApp abre (bucket e check).
 -- Os mesmos números vivem em src/lib/midias.ts.
+-- Atualizado pela 0077: o bucket passou a 16 MB por arquivo (vídeo MP4) e o limite de cada tipo
+-- (10 MB para foto, áudio e documento; 16 MB para vídeo) fica no gatilho preparar_midia. Só comentário:
+-- o SQL abaixo é o que rodou na 0074.
 
 -- ---------------------------------------------------------------------------------------------
 -- Bucket privado, uma pasta por dono (<owner_id>/<id>.<ext>), acesso só por URL assinada

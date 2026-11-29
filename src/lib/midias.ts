@@ -185,7 +185,10 @@ export function conferirArquivo(
   tamanho: number,
   tipos?: TipoMidia[],
 ): { ok: true; ext: string } | { ok: false; erro: string } {
-  const ext = formatoDoArquivo(nome, mime);
+  let ext = formatoDoArquivo(nome, mime);
+  // gravação do celular chega como .mp4 sem tipo informado: numa lista só de áudio, é áudio M4A
+  const soAudio = !!tipos && tipos.includes("audio") && !tipos.includes("video");
+  if (ext === "mp4" && soAudio && !(mime || "").trim()) ext = "m4a";
   if (!ext || (tipos && !tipos.includes(FORMATOS[ext].tipo))) return { ok: false, erro: erroDeFormato(tipos) };
   if (tamanho <= 0) return { ok: false, erro: "O arquivo está vazio." };
   const tipo = FORMATOS[ext].tipo;

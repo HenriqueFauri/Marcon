@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { favoritosDaBarra, filtrarItens, juntarItens, lerUsoWhatsapp, nomeDaCopia, temAlgumItem, totalDeArquivos } from "../../src/lib/itens-whatsapp.ts";
+import { assinaturaDaOrdem, favoritosDaBarra, filtrarItens, juntarItens, lerUsoWhatsapp, nomeDaCopia, ordemVisivel, temAlgumItem, totalDeArquivos } from "../../src/lib/itens-whatsapp.ts";
 
 const respostas = [
   { id: "r1", titulo: "Pix", texto: "Chave: {pix}", atalho: "pix", favorito: true },
@@ -63,4 +63,28 @@ test("uso da conta lido com segurança", () => {
   assert.equal(totalDeArquivos(vazio), 0);
   assert.equal(temAlgumItem(vazio), false);
   assert.equal(lerUsoWhatsapp({ bytes: -5 }).bytes, 0);
+});
+
+test("ordem local de Organizar: some quando a lista do servidor muda (reordenar e depois criar)", () => {
+  const servidor = [
+    { id: "a", ordem: 0 },
+    { id: "b", ordem: 1 },
+    { id: "c", ordem: 2 },
+  ];
+  // o dono subiu "c" para o topo: a tela mostra a ordem nova antes do servidor responder
+  const local = { de: assinaturaDaOrdem(servidor), ids: ["c", "a", "b"] };
+  assert.deepEqual(ordemVisivel(servidor, local).map((i) => i.id), ["c", "a", "b"]);
+  // o servidor devolveu a ordem nova: vale a dele
+  const reordenada = [
+    { id: "c", ordem: 0 },
+    { id: "a", ordem: 1 },
+    { id: "b", ordem: 2 },
+  ];
+  assert.deepEqual(ordemVisivel(reordenada, local).map((i) => i.id), ["c", "a", "b"]);
+  // depois de Pronto, o dono cria "d": o item novo aparece e o contador conta 4
+  const comNovo = [...reordenada, { id: "d", ordem: 3 }];
+  assert.deepEqual(ordemVisivel(comNovo, local).map((i) => i.id), ["c", "a", "b", "d"]);
+  // duplicou com a ordem local ainda valendo (mesma lista): o novo vai para o fim, nada some
+  assert.deepEqual(ordemVisivel([...servidor, { id: "e", ordem: 3 }], { de: assinaturaDaOrdem([...servidor, { id: "e", ordem: 3 }]), ids: ["c", "a", "b"] }).map((i) => i.id), ["c", "a", "b", "e"]);
+  assert.equal(ordemVisivel(servidor, null), servidor);
 });

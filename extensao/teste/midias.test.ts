@@ -130,3 +130,13 @@ test("base64 vai e volta, inclusive arquivo grande", () => {
   assert.deepEqual(volta.subarray(0, 50), bytes.subarray(0, 50));
   assert.equal(volta[199_999], bytes[199_999]);
 });
+
+test("áudio gravado no celular: .mp4 sem tipo, na lista de áudio, entra como M4A", () => {
+  assert.deepEqual(conferirArquivo("Gravação 3.mp4", "", 5000, ["audio"]), { ok: true, ext: "m4a" });
+  assert.deepEqual(conferirArquivo("voz.mp4", "audio/mp4", 5000, ["audio"]), { ok: true, ext: "m4a" });
+  // com tipo de vídeo, continua vídeo (e a lista de áudio recusa)
+  assert.equal(conferirArquivo("clipe.mp4", "video/mp4", 5000, ["audio"]).ok, false);
+  // fora da lista de áudio, .mp4 sem tipo é vídeo
+  assert.deepEqual(conferirArquivo("clipe.mp4", "", 5000, ["imagem", "video"]), { ok: true, ext: "mp4" });
+  assert.deepEqual(conferirArquivo("clipe.mp4", "", 5000), { ok: true, ext: "mp4" });
+});

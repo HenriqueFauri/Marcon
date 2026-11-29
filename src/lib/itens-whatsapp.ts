@@ -156,3 +156,25 @@ export function totalDeArquivos(u: UsoWhatsapp): number {
 export function temAlgumItem(u: UsoWhatsapp): boolean {
   return u.mensagens + u.sequencias + totalDeArquivos(u) > 0;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Ordem mudada na tela (Organizar) até o servidor devolver a lista nova. Vale só para a lista de
+// onde saiu (mesma assinatura): quando a lista do servidor muda (reordenou, criou, duplicou, apagou),
+// a ordem local sai e a do servidor manda. Item que não estava na ordem local vai para o fim.
+
+export interface OrdemLocal {
+  de: string;
+  ids: string[];
+}
+
+export function assinaturaDaOrdem(lista: { id: string; ordem: number }[]): string {
+  return lista.map((i) => `${i.id}:${i.ordem}`).join(",");
+}
+
+export function ordemVisivel<T extends { id: string; ordem: number }>(servidor: T[], local: OrdemLocal | null): T[] {
+  if (!local || local.de !== assinaturaDaOrdem(servidor)) return servidor;
+  const porId = new Map(servidor.map((i) => [i.id, i]));
+  const naOrdem = local.ids.map((id) => porId.get(id)).filter((i): i is T => !!i);
+  const vistos = new Set(local.ids);
+  return [...naOrdem, ...servidor.filter((i) => !vistos.has(i.id))];
+}

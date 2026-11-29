@@ -22,6 +22,7 @@ import {
   type DadosDaConta,
   type RespostaPronta,
 } from "@/lib/respostas";
+import { assinaturaDaOrdem, ordemVisivel, type OrdemLocal } from "@/lib/itens-whatsapp";
 import { apagarResposta, criarExemplos, duplicarResposta, reordenarRespostas, salvarResposta } from "../actions";
 import { BarraDaLista, LinhaItem, Quadro, RodapeDoEditor, Setas, plural, useEditorNaUrl, useFavoritos } from "../pecas";
 
@@ -39,12 +40,11 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
   const [busca, setBusca] = useState("");
   const [organizando, setOrganizando] = useState(false);
   // ordem mudada aqui, até o servidor devolver a lista nova
-  const [ordemLocal, setOrdemLocal] = useState<string[] | null>(null);
+  const [ordemLocal, setOrdemLocal] = useState<OrdemLocal | null>(null);
   const editor = useEditorNaUrl<Mensagem | "nova">(inicial);
   const fav = useFavoritos("mensagem", mensagens);
 
-  const porId = new Map(mensagens.map((m) => [m.id, m]));
-  const ordenadas = ordemLocal ? ordemLocal.map((id) => porId.get(id)).filter((m): m is Mensagem => !!m) : mensagens;
+  const ordenadas = ordemVisivel(mensagens, ordemLocal);
   const visiveis = organizando ? ordenadas : filtrarRespostas(ordenadas, busca);
   const cheio = mensagens.length >= LIMITE_RESPOSTAS;
 
@@ -53,7 +53,7 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
     if (j < 0 || j >= ordenadas.length) return;
     const nova = ordenadas.map((m) => m.id);
     [nova[i], nova[j]] = [nova[j], nova[i]];
-    setOrdemLocal(nova);
+    setOrdemLocal({ de: assinaturaDaOrdem(mensagens), ids: nova });
     ordemAcao.run(() => reordenarRespostas(nova), { onSuccess: () => router.refresh(), onError: () => setOrdemLocal(null) });
   }
 
