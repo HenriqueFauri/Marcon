@@ -736,6 +736,7 @@ begin
       t text;
       j jsonb;
       fav boolean;
+      v_bytes_b bigint;
     begin
       execute 'reset role';
       -- o bloco da 0076 deixou A no limite de 50 sequências: abre espaço para uma
@@ -839,6 +840,11 @@ begin
       j := uso_whatsapp();
       select count(*) into n from midias where tipo = 'video';
       if (j ->> 'videos')::int = n then oks := oks + 1; else falhas := array_append(falhas, '0077: uso_whatsapp de B contou o de A'); end if;
+      -- o espaço de B é só o da pasta de B (A tem um vídeo de 12 MB no bucket)
+      select coalesce(sum((o.metadata ->> 'size')::bigint), 0)::bigint into v_bytes_b
+        from storage.objects o where o.bucket_id = 'midias' and (storage.foldername(o.name))[1] = b::text;
+      if (j ->> 'bytes')::bigint = v_bytes_b and (j ->> 'bytes')::bigint < 12000000 then oks := oks + 1;
+      else falhas := array_append(falhas, ('0077: bytes de B somou arquivos de A: ' || coalesce(j ->> 'bytes', 'nada'))); end if;
       execute 'reset role';
       select (select favorito from respostas_prontas where id = rp_f) and (select favorito from midias where id = md_v)
         and (select favorito from sequencias where id = sq_f) into fav;
@@ -860,6 +866,39 @@ begin
     end;
   else
     pulados := array_append(pulados, '0077 (área WhatsApp)');
+  end if;
+  -- 0078: tem_itens_whatsapp (menu do app). Só olha o que é de quem chama; anon nada.
+  if to_regprocedure('tem_itens_whatsapp()') is not null then
+    declare
+      tem boolean;
+      espera boolean;
+    begin
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select tem_itens_whatsapp() into tem;
+      execute 'reset role';
+      select exists (select 1 from respostas_prontas where owner_id = a) or exists (select 1 from midias where owner_id = a)
+        or exists (select 1 from sequencias where owner_id = a) into espera;
+      if tem = espera and tem then oks := oks + 1; else falhas := array_append(falhas, '0078: tem_itens_whatsapp de A errado'); end if;
+      -- B sem nada próprio: os itens de A não contam
+      delete from sequencia_passos where owner_id = b;
+      delete from sequencias where owner_id = b;
+      delete from midias where owner_id = b;
+      delete from respostas_prontas where owner_id = b;
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select tem_itens_whatsapp() into tem;
+      if tem = false then oks := oks + 1; else falhas := array_append(falhas, '0078: tem_itens_whatsapp de B contou os itens de A'); end if;
+      execute 'reset role';
+      execute 'set local role anon';
+      begin
+        perform tem_itens_whatsapp();
+        falhas := array_append(falhas, '0078: anon chamou tem_itens_whatsapp');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'reset role';
+    end;
+  else
+    pulados := array_append(pulados, '0078 (tem_itens_whatsapp)');
   end if;
 
   -- 0079: fluxos automáticos. Grafo com forma e tamanho travados, ligar só com um Iniciar, 30 fluxos;
@@ -1133,6 +1172,7 @@ begin
   else
     pulados := array_append(pulados, '0079 (fluxos automáticos)');
   end if;
+
   if cardinality(falhas) = 0 then
     raise exception 'SEGURANCA OK: % testes passaram. Pulados: %. (resultado, tudo desfeito)', oks, pulados;
   else

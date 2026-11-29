@@ -46,6 +46,12 @@ async function usuario() {
   return { supabase, user };
 }
 
+// nomes que a conta já usa (RLS: só os do dono), para a cópia ganhar um número livre
+async function titulosDaConta(supabase: Awaited<ReturnType<typeof createClient>>, tabela: "respostas_prontas" | "midias" | "sequencias"): Promise<string[]> {
+  const { data } = await supabase.from(tabela).select("titulo").limit(500);
+  return (data ?? []).map((x) => String(x.titulo ?? ""));
+}
+
 const SEM_SESSAO: ActionResult = { ok: false, error: "Sua sessão expirou. Entre novamente." };
 
 function favoritoDo(formData: FormData): boolean {
@@ -129,7 +135,7 @@ export async function duplicarResposta(id: string): Promise<ActionResult> {
       .from("respostas_prontas")
       .insert({
         owner_id: user.id,
-        titulo: nomeDaCopia(original.titulo as string, LIMITE_TITULO),
+        titulo: nomeDaCopia(original.titulo as string, LIMITE_TITULO, await titulosDaConta(supabase, "respostas_prontas")),
         texto: original.texto as string,
         atalho: null,
         ordem: proximaOrdem(ultima?.ordem as number | undefined),
@@ -288,7 +294,7 @@ export async function duplicarMidia(id: string): Promise<ActionResult> {
       }
       return falha(erroCopia);
     }
-    const titulo = nomeDaCopia(original.titulo as string, LIMITE_TITULO_MIDIA);
+    const titulo = nomeDaCopia(original.titulo as string, LIMITE_TITULO_MIDIA, await titulosDaConta(supabase, "midias"));
     const { data, error } = await supabase
       .from("midias")
       .insert({
@@ -410,7 +416,7 @@ export async function duplicarSequencia(id: string): Promise<ActionResult> {
     if (!original) return { ok: false, error: "Sequência não encontrada." };
     const { data: nova, error } = await supabase
       .from("sequencias")
-      .insert({ owner_id: user.id, titulo: nomeDaCopia(original.titulo as string, LIMITE_TITULO_SEQUENCIA), ordem: proximaOrdem(ultima?.ordem as number | undefined) })
+      .insert({ owner_id: user.id, titulo: nomeDaCopia(original.titulo as string, LIMITE_TITULO_SEQUENCIA, await titulosDaConta(supabase, "sequencias")), ordem: proximaOrdem(ultima?.ordem as number | undefined) })
       .select("id")
       .single();
     if (error) return falha(error);
