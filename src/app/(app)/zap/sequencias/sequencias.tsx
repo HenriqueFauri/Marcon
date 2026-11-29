@@ -11,6 +11,7 @@ import { RotuloAcao } from "@/components/rotulo-acao";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { useAction } from "@/components/use-action";
 import { EmptyState, Field, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { assinaturaDaOrdem, ordemVisivel, type OrdemLocal } from "@/lib/itens-whatsapp";
 import { filtrarMidias, rotuloDaMidia, type TipoMidia } from "@/lib/midias";
 import { filtrarRespostas, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
 import {
@@ -95,12 +96,11 @@ export function Sequencias(props: Props) {
   const [busca, setBusca] = useState("");
   const [nova, setNova] = useState(criar);
   const [organizando, setOrganizando] = useState(false);
-  const [ordemLocal, setOrdemLocal] = useState<string[] | null>(null);
+  const [ordemLocal, setOrdemLocal] = useState<OrdemLocal | null>(null);
   const ordemAcao = useAction();
   const fav = useFavoritos("sequencia", sequencias);
 
-  const porId = new Map(sequencias.map((s) => [s.id, s]));
-  const ordenadas = ordemLocal ? ordemLocal.map((id) => porId.get(id)).filter((s): s is SequenciaItem => !!s) : sequencias;
+  const ordenadas = ordemVisivel(sequencias, ordemLocal);
   const termo = busca.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const visiveis =
     organizando || !termo ? ordenadas : ordenadas.filter((s) => s.titulo.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(termo));
@@ -111,7 +111,7 @@ export function Sequencias(props: Props) {
     if (j < 0 || j >= ordenadas.length) return;
     const ids = ordenadas.map((s) => s.id);
     [ids[i], ids[j]] = [ids[j], ids[i]];
-    setOrdemLocal(ids);
+    setOrdemLocal({ de: assinaturaDaOrdem(sequencias), ids });
     ordemAcao.run(() => reordenarSequencias(ids), { onSuccess: () => router.refresh(), onError: () => setOrdemLocal(null) });
   }
 

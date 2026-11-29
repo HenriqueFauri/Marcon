@@ -302,7 +302,10 @@ function NovoArquivo({ secao, fechar }: { secao: Secao; fechar: () => void }) {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("não autenticado");
       path = caminhoDaMidia(user.id, crypto.randomUUID(), arquivo.ext);
-      const { error } = await supabase.storage.from(BUCKET_MIDIAS).upload(path, arquivo.file, { contentType: formato.mime, upsert: false });
+      // vai com o tipo do formato conferido: arquivo sem tipo (gravação .mp4 do celular) chegaria ao
+      // Storage como application/octet-stream, que o bucket recusa (o storage-js usa o tipo do próprio arquivo)
+      const corpo = new Blob([arquivo.file], { type: formato.mime });
+      const { error } = await supabase.storage.from(BUCKET_MIDIAS).upload(path, corpo, { contentType: formato.mime, upsert: false });
       if (error) {
         path = null;
         if (/row-level|policy|unauthorized/i.test(error.message)) throw new Error(ERRO_BIBLIOTECA_CHEIA);

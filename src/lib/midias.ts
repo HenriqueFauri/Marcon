@@ -70,7 +70,8 @@ const APELIDOS_MIME: Record<string, string> = {
 };
 
 // Atributo accept do campo de arquivo (o navegador do celular abre galeria, arquivos e gravações)
-export const ACEITA_AUDIO = [".m4a", ".mp3", ".ogg", ".opus", ".aac", ".amr", "audio/*"].join(",");
+// .mp4: gravação do celular (vira M4A na lista de áudio; vídeo de verdade é recusado lá)
+export const ACEITA_AUDIO = [".m4a", ".mp4", ".mp3", ".ogg", ".opus", ".aac", ".amr", "audio/*"].join(",");
 export const ACEITA_IMAGEM_VIDEO = [".jpg", ".jpeg", ".png", ".webp", ".mp4", "image/jpeg", "image/png", "image/webp", "video/mp4"].join(",");
 export const ACEITA_DOCUMENTO = [".pdf", ".docx", ".xlsx", ".pptx", ".csv", ".txt", "application/pdf"].join(",");
 export const ACEITA = [ACEITA_IMAGEM_VIDEO, ACEITA_DOCUMENTO, ACEITA_AUDIO].join(",");
@@ -185,7 +186,10 @@ export function conferirArquivo(
   tamanho: number,
   tipos?: TipoMidia[],
 ): { ok: true; ext: string } | { ok: false; erro: string } {
-  const ext = formatoDoArquivo(nome, mime);
+  let ext = formatoDoArquivo(nome, mime);
+  // gravação do celular chega como .mp4 sem tipo informado: numa lista só de áudio, é áudio M4A
+  const soAudio = !!tipos && tipos.includes("audio") && !tipos.includes("video");
+  if (ext === "mp4" && soAudio && !(mime || "").trim()) ext = "m4a";
   if (!ext || (tipos && !tipos.includes(FORMATOS[ext].tipo))) return { ok: false, erro: erroDeFormato(tipos) };
   if (tamanho <= 0) return { ok: false, erro: "O arquivo está vazio." };
   const tipo = FORMATOS[ext].tipo;

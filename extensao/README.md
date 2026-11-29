@@ -84,6 +84,7 @@ node teste/dist/painel-staging.mjs ../.env.staging  # lista de produtos, fotos d
 node teste/midias-staging.ts ../.env.staging        # mídia pela API: conta A sobe e baixa, conta B (criada e apagada aqui) e anon não leem nada de A
 node teste/area-staging.ts ../.env.staging          # 0077: favorito, vídeo e documento, limite por tipo, duplicar, uso_whatsapp, conta B e anon sem acesso
 node teste/favoritos-staging.ts ../.env.staging     # coração e barra pela API: marcar, barra sem sequência, conta B e anon não mexem
+node teste/zap-acoes-staging.ts ../.env.staging     # server actions da área /zap (código do app, trocando só next/cache, next/navigation e o cliente do servidor): reordenar e criar, duplicar, trocar metade do passo, descartarEnvio, redirecionamentos
 node teste/servir.mjs                               # simulação em http://127.0.0.1:4317 (caixa e prévia do painel)
 ```
 
@@ -109,6 +110,10 @@ No teste do dono, o M4A colado e solto foi recusado pelo WhatsApp ("não é comp
 - Se a caixa de mensagem tem texto ainda não enviado, a confirmação avisa: a voz sai na hora e chegaria antes do texto.
 - Telemetria da WA-JS desligada (`src/config-wa.ts`: sem Google Analytics, sem os servidores de prévia de link de terceiros).
 - O painel lê **só o nome da conversa aberta**, para a confirmação. Nenhuma mensagem é lida.
+
+## Limitação: arquivo órfão no Storage
+
+A política de envio do bucket `midias` soma `u.bytes + tamanho` com o que está no Storage (`midias_uso_storage()`), inclusive arquivo que subiu e não virou registro (erro no meio, aba fechada) ou que ficou de uma conta apagada. Esse arquivo órfão conta no limite de 50 MB e 200 arquivos, mas não aparece em nenhuma lista. O app e a extensão tiram o arquivo quando o registro falha (`descartarEnvio`), mas não há rotina que limpe o resto. A tarefa está no Notion (UseMarcon, Tarefas).
 
 ## Mídia: o que o pico técnico mostrou (27/11/2026)
 
