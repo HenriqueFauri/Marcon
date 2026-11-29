@@ -7,7 +7,7 @@
 //    ligado: "escutar" passa cada mensagem nova ao motor (conteudo.ts) com o mínimo para as condições
 //    (conversa, texto, se é minha, se o contato é salvo); "enviarAuto" manda UM texto, voz ou arquivo
 //    na conversa que o motor pediu (só contato ou grupo; nunca status, lista ou canal) sem marcar a
-//    conversa como lida; "respostaDesde" diz se o cliente respondeu enquanto a página estava fechada.
+//    conversa como lida; "mensagensDesde" diz se o cliente respondeu e se o dono escreveu enquanto a página estava fechada.
 // Não guarda mensagens, não fala com servidor nenhum.
 
 type ConteudoAuto =
@@ -18,12 +18,13 @@ type ConteudoAuto =
 interface Pedido {
   fonte: "marcon-ext";
   id: string;
-  acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "respostaDesde";
+  acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "mensagensDesde";
   conversa?: string;
   base64?: string;
   ligado?: boolean;
   conteudo?: ConteudoAuto;
   desde?: number;
+  ignorar?: string[];
 }
 
 interface ChatWpp {
@@ -104,7 +105,7 @@ async function avisarMensagem(w: Wpp, m: MsgWpp) {
     {
       fonte: "marcon-pagina",
       evento: "mensagem",
-      mensagem: { id: String(m.id._serialized ?? ""), conversa, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000 },
+      mensagem: { id: String(m.id._serialized ?? ""), conversa, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000, tipo: String(m.type ?? "") },
     },
     location.origin,
   );
@@ -163,13 +164,16 @@ window.addEventListener("message", async (ev: MessageEvent) => {
       if (!(CONTATO.test(conversa) || GRUPO.test(conversa)) || !p.conteudo) return responder({ ok: false, motivo: "invalido" });
       return responder(await enviarAuto(w, conversa, p.conteudo));
     }
-    if (p.acao === "respostaDesde") {
+    if (p.acao === "mensagensDesde") {
       const conversa = String(p.conversa ?? "");
       const desde = Number(p.desde) || 0;
-      if (!CONTATO.test(conversa) && !GRUPO.test(conversa)) return responder({ ok: true, texto: null });
-      const lista = (await w.chat.getMessages?.(conversa, { count: 20 }).catch(() => [])) ?? [];
-      const dele = lista.filter((m) => m?.id && !m.id.fromMe && (Number(m.t) || 0) * 1000 > desde);
-      return responder({ ok: true, texto: dele.length ? textoDa(dele[0]) : null });
+      const ignorar = new Set(Array.isArray(p.ignorar) ? p.ignorar.map(String) : []);
+      if (!CONTATO.test(conversa) && !GRUPO.test(conversa)) return responder({ ok: true, texto: null, dono: false });
+      const lista = (await w.chat.getMessages?.(conversa, { count: 30 }).catch(() => [])) ?? [];
+      const depois = lista.filter((m) => m?.id && (Number(m.t) || 0) * 1000 > desde);
+      const dele = depois.filter((m) => !m.id.fromMe);
+      const dono = depois.some((m) => m.id.fromMe && !ignorar.has(String(m.id._serialized)));
+      return responder({ ok: true, texto: dele.length ? textoDa(dele[0]) : null, dono });
     }
 
     const chat = w.chat.getActiveChat();

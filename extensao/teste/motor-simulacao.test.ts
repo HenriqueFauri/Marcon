@@ -30,7 +30,7 @@ function portas(p: Pagina, relogio: RelogioFalso, wa: WhatsAppFalso, banco: Banc
   };
   const w: PortaWhatsApp = {
     enviar: (c: string, x: Conteudo) => (p.vivo ? wa.enviar(c, x).then((r) => (p.vivo ? r : nunca<typeof r>())) : nunca()),
-    respostaDesde: async () => null,
+    mensagensDesde: async () => ({ cliente: null, dono: false }),
   };
   const b: PortaBanco = {
     iniciar: (e) => (p.vivo ? banco.iniciar(e) : nunca()),

@@ -425,9 +425,10 @@ function responder(p: Pedido): unknown {
       if (f) f.ativo = p.ativo;
       return { ok: true, dados: null };
     }
+    case "encerrarExecucao":
     case "pararFluxo":
     case "retomarFluxo":
-      acoes.push(`${p.tipo}:${p.conversa}`);
+      acoes.push(`${p.tipo}:${"conversa" in p ? p.conversa : p.id}`);
       return { ok: true, dados: null };
     case "inserir":
       ultimo.texto = p.texto;

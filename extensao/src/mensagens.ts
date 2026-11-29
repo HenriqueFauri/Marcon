@@ -57,7 +57,8 @@ export type Pedido =
   | { tipo: "ligarFluxo"; id: string; ativo: boolean }
   | { tipo: "pararFluxo"; conversa: string }
   | { tipo: "retomarFluxo"; conversa: string }
-  | { tipo: "recarregarFluxos" };
+  | { tipo: "recarregarFluxos" }
+  | { tipo: "encerrarExecucao"; id: string };
 
 // Pedidos do motor dos fluxos (script da aba do WhatsApp) ao service worker. Só estes: o script da aba
 // não pede mais nada.

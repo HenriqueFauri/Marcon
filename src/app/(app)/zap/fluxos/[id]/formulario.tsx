@@ -136,6 +136,7 @@ function EscolhaProduto({ valor, produtos, onMudar }: { valor: string; produtos:
       {atual && <p className="text-[15px] text-ink">{atual.nome}</p>}
       {valor && !atual && <p className="text-[13px] text-warning">Produto apagado ou inativo. Escolha outro.</p>}
       <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={atual ? "Trocar produto" : "Buscar produto"} aria-label="Buscar produto" className={inputClass} />
+      {termo && achados.length === 0 && <span className="text-[13px] text-ink-muted">Nenhum produto ativo com esse nome.</span>}
       {achados.length > 0 && (
         <div className="hairline flex flex-col overflow-hidden rounded-2xl">
           {achados.map((p) => (
@@ -209,9 +210,11 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
               </button>
             )}
             <span className="text-[13px] leading-snug text-ink-muted">
-              {d.regras.some((r) => r.texto.trim() && r.modo !== "nao_contem")
-                ? "Começa se bater em qualquer uma. Palavras inteiras, sem diferenciar maiúsculas e acentos."
-                : "Sem palavra, começa com qualquer mensagem (menos as que batem num “não contém”)."}
+              {d.regras.some((r) => !r.texto.trim())
+                ? "Escreva a palavra de cada condição ou tire a vazia no x. Sem nenhuma condição, o fluxo começa com qualquer mensagem."
+                : d.regras.some((r) => r.modo !== "nao_contem")
+                  ? "Começa se bater em qualquer uma. Palavras inteiras, sem diferenciar maiúsculas e acentos."
+                  : "Sem palavra, começa com qualquer mensagem (menos as que batem num “não contém”)."}
             </span>
           </div>
           <div className="flex flex-col gap-4">

@@ -159,6 +159,12 @@ function Editor({
   const [titulo, setTitulo] = useState(fluxo.titulo);
   const [horas, setHoras] = useState(String(fluxo.reiniciarHoras));
   const [ativo, setAtivo] = useState(fluxo.ativo);
+  // o servidor manda (salvou e desligou, ou recusou ligar): a tela acompanha
+  const [ativoDoServidor, setAtivoDoServidor] = useState(fluxo.ativo);
+  if (ativoDoServidor !== fluxo.ativo) {
+    setAtivoDoServidor(fluxo.ativo);
+    setAtivo(fluxo.ativo);
+  }
   const [mudou, setMudou] = useState(false);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
@@ -226,13 +232,32 @@ function Editor({
     const r = caixa.current?.getBoundingClientRect();
     const centro = r ? screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 }) : { x: 0, y: 0 };
     const de = nodes.find((n) => n.id === escolhido);
-    // com um passo escolhido, o novo entra embaixo dele e já ligado na primeira saída livre
+    // Com um passo escolhido, o novo entra logo embaixo dele, já ligado: na primeira saída livre ou, se
+    // todas estão ligadas, no meio da primeira ligação (o que vinha depois passa a vir depois do novo).
+    // Os passos de baixo descem para abrir espaço.
     const posicao = de ? { x: de.position.x, y: de.position.y + 200 } : { x: centro.x - 110, y: centro.y - 40 };
     const no = novoNo(tipo, Math.round(posicao.x), Math.round(posicao.y));
-    setNodes((atual) => [...atual.map((n) => ({ ...n, selected: false })), { id: no.id, type: "passo", position: posicao, data: { no }, selected: true }]);
+    const saidaNova = saidasDoNo(no)[0].id;
+    setNodes((atual) => [
+      ...atual.map((n) => ({
+        ...n,
+        selected: false,
+        position: de && n.position.y >= posicao.y - 40 && Math.abs(n.position.x - posicao.x) < 600 ? { x: n.position.x, y: n.position.y + 200 } : n.position,
+      })),
+      { id: no.id, type: "passo", position: posicao, data: { no }, selected: true },
+    ]);
     if (de) {
-      const livre = saidasDoNo(de.data.no).find((s) => !edges.some((e) => e.source === de.id && (e.sourceHandle ?? "proximo") === s.id));
+      const saidas = saidasDoNo(de.data.no);
+      const livre = saidas.find((s) => !edges.some((e) => e.source === de.id && (e.sourceHandle ?? "proximo") === s.id));
       if (livre) setEdges((atual) => [...atual, { id: idNovo("l"), source: de.id, sourceHandle: livre.id, target: no.id }]);
+      else {
+        const antiga = edges.find((e) => e.source === de.id && (e.sourceHandle ?? "proximo") === saidas[0].id);
+        setEdges((atual) => [
+          ...atual.filter((e) => e !== antiga),
+          { id: idNovo("l"), source: de.id, sourceHandle: saidas[0].id, target: no.id },
+          ...(antiga ? [{ id: idNovo("l"), source: no.id, sourceHandle: saidaNova, target: antiga.target }] : []),
+        ]);
+      }
     }
     setEscolhido(no.id);
     setMudou(true);
@@ -240,10 +265,17 @@ function Editor({
     setTimeout(() => void fitView({ nodes: [{ id: no.id }], duration: 300, maxZoom: 1 }), 60);
   }
 
+  // no celular o formulário fica embaixo do canvas: leva a tela até ele
+  function mostrarPainel() {
+    if (window.innerWidth >= 1024) return;
+    setTimeout(() => document.getElementById("painel-do-passo")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  }
+
   function escolher(id: string) {
     setEscolhido(id);
     setNodes((atual) => atual.map((n) => ({ ...n, selected: n.id === id })));
     if (nodes.some((x) => x.id === id)) void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.1 });
+    mostrarPainel();
   }
 
   function gravar(depois?: () => void) {
@@ -298,7 +330,7 @@ function Editor({
             />
           </label>
           <Interruptor
-            key={String(fluxo.ativo)}
+            key={String(ativo)}
             name="ativo"
             padrao={ativo}
             titulo="Ligado"
@@ -324,7 +356,7 @@ function Editor({
         </Grupo>
 
         {!validacao.ok && (
-          <Grupo titulo="Para ligar, falta" semPadding>
+          <Grupo titulo={ativo ? "Avisos" : "Para ligar, falta"} semPadding>
             {validacao.erros.slice(0, 8).map((e, i) => (
               <button
                 key={i}
@@ -344,7 +376,7 @@ function Editor({
         <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-4">
-              <h2 className="text-[13px] uppercase text-ink-muted">Passos · {nodes.length === 1 ? "1 passo" : `${nodes.length} passos`}</h2>
+              <h2 className="text-[13px] uppercase text-ink-muted">{nodes.length === 1 ? "1 passo" : `${nodes.length} passos`}</h2>
               <button type="button" onClick={() => setAdicionando(true)} disabled={nodes.length >= LIMITE_NOS} className={`${btnSecondary} !px-4 !py-2`}>
                 <IconPlus width={17} height={17} />
                 Adicionar passo
@@ -358,7 +390,10 @@ function Editor({
                 onNodesChange={aoMudarNos}
                 onEdgesChange={aoMudarLigacoes}
                 onConnect={ligarPassos}
-                onNodeClick={(_, n) => setEscolhido(n.id)}
+                onNodeClick={(_, n) => {
+                  setEscolhido(n.id);
+                  mostrarPainel();
+                }}
                 onPaneClick={() => setEscolhido(null)}
                 onNodeDragStop={() => setMudou(true)}
                 onNodesDelete={() => {
@@ -372,18 +407,17 @@ function Editor({
                 fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
                 minZoom={0.25}
                 maxZoom={1.5}
-                proOptions={{ hideAttribution: true }}
               >
                 <Background gap={20} size={1.2} />
                 <Controls showInteractive={false} position="bottom-right" />
               </ReactFlow>
             </div>
             <p className="px-4 text-[13px] leading-snug text-ink-muted">
-              Arraste da bolinha de um passo até outro para ligar. No celular, toque na bolinha e depois no passo. Toque num passo para editar.
+              Para ligar, arraste da bolinha de baixo de um passo até a bolinha de cima de outro (no celular, toque numa e depois na outra). Ou escolha um passo e toque em Adicionar passo: o novo já entra ligado embaixo dele. Toque num passo para editar.
             </p>
           </section>
 
-          <section className="flex flex-col gap-2">
+          <section id="painel-do-passo" className="flex scroll-mt-4 flex-col gap-2">
             <h2 className="px-4 text-[13px] uppercase text-ink-muted">{noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Passo"}</h2>
             <div className="hairline rounded-3xl bg-surface p-4 sm:p-5">
               {noEscolhido ? (

@@ -17,7 +17,9 @@ export const SECOES_ZAP = [
   { href: "/zap/fluxos", label: "Fluxos" },
 ];
 
-const ABAS = [{ href: BASE_ZAP, label: "Visão geral" }, ...SECOES_ZAP];
+// nas abas do computador cabem 7 seções: rótulos curtos onde o nome é longo
+const CURTOS: Record<string, string> = { "/zap/fotos": "Fotos" };
+const ABAS = [{ href: BASE_ZAP, label: "Geral" }, ...SECOES_ZAP.map((s) => ({ ...s, label: CURTOS[s.href] ?? s.label }))];
 
 // Cabeçalho da área WhatsApp, como o da Vitrine. No computador: título e abas segmentadas. No celular,
 // como no Ajustes do iPhone: a visão geral lista as seções e cada seção tem o próprio título com

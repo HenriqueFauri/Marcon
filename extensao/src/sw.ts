@@ -328,6 +328,8 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "sair":
       // scope local: sai só da extensão, sem derrubar o login do site no computador e no celular.
       await supabase.auth.signOut({ scope: "local" });
+      // quem entrar depois liga de novo, passando pela confirmação do risco
+      await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: false });
       esquecerVitrine();
       esquecerLinkDaVitrine();
       return { ok: true, dados: null };
@@ -434,6 +436,8 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return { ok: true, dados: await pedirAoMotor({ tipo: p.tipo, conversa: String(p.conversa ?? "") }) };
     case "recarregarFluxos":
       return { ok: true, dados: await pedirAoMotor({ tipo: "recarregarFluxos" }) };
+    case "encerrarExecucao":
+      return atualizarExecucao(supabase, String(p.id ?? ""), { estado: "interrompida", no: null, passo: "Encerrado no painel", motivo: "Encerrado por você no painel." });
     case "abrirMicrofone":
       await chrome.tabs.create({ url: chrome.runtime.getURL("microfone.html") });
       return { ok: true, dados: null };

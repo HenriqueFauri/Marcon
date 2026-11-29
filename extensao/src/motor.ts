@@ -45,6 +45,7 @@ export interface MensagemRecebida {
   deMim: boolean;
   salvo: boolean;
   em: number; // ms
+  tipo?: string; // "chat", "ptt", "image", "video", "document", "sticker"... (o eco do envio é reconhecido por ele)
 }
 
 export type Conteudo =
@@ -56,8 +57,9 @@ export type ResultadoEnvio = { ok: true; id?: string } | { ok: false; motivo: st
 
 export interface PortaWhatsApp {
   enviar(conversa: string, c: Conteudo): Promise<ResultadoEnvio>;
-  // respostas do cliente que chegaram enquanto a página estava fechada (melhor esforço)
-  respostaDesde?(conversa: string, desde: number): Promise<string | null>;
+  // o que chegou enquanto a página estava fechada (melhor esforço): a primeira resposta do cliente e
+  // se o dono escreveu (mensagem minha que não é do motor)
+  mensagensDesde?(conversa: string, desde: number, idsDoMotor: string[]): Promise<{ cliente: string | null; dono: boolean }>;
 }
 
 export type RecusaInicio = "repetido" | "ocupada" | "limite" | "desligado" | "erro";
@@ -110,6 +112,7 @@ export interface Execucao {
   pausadaEm: number | null;
   idsEnviados: string[];
   ultimoPasso: string;
+  marca?: number; // última ação do motor nesta conversa (para ver o que o dono escreveu depois dela)
 }
 
 export interface EstadoGuardado {
@@ -165,7 +168,7 @@ export class Motor {
   private iniciando = new Set<string>(); // conversas com início em andamento
   // conversa -> o texto que o motor está mandando (ou acabou de mandar) e até quando vale: a mensagem
   // minha com esse texto é o eco do envio; qualquer outra é o dono escrevendo
-  private eco = new Map<string, { texto: string; ate: number }>();
+  private eco = new Map<string, { texto: string; tipos: string[]; ate: number }>();
   readonly eventos: Evento[] = [];
 
   private readonly intervaloMs: number;
@@ -225,13 +228,37 @@ export class Motor {
         if (agora - (e.pausadaEm ?? agora) > this.pausaExpira) await this.encerrar(e, "interrompida", MOTIVO.pausaExpirou);
       } else if ((e.estado === "esperando" || e.estado === "aguardando") && e.acordarEm !== null && agora - e.acordarEm > this.tolerancia) {
         await this.encerrar(e, "interrompida", MOTIVO.foraDoAr);
-      } else if (e.estado === "aguardando") {
-        const resposta = this.wa.respostaDesde && e.desde !== null ? await this.wa.respostaDesde(e.conversa, e.desde).catch(() => null) : null;
-        if (resposta !== null) await this.responder(e, resposta);
-        else this.agendar(e);
-      } else if (e.estado === "esperando") this.agendar(e);
-      else void this.rodar(e.id); // rodando: o nó atual ainda não tinha começado a enviar
+      } else {
+        // o que aconteceu com a página fechada: o dono escreveu? pausa antes de qualquer envio
+        const visto = this.wa.mensagensDesde
+          ? await this.wa.mensagensDesde(e.conversa, e.marca ?? e.iniciadaEm, e.idsEnviados).catch(() => ({ cliente: null, dono: false }))
+          : { cliente: null, dono: false };
+        if (visto.dono) await this.pausar(e, agora);
+        else if (e.estado === "aguardando") {
+          if (visto.cliente !== null) await this.responder(e, visto.cliente);
+          else this.agendar(e);
+        } else if (e.estado === "esperando") this.agendar(e);
+        else void this.rodar(e.id); // rodando: o nó atual ainda não tinha começado a enviar
+      }
     }
+    await this.gravar();
+  }
+
+  // Com a aba aberta por dias: pausado há mais de um dia encerra (a aba chama de tempos em tempos)
+  async varrer() {
+    const agora = this.relogio.agora();
+    for (const e of [...this.estado.execucoes]) {
+      if (e.estado === "pausada" && agora - (e.pausadaEm ?? agora) > this.pausaExpira) await this.encerrar(e, "interrompida", MOTIVO.pausaExpirou);
+    }
+  }
+
+  private async pausar(e: Execucao, agora: number) {
+    this.cancelar(e.id);
+    e.estado = "pausada";
+    e.pausadaEm = agora;
+    e.acordarEm = null;
+    this.anotar(e, "Pausado: você escreveu");
+    await this.banco.atualizar(e.id, { estado: "pausada", no: e.no, passo: e.ultimoPasso, motivo: MOTIVO.dono }).catch(() => {});
     await this.gravar();
   }
 
@@ -270,17 +297,12 @@ export class Motor {
       // a mensagem é do próprio motor: id conhecido, ou o mesmo texto do envio em andamento (ou de agora há pouco)
       if (atual.idsEnviados.includes(m.id)) return;
       const eco = this.eco.get(m.conversa);
-      if (eco && eco.ate >= agora && normalizarTexto(eco.texto) === normalizarTexto(m.texto)) {
+      const mesmoTipo = !eco || m.tipo === undefined || eco.tipos.includes(m.tipo);
+      if (eco && eco.ate >= agora && mesmoTipo && normalizarTexto(eco.texto) === normalizarTexto(m.texto)) {
         this.eco.delete(m.conversa);
         return;
       }
-      this.cancelar(atual.id);
-      atual.estado = "pausada";
-      atual.pausadaEm = agora;
-      atual.acordarEm = null;
-      this.anotar(atual, "Pausado: você escreveu");
-      await this.banco.atualizar(atual.id, { estado: "pausada", no: atual.no, passo: atual.ultimoPasso, motivo: MOTIVO.dono }).catch(() => {});
-      await this.gravar();
+      await this.pausar(atual, agora);
       return;
     }
 
@@ -507,14 +529,16 @@ export class Motor {
     }
     // 3) envia
     const textoEco = conteudo.tipo === "texto" ? conteudo.texto : conteudo.tipo === "arquivo" ? conteudo.legenda : "";
-    this.eco.set(e.conversa, { texto: textoEco, ate: Number.MAX_SAFE_INTEGER });
+    // o eco do envio tem o mesmo texto e o tipo da mensagem que saiu (figurinha ou outro tipo do dono pausa)
+    const tiposEco = conteudo.tipo === "texto" ? ["chat"] : conteudo.tipo === "voz" ? ["ptt", "audio"] : [conteudo.como];
+    this.eco.set(e.conversa, { texto: textoEco, tipos: tiposEco, ate: Number.MAX_SAFE_INTEGER });
     let r: ResultadoEnvio;
     try {
       r = await this.wa.enviar(e.conversa, conteudo);
     } catch {
       r = { ok: false, motivo: "erro" };
     }
-    if (this.eco.get(e.conversa)?.texto === textoEco) this.eco.set(e.conversa, { texto: textoEco, ate: this.relogio.agora() + 5000 });
+    if (this.eco.get(e.conversa)?.texto === textoEco) this.eco.set(e.conversa, { texto: textoEco, tipos: tiposEco, ate: this.relogio.agora() + 5000 });
     this.estado.ultimoEnvio = this.relogio.agora();
     e = this.porId(id) ?? e;
     e.enviando = null;
@@ -553,6 +577,7 @@ export class Motor {
 
   private async salvar(e: Execucao) {
     if (!this.estado.execucoes.includes(e)) return;
+    e.marca = this.relogio.agora();
     await this.banco.atualizar(e.id, { estado: e.estado, no: e.no, passo: e.ultimoPasso }).catch(() => {});
     await this.gravar();
   }

@@ -402,3 +402,63 @@ test("fluxo inválido nunca roda, mesmo ligado", async () => {
   await relogio.passar(60_000);
   assert.equal(wa.envios.length, 0);
 });
+
+test("página fechada e o dono atendeu pelo celular: ao reabrir pausa e não manda nada", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}, ["texto", { texto: "Quer?" }]).nos,
+      { id: "ag", tipo: "aguardar", x: 0, y: 0, dados: { segundos: 7200, ramos: [] } },
+      { id: "r", tipo: "texto", x: 0, y: 0, dados: { texto: "Respondeu" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "p1" },
+      { id: "b", de: "p1", saida: "proximo", para: "ag" },
+      { id: "c", de: "ag", saida: "respondeu", para: "r" },
+    ],
+  };
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  const estado = structuredClone(s.guardado.valor!);
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 3600_000;
+  s2.guardado.valor = estado;
+  s2.wa.respostasGuardadas.set(C1, "sim");
+  s2.wa.donoEscreveuFechado.add(C1);
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.equal(s2.wa.envios.length, 0);
+  assert.equal(m2.execucoes()[0]?.estado, "pausada");
+  assert.equal(s2.banco.estadoDa(C1), "pausada");
+});
+
+test("figurinha do dono enquanto o motor manda um áudio pausa; o eco do áudio não", async () => {
+  const a = "11111111-1111-4111-8111-111111111111";
+  const g = emLinha({}, ["audio", { midiaId: a }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "depois" }]);
+  const s = await preparar(g);
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  assert.equal(s.motor.execucoes()[0].estado, "esperando", "o eco do áudio pausou");
+  await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "sticker" });
+  assert.equal(s.motor.execucoes()[0].estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.equal(s.wa.envios.length, 1);
+});
+
+test("pausado há mais de um dia encerra com a aba aberta", async () => {
+  const { motor, relogio, banco } = await preparar(linhaSimples());
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(1000);
+  await motor.receber(msgMinha(relogio, "eu respondo"));
+  await relogio.passar(25 * 3600_000);
+  await motor.varrer();
+  assert.equal(motor.execucoes().length, 0);
+  assert.equal(banco.execucoes[0].motivo, MOTIVO.pausaExpirou);
+});

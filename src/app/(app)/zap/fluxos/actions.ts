@@ -153,7 +153,8 @@ export async function duplicarFluxo(id: string): Promise<ActionResult> {
   }
 }
 
-// Apagar tira o fluxo; o histórico das execuções fica (sem o fluxo) e continua travando o reinício
+// Apagar tira o fluxo; o histórico das execuções fica (sem o fluxo), mas deixa de travar o reinício
+// daquele fluxo (a cópia de um fluxo apagado pode rodar de novo para o mesmo contato)
 export async function apagarFluxo(id: string): Promise<ActionResult> {
   try {
     if (!ehUuid(id)) return NAO_ACHEI;

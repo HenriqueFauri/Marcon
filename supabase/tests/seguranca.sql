@@ -1152,7 +1152,8 @@ begin
       exception when insufficient_privilege then oks := oks + 1; end;
       execute 'reset role';
 
-      -- apagar o fluxo mantém o histórico (e a trava do reinício) sem o fluxo
+      -- apagar o fluxo (como o dono) mantém o histórico sem o fluxo
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
       delete from fluxos where id = fx_a;
       select count(*) into n from fluxo_execucoes where id in (ex_a, ex_a2) and fluxo_id is null;
       if n = 2 then oks := oks + 1; else falhas := array_append(falhas, '0079: apagar o fluxo levou o histórico junto'); end if;
@@ -1171,6 +1172,75 @@ begin
     end;
   else
     pulados := array_append(pulados, '0079 (fluxos automáticos)');
+  end if;
+
+  -- 0080: ajustes dos fluxos. Execução esquecida há mais de 25 h não trava a conversa; o "set null"
+  -- do apagar não reabre execução terminada; B não grava linha com o dono A nem lendo pelo gatilho.
+  if to_regclass('public.fluxo_execucoes') is not null and exists (
+    select 1 from pg_proc where proname = 'preparar_execucao_fluxo' and prosrc like '%25 hours%'
+  ) then
+    declare
+      fx uuid;
+      ex_velha uuid;
+      ex_nova uuid;
+      t text;
+      g constant jsonb := '{"versao":1,"nos":[{"id":"ini","tipo":"iniciar","x":0,"y":0,"dados":{}},{"id":"t1","tipo":"texto","x":0,"y":200,"dados":{"texto":"oi"}}],"ligacoes":[{"id":"l1","de":"ini","saida":"proximo","para":"t1"}]}';
+    begin
+      execute 'reset role';
+      delete from fluxos where owner_id = a and titulo ~ '^F[0-9]+$';
+      -- o bloco da 0079 deixou A nos limites do dia
+      update fluxo_uso_diario set execucoes = 0, envios = 0 where owner_id = a and dia = dia_no_brasil();
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into fluxos (titulo, grafo, ativo, reiniciar_horas) values ('Fluxo 0080', g, true, 1) returning id into fx;
+      insert into fluxo_execucoes (fluxo_id, conversa) values (fx, '5511333330000@c.us') returning id into ex_velha;
+      execute 'reset role';
+      -- a extensão perdeu essa execução: parada desde dois dias atrás
+      alter table fluxo_execucoes disable trigger fluxo_execucoes_preparar;
+      update fluxo_execucoes set atualizada_em = now() - interval '2 days', iniciada_em = now() - interval '2 days', estado = 'pausada' where id = ex_velha;
+      alter table fluxo_execucoes enable trigger fluxo_execucoes_preparar;
+      execute 'set local role authenticated';
+      insert into fluxo_execucoes (fluxo_id, conversa) values (fx, '5511333330000@c.us') returning id into ex_nova;
+      select estado into t from fluxo_execucoes where id = ex_velha;
+      if t = 'interrompida' then oks := oks + 1; else falhas := array_append(falhas, ('0080: execução esquecida não foi encerrada: ' || coalesce(t, 'nada'))); end if;
+      update fluxo_execucoes set estado = 'concluida' where id = ex_nova;
+      execute 'reset role';
+      -- o "set null" junto com reabrir é recusado
+      begin
+        update fluxo_execucoes set fluxo_id = null, estado = 'rodando' where id = ex_nova;
+        falhas := array_append(falhas, '0080: execução terminada reabriu junto com o set null');
+      exception when others then
+        if sqlerrm like '%junto com o fluxo%' then oks := oks + 1; else falhas := array_append(falhas, ('0080: reabrir recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      -- B tenta gravar com o dono A: recusado no gatilho, sem dizer nada do fluxo de A
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (owner_id, fluxo_id, conversa) values (a, fx, '5511222220000@c.us');
+        falhas := array_append(falhas, '0080: B gravou execução com o dono A');
+      exception when others then
+        if sqlerrm like '%outra conta%' then oks := oks + 1; else falhas := array_append(falhas, ('0080: B recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_envios (owner_id, execucao_id, no_id, tipo) values (a, ex_nova, 't1', 'texto');
+        falhas := array_append(falhas, '0080: B gravou envio com o dono A');
+      exception when others then
+        if sqlerrm like '%outra conta%' then oks := oks + 1; else falhas := array_append(falhas, ('0080: envio de B recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+      -- apagar o fluxo (o dono) leva só o fluxo_id, sem reabrir nada
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      delete from fluxos where id = fx;
+      select count(*)::text into t from fluxo_execucoes where id in (ex_velha, ex_nova) and fluxo_id is null and estado in ('interrompida', 'concluida');
+      if t = '2' then oks := oks + 1; else falhas := array_append(falhas, '0080: apagar o fluxo mexeu no estado das execuções'); end if;
+      -- o menu conta os fluxos
+      execute 'set local role authenticated';
+      if tem_itens_whatsapp() then oks := oks + 1; else falhas := array_append(falhas, '0080: tem_itens_whatsapp sem os fluxos'); end if;
+      execute 'reset role';
+    end;
+  else
+    pulados := array_append(pulados, '0080 (ajustes dos fluxos)');
   end if;
 
   if cardinality(falhas) = 0 then

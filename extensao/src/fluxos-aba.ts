@@ -34,9 +34,10 @@ const whatsapp: PortaWhatsApp = {
     const r = await falarComPagina("enviarAuto", { conversa, conteudo: c }, 90000);
     return r.ok ? { ok: true, id: r.idMensagem } : { ok: false, motivo: r.motivo };
   },
-  async respostaDesde(conversa: string, desde: number) {
-    const r = await falarComPagina("respostaDesde", { conversa, desde }, 8000);
-    return r.ok ? (r.texto ?? null) : null;
+  async mensagensDesde(conversa: string, desde: number, idsDoMotor: string[]) {
+    const r = await falarComPagina("mensagensDesde", { conversa, desde, ignorar: idsDoMotor }, 8000);
+    // sem resposta da página, na dúvida o dono escreveu: pausa (nunca manda por cima)
+    return r.ok ? { cliente: r.texto ?? null, dono: r.dono === true } : { cliente: null, dono: true };
   },
 };
 
@@ -133,7 +134,7 @@ function aoMensagem(ev: MessageEvent) {
   if (ev.source !== window || d?.fonte !== "marcon-pagina" || d.evento !== "mensagem" || !d.mensagem || !motor) return;
   const m = d.mensagem;
   if (typeof m.conversa !== "string" || typeof m.texto !== "string" || typeof m.id !== "string") return;
-  void motor.receber({ id: m.id, conversa: m.conversa, nome: String(m.nome ?? ""), texto: m.texto, deMim: m.deMim === true, salvo: m.salvo === true, em: Number(m.em) || 0 });
+  void motor.receber({ id: m.id, conversa: m.conversa, nome: String(m.nome ?? ""), texto: m.texto, deMim: m.deMim === true, salvo: m.salvo === true, em: Number(m.em) || 0, tipo: typeof m.tipo === "string" && m.tipo ? m.tipo : undefined });
 }
 
 async function rodarMotor() {
@@ -144,6 +145,8 @@ async function rodarMotor() {
   await ajustarEscuta();
   // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos e no botão Atualizar
   setInterval(() => void recarregarFluxos(), 2 * 60 * 1000);
+  // pausado há mais de um dia encerra, mesmo com a aba aberta por dias
+  setInterval(() => void motor?.varrer(), 10 * 60 * 1000);
   chrome.storage.onChanged.addListener((mudou, area) => {
     if (area !== "local" || !(CHAVE_FLUXOS_LIGADOS in mudou)) return;
     void mudarLigado(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);

@@ -190,6 +190,9 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
     }
 
     const hist = d.historico.execucoes;
+    // ativa no banco mas fora do motor desta aba (outro computador, rede caiu): o dono pode encerrar
+    const noMotor = new Set(execs.map((e) => e.conversa));
+    const ATIVOS = ["rodando", "esperando", "aguardando", "pausada"];
     blocos.push(
       h(
         "section",
@@ -199,19 +202,32 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
           "div",
           { class: "cartao" },
           ...(hist.length
-            ? hist.map((x) =>
-                h(
+            ? hist.map((x) => {
+                const solta = ATIVOS.includes(x.estado) && !noMotor.has(x.conversa);
+                const encerrar = solta ? h("button", { class: "btn-pequeno neutro", type: "button" }, "Encerrar") : null;
+                encerrar?.addEventListener("click", async () => {
+                  encerrar.disabled = true;
+                  const r = await pedir({ tipo: "encerrarExecucao", id: x.id });
+                  if (!r.ok) avisar(r.erro, true);
+                  carregar();
+                });
+                return h(
                   "div",
-                  { class: "linha info" },
-                  h("span", { class: "nome" }, `${x.contato_nome || "Conversa"} · ${x.fluxo_titulo}`),
+                  { class: "linha-seq" },
                   h(
-                    "span",
-                    { class: "detalhe" },
-                    h("span", { class: `selo-plano ${tomDoEstado(x.estado)}` }, ROTULO_ESTADO[x.estado]),
-                    ` ${hora(x.iniciada_em)} · ${x.enviados === 1 ? "1 mensagem" : `${x.enviados} mensagens`}${x.motivo && x.estado !== "concluida" ? ` · ${x.motivo}` : ""}`,
+                    "div",
+                    { class: "info" },
+                    h("span", { class: "nome" }, `${x.contato_nome || "Conversa"} · ${x.fluxo_titulo}`),
+                    h(
+                      "span",
+                      { class: "detalhe" },
+                      h("span", { class: `selo-plano ${tomDoEstado(x.estado)}` }, ROTULO_ESTADO[x.estado]),
+                      ` ${hora(x.iniciada_em)} · ${x.enviados === 1 ? "1 mensagem" : `${x.enviados} mensagens`}${x.motivo && x.estado !== "concluida" ? ` · ${x.motivo}` : ""}${solta ? " · fora deste navegador" : ""}`,
+                    ),
                   ),
-                ),
-              )
+                  encerrar,
+                );
+              })
             : [h("div", { class: "vazio" }, "Nenhuma execução ainda.")]),
         ),
       ),

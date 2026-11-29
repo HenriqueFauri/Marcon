@@ -548,6 +548,7 @@ export function formatarDuracao(s: number): string {
 }
 
 export function resumoDoIniciar(d: DadosIniciar): string {
+  if (d.regras.some((r) => !r.texto.trim())) return "Falta a palavra";
   const validas = d.regras.filter((r) => r.texto.trim());
   const palavras = validas.length === 0 ? "Qualquer mensagem" : validas.map((r) => `${ROTULO_MODO[r.modo].toLowerCase()} "${r.texto.trim()}"`).join(", ");
   return palavras.charAt(0).toUpperCase() + palavras.slice(1);

@@ -76,11 +76,12 @@ export class WhatsAppFalso implements PortaWhatsApp {
     const id = `true_${conversa}_M${++this.n}`;
     this.envios.push({ em: this.relogio.agora(), conversa, conteudo, id });
     // o WhatsApp avisa da própria mensagem enviada, como o chat.new_message
-    this.eco?.({ id, conversa, nome: "", texto: conteudo.tipo === "texto" ? conteudo.texto : conteudo.tipo === "arquivo" ? conteudo.legenda : "", deMim: true, salvo: true, em: this.relogio.agora() });
+    this.eco?.({ id, conversa, nome: "", texto: conteudo.tipo === "texto" ? conteudo.texto : conteudo.tipo === "arquivo" ? conteudo.legenda : "", deMim: true, salvo: true, em: this.relogio.agora(), tipo: conteudo.tipo === "texto" ? "chat" : conteudo.tipo === "voz" ? "ptt" : conteudo.como });
     return { ok: true as const, id };
   }
-  async respostaDesde(conversa: string) {
-    return this.respostasGuardadas.get(conversa) ?? null;
+  donoEscreveuFechado = new Set<string>();
+  async mensagensDesde(conversa: string) {
+    return { cliente: this.respostasGuardadas.get(conversa) ?? null, dono: this.donoEscreveuFechado.has(conversa) };
   }
   textos(conversa?: string) {
     return this.envios.filter((e) => !conversa || e.conversa === conversa).map((e) => (e.conteudo.tipo === "texto" ? e.conteudo.texto : `[${e.conteudo.tipo}]`));

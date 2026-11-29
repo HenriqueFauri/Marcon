@@ -98,7 +98,7 @@ export default async function ZapPage() {
         <LinhaInfo rotulo="Arquivos" valor={`${arquivos} de ${LIMITE_ARQUIVOS}`} />
         <LinhaInfo rotulo="Sequências" valor={`${uso.sequencias} de ${LIMITE_SEQUENCIAS}`} />
         <LinhaInfo rotulo="Fluxos" valor={`${uso.fluxos} de ${LIMITE_FLUXOS}`} />
-        <LinhaInfo rotulo="Mensagens automáticas hoje" valor={`${uso.envios_hoje} de ${LIMITE_ENVIOS_DIA}`} />
+        <LinhaInfo rotulo="Automáticas hoje" valor={`${uso.envios_hoje} de ${LIMITE_ENVIOS_DIA}`} />
         <LinhaInfo
           rotulo="Nos arquivos"
           valor={arquivos === 0 ? "Nada" : [plural(uso.audios, "áudio", "áudios"), plural(uso.imagens, "foto", "fotos"), plural(uso.videos, "vídeo", "vídeos"), plural(uso.documentos, "documento", "documentos")].filter((t) => !t.startsWith("0 ")).join(", ")}

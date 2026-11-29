@@ -163,7 +163,7 @@ export function ListaFluxos({ fluxos, criar }: { fluxos: FluxoDaLista[]; criar: 
         />
       </div>
       {visiveis.length === 0 ? (
-        <EmptyState title="Nada encontrado" description={soFavoritos ? "Nenhum fluxo favorito com esse nome." : "Nenhum fluxo com esse nome."} />
+        <EmptyState title="Nada encontrado" description={soFavoritos ? (termo ? "Nenhum fluxo favorito com esse nome." : "Toque no coração de um fluxo para ele aparecer aqui.") : "Nenhum fluxo com esse nome."} />
       ) : (
         <Grupo
           titulo={plural(visiveis.length, "fluxo", "fluxos")}
