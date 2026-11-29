@@ -861,6 +861,278 @@ begin
   else
     pulados := array_append(pulados, '0077 (área WhatsApp)');
   end if;
+
+  -- 0078: fluxos automáticos. Grafo com forma e tamanho travados, ligar só com um Iniciar, 30 fluxos;
+  -- execução só de fluxo ligado e do dono, uma ativa por conversa, sem reinício antes do intervalo,
+  -- nunca em status ou lista; envio só de execução rodando, 30 por execução, 200 por dia, 2 s entre
+  -- envios; histórico sem apagar e uso diário só o banco escreve; conta B e anon sem nada de A.
+  if to_regclass('public.fluxo_execucoes') is not null then
+    declare
+      fx_a uuid;
+      fx_off uuid;
+      fx_b uuid;
+      ex_a uuid;
+      ex_a2 uuid;
+      ex_b uuid;
+      t text;
+      j jsonb;
+      g_ok constant jsonb := '{"versao":1,"nos":[{"id":"ini","tipo":"iniciar","x":0,"y":0,"dados":{}},{"id":"t1","tipo":"texto","x":0,"y":200,"dados":{"texto":"oi"}}],"ligacoes":[{"id":"l1","de":"ini","saida":"proximo","para":"t1"}]}';
+      g_sem_ini constant jsonb := '{"versao":1,"nos":[{"id":"t1","tipo":"texto","x":0,"y":0,"dados":{"texto":"oi"}}],"ligacoes":[]}';
+    begin
+      execute 'reset role';
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into fluxos (titulo, grafo) values ('Fluxo 0078', g_ok) returning id into fx_a;
+      update fluxos set ativo = true where id = fx_a;
+      select count(*) into n from fluxos where id = fx_a and ativo and owner_id = a;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0078: A não ligou o próprio fluxo'); end if;
+      insert into fluxos (titulo, grafo) values ('Desligado 0078', g_sem_ini) returning id into fx_off;
+      begin
+        update fluxos set ativo = true where id = fx_off;
+        falhas := array_append(falhas, '0078: fluxo sem Iniciar foi ligado');
+      exception when check_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxos (titulo, grafo) values ('Enorme', jsonb_build_object('versao', 1, 'ligacoes', '[]'::jsonb,
+          'nos', (select jsonb_agg(jsonb_build_object('id', 'n' || g, 'tipo', 'texto')) from generate_series(1, 61) g)));
+        falhas := array_append(falhas, '0078: grafo com 61 nós aceito');
+      exception when check_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxos (titulo, grafo) values ('Torto', '{"nos": "x"}');
+        falhas := array_append(falhas, '0078: grafo fora do formato aceito');
+      exception when check_violation then oks := oks + 1; end;
+
+      -- execução: A começa numa conversa; outra ativa na mesma conversa, não
+      execute 'set local role authenticated';
+      insert into fluxo_execucoes (fluxo_id, conversa, contato_nome) values (fx_a, '5511999990000@c.us', 'Cliente') returning id into ex_a;
+      select fluxo_titulo into t from fluxo_execucoes where id = ex_a;
+      if t = 'Fluxo 0078' then oks := oks + 1; else falhas := array_append(falhas, '0078: execução sem o nome do fluxo'); end if;
+      execute 'reset role';
+      update fluxos set ativo = true, grafo = g_ok where id = fx_off;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_off, '5511999990000@c.us');
+        falhas := array_append(falhas, '0078: duas execuções ativas na mesma conversa');
+      exception when unique_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, 'status@broadcast');
+        falhas := array_append(falhas, '0078: execução em status aceita');
+      exception when check_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, '1234567890@broadcast');
+        falhas := array_append(falhas, '0078: execução em lista de transmissão aceita');
+      exception when check_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      update fluxos set ativo = false where id = fx_off;
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_off, '5511888880000@c.us');
+        falhas := array_append(falhas, '0078: execução de fluxo desligado');
+      exception when others then
+        if sqlerrm like '%desligado%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: fluxo desligado recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+
+      -- envio: o primeiro passa; o segundo logo em seguida espera o intervalo
+      execute 'set local role authenticated';
+      insert into fluxo_envios (execucao_id, no_id, tipo, resumo) values (ex_a, 't1', 'texto', 'oi');
+      select count(*) into n from fluxo_envios where execucao_id = ex_a;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0078: A não registrou o envio'); end if;
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (ex_a, 't1', 'texto');
+        falhas := array_append(falhas, '0078: dois envios sem o intervalo mínimo');
+      exception when others then
+        if sqlerrm like '%Espere%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: intervalo recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      begin
+        update fluxo_envios set resumo = 'mudou';
+        falhas := array_append(falhas, '0078: A mudou um envio registrado');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        delete from fluxo_execucoes where id = ex_a;
+        falhas := array_append(falhas, '0078: A apagou o histórico');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        update fluxo_uso_diario set envios = 0;
+        falhas := array_append(falhas, '0078: A zerou o próprio uso do dia');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        update fluxo_execucoes set conversa = '5511777770000@c.us' where id = ex_a;
+        falhas := array_append(falhas, '0078: A trocou a conversa da execução');
+      exception when others then oks := oks + 1; end;
+
+      -- limite por execução: 30 envios já registrados (gravados direto, sem o intervalo)
+      execute 'reset role';
+      alter table fluxo_envios disable trigger fluxo_envios_preparar;
+      insert into fluxo_envios (owner_id, execucao_id, no_id, tipo, criado_em)
+        select a, ex_a, 't1', 'texto', now() - interval '1 hour' from generate_series(1, 29);
+      alter table fluxo_envios enable trigger fluxo_envios_preparar;
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (ex_a, 't1', 'texto');
+        falhas := array_append(falhas, '0078: passou de 30 mensagens numa execução');
+      exception when others then
+        if sqlerrm like '%30 mensagens%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: limite por execução recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+
+      -- pausada não envia; terminada não volta
+      execute 'set local role authenticated';
+      update fluxo_execucoes set estado = 'pausada', motivo = 'Você escreveu na conversa.' where id = ex_a;
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (ex_a, 't1', 'texto');
+        falhas := array_append(falhas, '0078: execução pausada enviou');
+      exception when others then
+        if sqlerrm like '%não está rodando%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: pausada recusada pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      update fluxo_execucoes set estado = 'concluida' where id = ex_a;
+      select count(*) into n from fluxo_execucoes where id = ex_a and terminada_em is not null;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0078: execução concluída sem a hora do fim'); end if;
+      begin
+        update fluxo_execucoes set estado = 'rodando' where id = ex_a;
+        falhas := array_append(falhas, '0078: execução terminada voltou a rodar');
+      exception when others then
+        if sqlerrm like '%já terminou%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: volta recusada pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      -- o mesmo fluxo não recomeça para o mesmo contato antes de 24 h
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, '5511999990000@c.us');
+        falhas := array_append(falhas, '0078: fluxo recomeçou para o mesmo contato antes do intervalo');
+      exception when others then
+        if sqlerrm like '%há pouco%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: reinício recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, '120363000000000000@g.us') returning id into ex_a2;
+
+      -- limites do dia (contador mexido como postgres)
+      execute 'reset role';
+      update fluxo_uso_diario set envios = 200 where owner_id = a and dia = dia_no_brasil();
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (ex_a2, 't1', 'texto');
+        falhas := array_append(falhas, '0078: passou de 200 mensagens automáticas no dia');
+      exception when others then
+        if sqlerrm like '%200 mensagens%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: limite do dia recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+      update fluxo_uso_diario set execucoes = 300 where owner_id = a and dia = dia_no_brasil();
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, '5511666660000@c.us');
+        falhas := array_append(falhas, '0078: passou de 300 execuções no dia');
+      exception when others then
+        if sqlerrm like '%300 fluxos%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: limite de execuções recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      j := uso_whatsapp();
+      if (j ->> 'fluxos')::int >= 2 and (j ->> 'envios_hoje')::int = 200 then oks := oks + 1; else falhas := array_append(falhas, ('0078: uso_whatsapp sem os fluxos: ' || coalesce(j::text, 'nada'))); end if;
+      execute 'reset role';
+
+      -- B não vê nem mexe em nada de A
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select count(*) into n from fluxos where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B leu os fluxos de A'); end if;
+      select count(*) into n from fluxo_execucoes where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B leu as execuções de A'); end if;
+      select count(*) into n from fluxo_envios where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B leu os envios de A'); end if;
+      select count(*) into n from fluxo_uso_diario where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B leu o uso de A'); end if;
+      update fluxos set ativo = false, grafo = g_sem_ini where id = fx_a;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B mexeu no fluxo de A'); end if;
+      update fluxo_execucoes set estado = 'interrompida' where id = ex_a2;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B parou a execução de A'); end if;
+      delete from fluxos where id = fx_a;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0078: B apagou o fluxo de A'); end if;
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (fx_a, '5511555550000@c.us');
+        falhas := array_append(falhas, '0078: B começou o fluxo de A');
+      exception when others then
+        if sqlerrm like '%relacionado%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: execução de B recusada pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (ex_a2, 'x', 'texto');
+        falhas := array_append(falhas, '0078: B registrou envio na execução de A');
+      exception when others then
+        if sqlerrm like '%relacionado%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: envio de B recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxos (owner_id, titulo) values (a, 'INJETADO');
+        falhas := array_append(falhas, '0078: B criou fluxo na conta de A');
+      exception when others then oks := oks + 1; end;
+      -- B pode ter o próprio fluxo e execução na mesma conversa (contas separadas)
+      execute 'set local role authenticated';
+      insert into fluxos (titulo, grafo, ativo) values ('Fluxo B', g_ok, true) returning id into fx_b;
+      insert into fluxo_execucoes (fluxo_id, conversa) values (fx_b, '5511999990000@c.us') returning id into ex_b;
+      select count(*) into n from fluxo_execucoes;
+      if n = 1 then oks := oks + 1; else falhas := array_append(falhas, '0078: B vê execuções que não são dele'); end if;
+      execute 'reset role';
+      select ativo::text || grafo::text into t from fluxos where id = fx_a;
+      if t = 'true' || g_ok::text then oks := oks + 1; else falhas := array_append(falhas, '0078: fluxo de A mudou depois de B'); end if;
+
+      -- anon: nada
+      execute 'set local role anon';
+      begin
+        perform 1 from fluxos;
+        falhas := array_append(falhas, '0078: anon leu fluxos');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        perform 1 from fluxo_execucoes;
+        falhas := array_append(falhas, '0078: anon leu fluxo_execucoes');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        perform 1 from fluxo_envios;
+        falhas := array_append(falhas, '0078: anon leu fluxo_envios');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        perform 1 from fluxo_uso_diario;
+        falhas := array_append(falhas, '0078: anon leu fluxo_uso_diario');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        insert into fluxo_execucoes (owner_id, fluxo_id, conversa) values (a, fx_a, '5511444440000@c.us');
+        falhas := array_append(falhas, '0078: anon começou uma execução');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      begin
+        perform reordenar_fluxos(array[fx_a]);
+        falhas := array_append(falhas, '0078: anon chamou reordenar_fluxos');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'reset role';
+
+      -- apagar o fluxo mantém o histórico (e a trava do reinício) sem o fluxo
+      delete from fluxos where id = fx_a;
+      select count(*) into n from fluxo_execucoes where id in (ex_a, ex_a2) and fluxo_id is null;
+      if n = 2 then oks := oks + 1; else falhas := array_append(falhas, '0078: apagar o fluxo levou o histórico junto'); end if;
+
+      -- limite de 30 fluxos por conta
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into fluxos (titulo) select 'F' || g from generate_series(1, 30 - (select count(*) from fluxos)::int) g;
+      begin
+        insert into fluxos (titulo) values ('Trigésimo primeiro');
+        falhas := array_append(falhas, '0078: passou de 30 fluxos');
+      exception when others then
+        if sqlerrm like '%30 fluxos%' then oks := oks + 1; else falhas := array_append(falhas, ('0078: limite de fluxos recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+    end;
+  else
+    pulados := array_append(pulados, '0078 (fluxos automáticos)');
+  end if;
   if cardinality(falhas) = 0 then
     raise exception 'SEGURANCA OK: % testes passaram. Pulados: %. (resultado, tudo desfeito)', oks, pulados;
   else

@@ -1,0 +1,571 @@
+// Motor dos fluxos automáticos. Roda no script da aba do WhatsApp Web (conteudo.ts liga as peças), mas
+// não conhece Chrome, WA-JS nem Supabase: recebe tudo por portas (WhatsApp, banco, estado guardado e
+// relógio). Assim os testes rodam o mesmo motor contra um WhatsApp falso e um relógio falso.
+//
+// Regras (travas pedidas pelo dono, 29/11/2026):
+// - só roda com o interruptor geral "Fluxos ligados" e o fluxo ligado e válido (validarGrafo);
+// - uma execução por vez por conversa; o mesmo fluxo não recomeça para o mesmo contato antes do
+//   intervalo do fluxo (padrão 24 h), conferido aqui e no banco;
+// - o dono escrever na conversa pausa a execução daquela conversa;
+// - intervalo mínimo entre envios da conta (aqui e no banco) e limites do dia e por execução (banco);
+// - nunca em status, lista de transmissão ou canal; grupo só se o Iniciar ligou grupos de propósito;
+// - cada envio é registrado no banco ANTES de sair. Depois de recarregar a página, envio que estava no
+//   meio encerra a execução (nunca reenvia); espera e aguardo retomam se não passou tempo demais.
+import {
+  ESTADOS_ATIVOS,
+  INTERVALO_ENVIOS_PADRAO_S,
+  LIMITE_ENVIOS_EXECUCAO,
+  LIMITE_PASSOS_EXECUCAO,
+  ROTULO_NO,
+  bateIniciar,
+  caminhoSorteado,
+  ehEnvio,
+  formatarDuracao,
+  lerGrafo,
+  normalizarTexto,
+  proximoNo,
+  saidaDaResposta,
+  segundosDaEspera,
+  tipoDaConversa,
+  validarGrafo,
+  type EstadoExecucao,
+  type Grafo,
+  type No,
+  type TipoEnvio,
+} from "../../src/lib/fluxos.ts";
+
+// ---------------------------------------------------------------------------------------------
+// Portas
+
+export interface MensagemRecebida {
+  id: string;
+  conversa: string;
+  nome: string;
+  texto: string;
+  deMim: boolean;
+  salvo: boolean;
+  em: number; // ms
+}
+
+export type Conteudo =
+  | { tipo: "texto"; texto: string }
+  | { tipo: "voz"; base64: string; mime: string }
+  | { tipo: "arquivo"; como: "image" | "video" | "document"; base64: string; mime: string; nome: string; legenda: string };
+
+export type ResultadoEnvio = { ok: true; id?: string } | { ok: false; motivo: string };
+
+export interface PortaWhatsApp {
+  enviar(conversa: string, c: Conteudo): Promise<ResultadoEnvio>;
+  // respostas do cliente que chegaram enquanto a página estava fechada (melhor esforço)
+  respostaDesde?(conversa: string, desde: number): Promise<string | null>;
+}
+
+export type RecusaInicio = "repetido" | "ocupada" | "limite" | "desligado" | "erro";
+export type RecusaEnvio = "limite-dia" | "limite-execucao" | "intervalo" | "parada" | "erro";
+
+export interface PortaBanco {
+  iniciar(e: { id: string; fluxoId: string; conversa: string; nome: string; no: string; passo: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaInicio }>;
+  atualizar(id: string, m: { estado: EstadoExecucao; no: string | null; passo: string | null; motivo?: string | null }): Promise<void>;
+  reservarEnvio(e: { execucaoId: string; noId: string; tipo: TipoEnvio; resumo: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaEnvio }>;
+  conteudo(no: No): Promise<Conteudo | null>;
+}
+
+export interface Relogio {
+  agora(): number;
+  agendar(ms: number, fazer: () => void): () => void;
+}
+
+export interface PortaEstado {
+  ler(): Promise<EstadoGuardado | null>;
+  gravar(e: EstadoGuardado): Promise<void>;
+}
+
+export interface FluxoAtivo {
+  id: string;
+  titulo: string;
+  grafo: unknown;
+  reiniciarHoras: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Estado
+
+export type EstadoAtivo = Extract<EstadoExecucao, "rodando" | "esperando" | "aguardando" | "pausada">;
+
+export interface Execucao {
+  id: string;
+  fluxoId: string;
+  fluxoTitulo: string;
+  conversa: string;
+  nome: string;
+  grafo: Grafo; // cópia do fluxo de quando começou: editar o fluxo não muda o que já está rodando
+  no: string;
+  estado: EstadoAtivo;
+  acordarEm: number | null; // esperando: quando segue; aguardando: quando acaba o prazo
+  desde: number | null; // aguardando: desde quando
+  enviando: string | null; // nó cujo envio começou e ainda não confirmou
+  enviados: number;
+  passos: number;
+  iniciadaEm: number;
+  pausadaEm: number | null;
+  idsEnviados: string[];
+  ultimoPasso: string;
+}
+
+export interface EstadoGuardado {
+  versao: 1;
+  execucoes: Execucao[];
+  inicios: Record<string, number>; // "fluxo|conversa" -> quando começou (trava de reinício local)
+  ultimoEnvio: number;
+}
+
+export interface Evento {
+  em: number;
+  conversa: string;
+  nome: string;
+  texto: string;
+}
+
+export interface Opcoes {
+  intervaloEnviosS?: number;
+  toleranciaRetomadaMs?: number; // espera vencida há mais que isso, depois de recarregar, encerra
+  pausaExpiraMs?: number;
+  idadeMaximaMensagemMs?: number; // mensagem mais velha que isso não dispara (histórico ao abrir)
+  sorteio?: () => number;
+  novoId?: () => string;
+  aoMudar?: () => void;
+}
+
+const VAZIO: EstadoGuardado = { versao: 1, execucoes: [], inicios: {}, ultimoEnvio: 0 };
+
+export const MOTIVO = {
+  desligado: "Fluxos desligados no painel.",
+  parado: "Parado por você no painel.",
+  dono: "Você escreveu na conversa.",
+  recarregouEnviando: "A página recarregou no meio de um envio. Nada foi reenviado.",
+  foraDoAr: "O WhatsApp ficou fechado tempo demais. Encerrado sem enviar.",
+  fluxoMudou: "O fluxo mudou e o passo não existe mais.",
+  limiteDia: "Limite de mensagens automáticas do dia.",
+  limiteExecucao: `Limite de ${LIMITE_ENVIOS_EXECUCAO} mensagens por execução.`,
+  limitePassos: "O fluxo deu voltas demais.",
+  falhaEnvio: "O WhatsApp não aceitou o envio. Nada foi reenviado.",
+  semRegistro: "Não deu para registrar o envio. Nada foi enviado.",
+  pausaExpirou: "Ficou pausado mais de um dia.",
+  concluido: "Fluxo concluído.",
+} as const;
+
+export class Motor {
+  private estado: EstadoGuardado = structuredClone(VAZIO);
+  private fluxos: FluxoAtivo[] = [];
+  private ligado = false;
+  private timers = new Map<string, () => void>();
+  private rodandoAgora = new Set<string>(); // execuções com o laço em andamento (sem laço duplo)
+  private filaEnvio: Promise<unknown> = Promise.resolve();
+  private gravando: Promise<unknown> = Promise.resolve();
+  private iniciando = new Set<string>(); // conversas com início em andamento
+  // conversa -> o texto que o motor está mandando (ou acabou de mandar) e até quando vale: a mensagem
+  // minha com esse texto é o eco do envio; qualquer outra é o dono escrevendo
+  private eco = new Map<string, { texto: string; ate: number }>();
+  readonly eventos: Evento[] = [];
+
+  private readonly intervaloMs: number;
+  private readonly tolerancia: number;
+  private readonly pausaExpira: number;
+  private readonly idadeMaxima: number;
+  private readonly sorteio: () => number;
+  private readonly novoId: () => string;
+
+  private readonly wa: PortaWhatsApp;
+  private readonly banco: PortaBanco;
+  private readonly guardado: PortaEstado;
+  private readonly relogio: Relogio;
+  private readonly opcoes: Opcoes;
+
+  constructor(wa: PortaWhatsApp, banco: PortaBanco, guardado: PortaEstado, relogio: Relogio, opcoes: Opcoes = {}) {
+    this.wa = wa;
+    this.banco = banco;
+    this.guardado = guardado;
+    this.relogio = relogio;
+    this.opcoes = opcoes;
+    this.intervaloMs = (opcoes.intervaloEnviosS ?? INTERVALO_ENVIOS_PADRAO_S) * 1000;
+    this.tolerancia = opcoes.toleranciaRetomadaMs ?? 15 * 60 * 1000;
+    this.pausaExpira = opcoes.pausaExpiraMs ?? 24 * 3600 * 1000;
+    this.idadeMaxima = opcoes.idadeMaximaMensagemMs ?? 2 * 60 * 1000;
+    this.sorteio = opcoes.sorteio ?? Math.random;
+    this.novoId = opcoes.novoId ?? (() => crypto.randomUUID());
+  }
+
+  // ---- leitura para o painel
+
+  execucoes(): Readonly<Execucao>[] {
+    return this.estado.execucoes;
+  }
+  estaLigado() {
+    return this.ligado;
+  }
+
+  // ---- configuração
+
+  definirFluxos(lista: FluxoAtivo[]) {
+    this.fluxos = lista;
+  }
+
+  // Abre o motor: lê o estado guardado e decide, execução por execução, retomar ou encerrar.
+  async abrir(ligado: boolean, fluxos: FluxoAtivo[]) {
+    this.fluxos = fluxos;
+    this.estado = (await this.guardado.ler()) ?? structuredClone(VAZIO);
+    if (!Array.isArray(this.estado.execucoes)) this.estado = structuredClone(VAZIO);
+    this.ligado = ligado;
+    const agora = this.relogio.agora();
+    for (const e of [...this.estado.execucoes]) {
+      if (!ligado) await this.encerrar(e, "interrompida", MOTIVO.desligado);
+      else if (e.enviando) await this.encerrar(e, "interrompida", MOTIVO.recarregouEnviando);
+      else if (!e.grafo.nos.some((n) => n.id === e.no)) await this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
+      else if (e.estado === "pausada") {
+        if (agora - (e.pausadaEm ?? agora) > this.pausaExpira) await this.encerrar(e, "interrompida", MOTIVO.pausaExpirou);
+      } else if ((e.estado === "esperando" || e.estado === "aguardando") && e.acordarEm !== null && agora - e.acordarEm > this.tolerancia) {
+        await this.encerrar(e, "interrompida", MOTIVO.foraDoAr);
+      } else if (e.estado === "aguardando") {
+        const resposta = this.wa.respostaDesde && e.desde !== null ? await this.wa.respostaDesde(e.conversa, e.desde).catch(() => null) : null;
+        if (resposta !== null) await this.responder(e, resposta);
+        else this.agendar(e);
+      } else if (e.estado === "esperando") this.agendar(e);
+      else void this.rodar(e.id); // rodando: o nó atual ainda não tinha começado a enviar
+    }
+    await this.gravar();
+  }
+
+  async ligar(ligado: boolean) {
+    this.ligado = ligado;
+    if (!ligado) for (const e of [...this.estado.execucoes]) await this.encerrar(e, "interrompida", MOTIVO.desligado);
+    await this.gravar();
+  }
+
+  async parar(conversa: string) {
+    const e = this.porConversa(conversa);
+    if (e) await this.encerrar(e, "interrompida", MOTIVO.parado);
+    await this.gravar();
+  }
+
+  async retomar(conversa: string) {
+    const e = this.porConversa(conversa);
+    if (!e || e.estado !== "pausada" || !this.ligado) return;
+    e.estado = "rodando";
+    e.pausadaEm = null;
+    this.anotar(e, "Retomado");
+    await this.salvar(e);
+    void this.rodar(e.id);
+  }
+
+  // ---- mensagens do WhatsApp
+
+  async receber(m: MensagemRecebida) {
+    const agora = this.relogio.agora();
+    const tipo = tipoDaConversa(m.conversa);
+    if (tipo === "proibida") return; // status, lista de transmissão, canal: nunca
+    const atual = this.porConversa(m.conversa);
+
+    if (m.deMim) {
+      if (!atual || atual.estado === "pausada") return;
+      // a mensagem é do próprio motor: id conhecido, ou o mesmo texto do envio em andamento (ou de agora há pouco)
+      if (atual.idsEnviados.includes(m.id)) return;
+      const eco = this.eco.get(m.conversa);
+      if (eco && eco.ate >= agora && normalizarTexto(eco.texto) === normalizarTexto(m.texto)) {
+        this.eco.delete(m.conversa);
+        return;
+      }
+      this.cancelar(atual.id);
+      atual.estado = "pausada";
+      atual.pausadaEm = agora;
+      atual.acordarEm = null;
+      this.anotar(atual, "Pausado: você escreveu");
+      await this.banco.atualizar(atual.id, { estado: "pausada", no: atual.no, passo: atual.ultimoPasso, motivo: MOTIVO.dono }).catch(() => {});
+      await this.gravar();
+      return;
+    }
+
+    if (!this.ligado) return;
+    if (agora - m.em > this.idadeMaxima) return; // mensagem antiga (histórico carregando)
+    if (atual) {
+      if (atual.estado === "aguardando") await this.responder(atual, m.texto);
+      return; // rodando, esperando ou pausada: a mensagem não muda nada
+    }
+    if (this.iniciando.has(m.conversa)) return;
+
+    for (const f of this.fluxos) {
+      const grafo = lerGrafo(f.grafo);
+      if (!validarGrafo(grafo).ok) continue;
+      const ini = grafo.nos.find((n) => n.tipo === "iniciar");
+      if (!ini || ini.tipo !== "iniciar") continue;
+      if (!bateIniciar(ini.dados, { texto: m.texto, conversa: m.conversa, salvo: m.salvo }, new Date(agora))) continue;
+      const chave = `${f.id}|${m.conversa}`;
+      const ultimo = this.estado.inicios[chave];
+      if (ultimo && agora - ultimo < f.reiniciarHoras * 3600 * 1000) return; // já rodou há pouco
+      await this.comecar(f, grafo, ini, m);
+      return; // um fluxo por mensagem: o primeiro que bate
+    }
+  }
+
+  // ---- interno
+
+  private porConversa(conversa: string) {
+    return this.estado.execucoes.find((e) => e.conversa === conversa);
+  }
+  private porId(id: string) {
+    return this.estado.execucoes.find((e) => e.id === id);
+  }
+
+  private anotar(e: Execucao, texto: string) {
+    e.ultimoPasso = texto.slice(0, 120);
+    this.eventos.push({ em: this.relogio.agora(), conversa: e.conversa, nome: e.nome, texto: e.ultimoPasso });
+    if (this.eventos.length > 50) this.eventos.shift();
+  }
+
+  private async comecar(f: FluxoAtivo, grafo: Grafo, ini: No, m: MensagemRecebida) {
+    this.iniciando.add(m.conversa);
+    try {
+      const agora = this.relogio.agora();
+      const e: Execucao = {
+        id: this.novoId(),
+        fluxoId: f.id,
+        fluxoTitulo: f.titulo,
+        conversa: m.conversa,
+        nome: (m.nome || "Conversa").slice(0, 80),
+        grafo,
+        no: ini.id,
+        estado: "rodando",
+        acordarEm: null,
+        desde: null,
+        enviando: null,
+        enviados: 0,
+        passos: 0,
+        iniciadaEm: agora,
+        pausadaEm: null,
+        idsEnviados: [],
+        ultimoPasso: "Começou",
+      };
+      const r = await this.banco.iniciar({ id: e.id, fluxoId: f.id, conversa: e.conversa, nome: e.nome, no: e.no, passo: e.ultimoPasso });
+      if (!r.ok) {
+        if (r.motivo === "repetido") this.estado.inicios[`${f.id}|${m.conversa}`] = agora;
+        return;
+      }
+      this.estado.inicios[`${f.id}|${m.conversa}`] = agora;
+      this.limparInicios(agora);
+      this.estado.execucoes.push(e);
+      this.anotar(e, `Começou: ${f.titulo}`);
+      await this.gravar();
+      void this.rodar(e.id);
+    } finally {
+      this.iniciando.delete(m.conversa);
+    }
+  }
+
+  private limparInicios(agora: number) {
+    for (const [k, v] of Object.entries(this.estado.inicios)) if (agora - v > 31 * 24 * 3600 * 1000) delete this.estado.inicios[k];
+  }
+
+  private async responder(e: Execucao, texto: string) {
+    const no = e.grafo.nos.find((n) => n.id === e.no);
+    if (!no || no.tipo !== "aguardar") return;
+    this.cancelar(e.id);
+    await this.seguir(e, no, saidaDaResposta(no.dados, texto), "Cliente respondeu");
+  }
+
+  // anda para a próxima saída; sem ligação, o fluxo terminou
+  private async seguir(e: Execucao, de: No, saida: string, nota?: string) {
+    const prox = proximoNo(e.grafo, de.id, saida);
+    if (nota) this.anotar(e, nota);
+    if (!prox) return this.encerrar(e, "concluida", MOTIVO.concluido);
+    e.no = prox.id;
+    e.estado = "rodando";
+    e.acordarEm = null;
+    e.desde = null;
+    await this.salvar(e);
+    void this.rodar(e.id);
+  }
+
+  private agendar(e: Execucao) {
+    this.cancelar(e.id);
+    if (e.acordarEm === null) return;
+    const ms = Math.max(0, e.acordarEm - this.relogio.agora());
+    this.timers.set(e.id, this.relogio.agendar(ms, () => void this.acordar(e.id)));
+  }
+
+  private cancelar(id: string) {
+    this.timers.get(id)?.();
+    this.timers.delete(id);
+  }
+
+  private async acordar(id: string) {
+    this.timers.delete(id);
+    const e = this.porId(id);
+    if (!e || !this.ligado) return;
+    const no = e.grafo.nos.find((n) => n.id === e.no);
+    if (!no) return this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
+    if (e.estado === "esperando") return this.seguir(e, no, "proximo");
+    if (e.estado === "aguardando") return this.seguir(e, no, "nao_respondeu", "Sem resposta no prazo");
+  }
+
+  // Laço de uma execução: anda pelos nós que não esperam; para em Esperar, Aguardar e no fim.
+  private async rodar(id: string) {
+    if (this.rodandoAgora.has(id)) return;
+    this.rodandoAgora.add(id);
+    try {
+      for (;;) {
+        const e = this.porId(id);
+        if (!e || e.estado !== "rodando" || !this.ligado) return;
+        const no = e.grafo.nos.find((n) => n.id === e.no);
+        if (!no) return await this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
+        e.passos += 1;
+        if (e.passos > LIMITE_PASSOS_EXECUCAO) return await this.encerrar(e, "interrompida", MOTIVO.limitePassos);
+
+        if (no.tipo === "iniciar") {
+          const prox = proximoNo(e.grafo, no.id, "proximo");
+          if (!prox) return await this.encerrar(e, "concluida", MOTIVO.concluido);
+          e.no = prox.id;
+          continue;
+        }
+        if (no.tipo === "esperar") {
+          const s = segundosDaEspera(no.dados, this.sorteio);
+          e.estado = "esperando";
+          e.acordarEm = this.relogio.agora() + s * 1000;
+          this.anotar(e, `Esperando ${formatarDuracao(s)}`);
+          await this.salvar(e);
+          this.agendar(e);
+          return;
+        }
+        if (no.tipo === "aguardar") {
+          e.estado = "aguardando";
+          e.desde = this.relogio.agora();
+          e.acordarEm = e.desde + no.dados.segundos * 1000;
+          this.anotar(e, `Aguardando resposta (até ${formatarDuracao(no.dados.segundos)})`);
+          await this.salvar(e);
+          this.agendar(e);
+          return;
+        }
+        if (no.tipo === "aleatorio") {
+          const saida = caminhoSorteado(no.dados, this.sorteio);
+          const prox = proximoNo(e.grafo, no.id, saida);
+          this.anotar(e, `Aleatório: caminho ${saida.slice(1)}`);
+          if (!prox) return await this.encerrar(e, "concluida", MOTIVO.concluido);
+          e.no = prox.id;
+          continue;
+        }
+        if (ehEnvio(no.tipo)) {
+          // o envio já anda o ponteiro para o próximo nó (ou conclui): parar no meio nunca repete
+          if (!(await this.enviarNo(e, no))) return;
+          continue;
+        }
+        return;
+      }
+    } finally {
+      this.rodandoAgora.delete(id);
+    }
+  }
+
+  // Um envio: um de cada vez na conta, com o intervalo mínimo; registra no banco antes; nunca repete.
+  private enviarNo(e: Execucao, no: No): Promise<boolean> {
+    const vez = this.filaEnvio.then(() => this.enviarNaVez(e.id, no));
+    this.filaEnvio = vez.catch(() => {});
+    return vez;
+  }
+
+  private async enviarNaVez(id: string, no: No): Promise<boolean> {
+    const espera = this.estado.ultimoEnvio + this.intervaloMs - this.relogio.agora();
+    if (espera > 0) await new Promise<void>((ok) => this.relogio.agendar(espera, ok));
+    let e = this.porId(id);
+    if (!e || e.estado !== "rodando" || !this.ligado) return false;
+    if (e.enviados >= LIMITE_ENVIOS_EXECUCAO) {
+      await this.encerrar(e, "interrompida", MOTIVO.limiteExecucao);
+      return false;
+    }
+
+    const conteudo = await this.banco.conteudo(no).catch(() => null);
+    e = this.porId(id);
+    if (!e || e.estado !== "rodando" || !this.ligado) return false;
+    const rotulo = ROTULO_NO[no.tipo];
+    if (!conteudo) {
+      // item apagado ou sem dado: o passo sai, como na sequência
+      this.anotar(e, `${rotulo}: pulado (item não encontrado)`);
+      return this.avancar(e, no);
+    }
+
+    // 1) marca o envio como começado (se a página recarregar agora, não reenvia)
+    e.enviando = no.id;
+    await this.gravar();
+    // 2) registra no banco: limites do dia, da execução e intervalo
+    const resumo = conteudo.tipo === "texto" ? conteudo.texto.slice(0, 200) : conteudo.tipo === "arquivo" ? conteudo.nome.slice(0, 200) : "Áudio de voz";
+    const reserva = await this.banco
+      .reservarEnvio({ execucaoId: e.id, noId: no.id, tipo: no.tipo as TipoEnvio, resumo })
+      .catch(() => ({ ok: false as const, motivo: "erro" as const }));
+    if (!reserva.ok) {
+      e.enviando = null;
+      const motivo =
+        reserva.motivo === "limite-dia" ? MOTIVO.limiteDia : reserva.motivo === "limite-execucao" ? MOTIVO.limiteExecucao : reserva.motivo === "parada" ? MOTIVO.parado : MOTIVO.semRegistro;
+      await this.encerrar(e, reserva.motivo === "erro" || reserva.motivo === "intervalo" ? "erro" : "interrompida", motivo);
+      return false;
+    }
+    // 3) envia
+    const textoEco = conteudo.tipo === "texto" ? conteudo.texto : conteudo.tipo === "arquivo" ? conteudo.legenda : "";
+    this.eco.set(e.conversa, { texto: textoEco, ate: Number.MAX_SAFE_INTEGER });
+    let r: ResultadoEnvio;
+    try {
+      r = await this.wa.enviar(e.conversa, conteudo);
+    } catch {
+      r = { ok: false, motivo: "erro" };
+    }
+    if (this.eco.get(e.conversa)?.texto === textoEco) this.eco.set(e.conversa, { texto: textoEco, ate: this.relogio.agora() + 5000 });
+    this.estado.ultimoEnvio = this.relogio.agora();
+    e = this.porId(id) ?? e;
+    e.enviando = null;
+    if (!r.ok) {
+      await this.encerrar(e, "erro", MOTIVO.falhaEnvio);
+      return false;
+    }
+    e.enviados += 1;
+    if (r.id) e.idsEnviados = [...e.idsEnviados, r.id].slice(-LIMITE_ENVIOS_EXECUCAO);
+    this.anotar(e, `Enviou: ${rotulo}`);
+    // parado ou pausado durante o envio: o envio já saiu; o ponteiro anda, mas o laço não segue
+    return this.avancar(e, no);
+  }
+
+  // Depois do envio (ou do passo pulado): próximo nó ou fim. Devolve se o laço segue.
+  private async avancar(e: Execucao, no: No): Promise<boolean> {
+    const prox = proximoNo(e.grafo, no.id, "proximo");
+    const viva = this.estado.execucoes.includes(e);
+    if (!prox) {
+      if (viva) await this.encerrar(e, "concluida", MOTIVO.concluido);
+      return false;
+    }
+    e.no = prox.id;
+    if (!viva) return false;
+    await this.salvar(e);
+    return e.estado === "rodando";
+  }
+
+  private async encerrar(e: Execucao, estado: "concluida" | "interrompida" | "erro", motivo: string) {
+    this.cancelar(e.id);
+    this.estado.execucoes = this.estado.execucoes.filter((x) => x.id !== e.id);
+    this.anotar(e, motivo);
+    await this.banco.atualizar(e.id, { estado, no: e.no, passo: e.ultimoPasso, motivo }).catch(() => {});
+    await this.gravar();
+  }
+
+  private async salvar(e: Execucao) {
+    if (!this.estado.execucoes.includes(e)) return;
+    await this.banco.atualizar(e.id, { estado: e.estado, no: e.no, passo: e.ultimoPasso }).catch(() => {});
+    await this.gravar();
+  }
+
+  private gravar() {
+    const copia = structuredClone(this.estado);
+    const vez = this.gravando.then(() => this.guardado.gravar(copia));
+    this.gravando = vez.catch(() => {});
+    this.opcoes.aoMudar?.();
+    return vez.catch(() => {});
+  }
+}
+
+export function ativa(e: { estado: string }) {
+  return (ESTADOS_ATIVOS as string[]).includes(e.estado);
+}
