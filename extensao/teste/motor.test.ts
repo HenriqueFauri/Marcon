@@ -1,0 +1,464 @@
+// Motor dos fluxos contra um WhatsApp falso, um banco falso (com as travas da 0079) e um relógio que
+// só anda quando o teste manda. Conta cada envio.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MOTIVO, type FluxoAtivo } from "../src/motor.ts";
+import { LIMITE_ENVIOS_EXECUCAO, type Grafo } from "../../src/lib/fluxos.ts";
+import { emLinha, esvaziar, montar, msgCliente, msgMinha } from "./motor-falsos.ts";
+
+const C1 = "5511999990001@c.us";
+const C2 = "5511999990002@c.us";
+
+function fluxo(grafo: Grafo, id = "f1", reiniciarHoras = 24): FluxoAtivo {
+  return { id, titulo: `Fluxo ${id}`, grafo, reiniciarHoras };
+}
+
+async function preparar(grafo: Grafo, opcoes = {}, fluxos?: FluxoAtivo[]) {
+  const s = montar(opcoes);
+  const lista = fluxos ?? [fluxo(grafo)];
+  for (const f of lista) s.banco.ativos.add(f.id);
+  const motor = s.criar();
+  await motor.abrir(true, lista);
+  return { ...s, motor, lista };
+}
+
+const linhaSimples = () => emLinha({}, ["texto", { texto: "Oi! {negocio}" }], ["esperar", { modo: "fixo", segundos: 10, ate: 30 }], ["texto", { texto: "Segue o catálogo" }]);
+
+test("palavra-chave começa o fluxo; outra mensagem não", async () => {
+  const { motor, wa, relogio } = await preparar(linhaSimples());
+  await motor.receber(msgCliente(relogio, "bom dia"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 0);
+  await motor.receber(msgCliente(relogio, "Qual o PREÇO?"));
+  await relogio.passar(0);
+  assert.deepEqual(wa.textos(), ["Oi! Loja Teste"]);
+  await relogio.passar(9_000);
+  assert.equal(wa.envios.length, 1, "a espera de 10 s ainda não acabou");
+  await relogio.passar(1_000);
+  assert.deepEqual(wa.textos(), ["Oi! Loja Teste", "Segue o catálogo"]);
+  assert.equal(motor.execucoes().length, 0, "terminou");
+});
+
+test("intervalo mínimo entre envios e a conta inteira numa fila", async () => {
+  const g = emLinha({}, ["texto", { texto: "a" }], ["texto", { texto: "b" }], ["texto", { texto: "c" }]);
+  const { motor, wa, relogio } = await preparar(g, { intervaloEnviosS: 5 });
+  await motor.receber(msgCliente(relogio, "preço", C1));
+  await motor.receber(msgCliente(relogio, "preço", C2));
+  await relogio.passar(120_000);
+  assert.equal(wa.envios.length, 6);
+  for (let i = 1; i < wa.envios.length; i++) assert.ok(wa.envios[i].em - wa.envios[i - 1].em >= 5000, `envio ${i} cedo demais`);
+});
+
+test("aguardar resposta: respondeu, ramo por palavra e não respondeu", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}, ["texto", { texto: "Quer o catálogo?" }]).nos,
+      { id: "ag", tipo: "aguardar", x: 0, y: 0, dados: { segundos: 300, ramos: [{ id: "s", modo: "contem", texto: "sim" }] } },
+      { id: "sim", tipo: "texto", x: 0, y: 0, dados: { texto: "Mandando!" } },
+      { id: "outra", tipo: "texto", x: 0, y: 0, dados: { texto: "Não entendi" } },
+      { id: "nada", tipo: "texto", x: 0, y: 0, dados: { texto: "Estou por aqui" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "p1" },
+      { id: "b", de: "p1", saida: "proximo", para: "ag" },
+      { id: "c", de: "ag", saida: "ramo:s", para: "sim" },
+      { id: "d", de: "ag", saida: "respondeu", para: "outra" },
+      { id: "e", de: "ag", saida: "nao_respondeu", para: "nada" },
+    ],
+  };
+  const { motor, wa, relogio } = await preparar(g, {}, [fluxo(g, "f1")]);
+  await motor.receber(msgCliente(relogio, "preço", C1));
+  await relogio.passar(1000);
+  assert.equal(motor.execucoes()[0].estado, "aguardando");
+  await motor.receber(msgCliente(relogio, "Sim por favor", C1));
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(C1), ["Quer o catálogo?", "Mandando!"]);
+
+  await motor.receber(msgCliente(relogio, "preço", C2));
+  await relogio.passar(10_000);
+  await motor.receber(msgCliente(relogio, "talvez", C2));
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(C2), ["Quer o catálogo?", "Não entendi"]);
+
+  const C3 = "5511999990003@c.us";
+  await motor.receber(msgCliente(relogio, "preço", C3));
+  await relogio.passar(299_000);
+  assert.deepEqual(wa.textos(C3), ["Quer o catálogo?"]);
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(C3), ["Quer o catálogo?", "Estou por aqui"]);
+});
+
+test("aleatório segue o caminho sorteado", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}).nos,
+      { id: "al", tipo: "aleatorio", x: 0, y: 0, dados: { caminhos: 2 } },
+      { id: "x", tipo: "texto", x: 0, y: 0, dados: { texto: "caminho 1" } },
+      { id: "y", tipo: "texto", x: 0, y: 0, dados: { texto: "caminho 2" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "al" },
+      { id: "b", de: "al", saida: "c1", para: "x" },
+      { id: "c", de: "al", saida: "c2", para: "y" },
+    ],
+  };
+  const um = await preparar(g, { sorteio: () => 0.1 });
+  await um.motor.receber(msgCliente(um.relogio, "preço"));
+  await um.relogio.passar(1000);
+  assert.deepEqual(um.wa.textos(), ["caminho 1"]);
+  const dois = await preparar(g, { sorteio: () => 0.9 });
+  await dois.motor.receber(msgCliente(dois.relogio, "preço"));
+  await dois.relogio.passar(1000);
+  assert.deepEqual(dois.wa.textos(), ["caminho 2"]);
+});
+
+test("uma execução por conversa e sem reinício antes do intervalo", async () => {
+  const { motor, wa, relogio } = await preparar(linhaSimples());
+  await motor.receber(msgCliente(relogio, "preço"));
+  await motor.receber(msgCliente(relogio, "preço de novo"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 2, "só um fluxo rodou");
+  await motor.receber(msgCliente(relogio, "preço?"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 2, "não recomeça antes de 24 h");
+  await relogio.passar(24 * 3600_000);
+  await motor.receber(msgCliente(relogio, "preço?"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 4, "depois de 24 h pode");
+});
+
+test("o banco também barra o reinício (outro navegador, estado local apagado)", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(60_000);
+  s.guardado.valor = null; // outro computador, sem a memória local
+  const outro = s.criar();
+  await outro.abrir(true, s.lista);
+  await outro.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(60_000);
+  assert.equal(s.wa.envios.length, 2);
+});
+
+test("o dono escrever pausa; o eco do próprio envio não; retomar não repete", async () => {
+  const g = emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }], ["texto", { texto: "três" }]);
+  const { motor, wa, relogio, banco } = await preparar(g);
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(1000);
+  assert.equal(motor.execucoes()[0].estado, "esperando", "o eco de 'um' não pausou");
+  await motor.receber(msgMinha(relogio, "deixa que eu respondo"));
+  assert.equal(motor.execucoes()[0].estado, "pausada");
+  assert.equal(banco.estadoDa(C1), "pausada");
+  await relogio.passar(120_000);
+  assert.deepEqual(wa.textos(), ["um"], "pausado não envia");
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(), ["um"], "pausado não recomeça");
+  await motor.retomar(C1);
+  await relogio.passar(60_000);
+  assert.deepEqual(wa.textos(), ["um", "dois", "três"]);
+});
+
+test("pausa no meio do envio não repete o passo ao retomar", async () => {
+  const g = emLinha({}, ["texto", { texto: "um" }], ["texto", { texto: "dois" }]);
+  const s = await preparar(g);
+  // o dono escreve enquanto o "um" está saindo: a mensagem dele chega depois do eco
+  s.wa.eco = (m) => {
+    void s.motor.receber(m);
+    setImmediate(() => void s.motor.receber(msgMinha(s.relogio, "oi, eu mesmo")));
+  };
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(2000);
+  const e = s.motor.execucoes()[0];
+  assert.equal(e?.estado, "pausada");
+  assert.equal(e?.no, "p2", "o ponteiro já está depois do 'um'");
+  await s.motor.retomar(C1);
+  await s.relogio.passar(30_000);
+  assert.deepEqual(s.wa.textos(), ["um", "dois"]);
+});
+
+test("parar a conversa e desligar tudo", async () => {
+  const g = emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]);
+  const { motor, wa, relogio, banco } = await preparar(g);
+  await motor.receber(msgCliente(relogio, "preço", C1));
+  await motor.receber(msgCliente(relogio, "preço", C2));
+  await relogio.passar(10_000);
+  await motor.parar(C1);
+  assert.equal(banco.estadoDa(C1), "interrompida");
+  await relogio.passar(60_000);
+  assert.deepEqual(wa.textos(C1), ["um"]);
+  assert.deepEqual(wa.textos(C2), ["um", "dois"]);
+
+  const C3 = "5511999990003@c.us";
+  await motor.receber(msgCliente(relogio, "preço", C3));
+  await relogio.passar(1000);
+  await motor.ligar(false);
+  assert.equal(banco.estadoDa(C3), "interrompida");
+  assert.equal(banco.execucoes.find((x) => x.conversa === C3)?.motivo, MOTIVO.desligado);
+  await motor.receber(msgCliente(relogio, "preço", "5511999990004@c.us"));
+  await relogio.passar(60_000);
+  assert.deepEqual(wa.textos(C3), ["um"]);
+  assert.deepEqual(wa.textos("5511999990004@c.us"), [], "desligado não começa nada");
+});
+
+test("grupo só se ligado de propósito; status e lista nunca; mensagem antiga não", async () => {
+  const g = linhaSimples();
+  const { motor, wa, relogio } = await preparar(g);
+  await motor.receber(msgCliente(relogio, "preço", "120363000000000000@g.us"));
+  await motor.receber(msgCliente(relogio, "preço", "status@broadcast"));
+  await motor.receber(msgCliente(relogio, "preço", "1700000000@broadcast"));
+  await motor.receber(msgCliente(relogio, "preço", C1, { em: relogio.agora() - 10 * 60_000 }));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 0);
+
+  const comGrupo = emLinha({ grupos: true }, ["texto", { texto: "oi grupo" }]);
+  const s = await preparar(comGrupo);
+  await s.motor.receber(msgCliente(s.relogio, "preço", "120363000000000000@g.us"));
+  await s.relogio.passar(1000);
+  assert.deepEqual(s.wa.textos(), ["oi grupo"]);
+});
+
+test("limite do dia: o banco recusa e nada sai", async () => {
+  const { motor, wa, relogio, banco } = await preparar(linhaSimples());
+  banco.enviosHoje = banco.limiteDia;
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 0);
+  assert.equal(banco.execucoes[0].motivo, MOTIVO.limiteDia);
+  assert.equal(motor.execucoes().length, 0);
+});
+
+test(`limite de ${LIMITE_ENVIOS_EXECUCAO} envios por execução num fluxo que dá voltas com espera`, async () => {
+  const g = emLinha({}, ["texto", { texto: "lembrete" }], ["esperar", { modo: "fixo", segundos: 60 }]);
+  g.ligacoes.push({ id: "volta", de: "p2", saida: "proximo", para: "p1" });
+  const { motor, wa, relogio } = await preparar(g);
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(4 * 3600_000);
+  assert.equal(wa.envios.length, LIMITE_ENVIOS_EXECUCAO);
+  assert.equal(motor.execucoes().length, 0);
+});
+
+test("item apagado é pulado; falha do WhatsApp encerra sem tentar de novo", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const g = emLinha({}, ["audio", { midiaId: id }], ["texto", { texto: "depois do áudio" }]);
+  const s = await preparar(g);
+  s.banco.apagados.add(id);
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(10_000);
+  assert.deepEqual(s.wa.textos(), ["depois do áudio"]);
+
+  const f = await preparar(emLinha({}, ["texto", { texto: "a" }], ["texto", { texto: "b" }]));
+  f.wa.falhar = true;
+  await f.motor.receber(msgCliente(f.relogio, "preço"));
+  await f.relogio.passar(60_000);
+  assert.equal(f.wa.envios.length, 0);
+  assert.equal(f.banco.reservas.length, 1, "uma tentativa só");
+  assert.equal(f.banco.estadoDa(C1), "erro");
+});
+
+test("banco fora do ar: não envia sem registrar", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  s.banco.cairRede = true;
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["Oi! Loja Teste"]);
+  assert.equal(s.motor.execucoes().length, 0);
+});
+
+test("áudio, foto e documento saem com o tipo certo", async () => {
+  const a = "11111111-1111-4111-8111-111111111111";
+  const g = emLinha({}, ["audio", { midiaId: a }], ["midia", { midiaId: a, legenda: "olha" }], ["documento", { midiaId: a }], ["produto", { produtoId: a }]);
+  const s = await preparar(g, { intervaloEnviosS: 2 });
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(60_000);
+  assert.deepEqual(
+    s.wa.envios.map((e) => (e.conteudo.tipo === "arquivo" ? `${e.conteudo.como}:${e.conteudo.legenda}` : e.conteudo.tipo)),
+    ["voz", "image:olha", "document:", "texto"],
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Recarregar a página
+
+test("recarregar no meio do envio encerra sem reenviar", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "a" }], ["texto", { texto: "b" }]));
+  let segurar: (() => void) | null = null;
+  const enviarDeVerdade = s.wa.enviar.bind(s.wa);
+  s.wa.enviar = (c, x) => new Promise((ok) => (segurar = () => void enviarDeVerdade(c, x).then(ok))); // o envio nunca responde: a página "fecha" aqui
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  assert.ok(segurar, "o envio começou");
+  assert.equal(s.guardado.valor?.execucoes[0].enviando, "p1");
+  // página nova: outro motor, o mesmo estado guardado
+  s.wa.enviar = enviarDeVerdade;
+  const novo = s.criar();
+  await novo.abrir(true, s.lista);
+  await s.relogio.passar(60_000);
+  assert.equal(s.wa.envios.length, 0, "não reenviou");
+  assert.equal(s.banco.execucoes[0].motivo, MOTIVO.recarregouEnviando);
+  assert.equal(novo.execucoes().length, 0);
+});
+
+test("recarregar durante a espera retoma e envia uma vez só", async () => {
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const g = linhaSimples();
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(3000);
+  assert.deepEqual(s.wa.textos(), ["Oi! Loja Teste"]);
+  // a página fecha no meio da espera de 10 s (o motor velho some com ela) e abre 1 minuto depois
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.reservas = s.banco.reservas;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 60_000;
+  s2.guardado.valor = structuredClone(s.guardado.valor!);
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.deepEqual(s2.wa.textos(), ["Segue o catálogo"], "só o passo que faltava, uma vez");
+  assert.equal(s2.banco.reservas.filter((r) => r.noId === "p1").length, 1, "o primeiro texto não foi registrado de novo");
+  assert.equal(s2.banco.estadoDa(C1), "concluida");
+});
+
+test("página fechada tempo demais: encerra sem enviar", async () => {
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const g = linhaSimples();
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await esvaziar();
+  await esvaziar();
+  // a página fecha: só o estado guardado sobra. Volta 2 horas depois.
+  const estado = structuredClone(s.guardado.valor!);
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 2 * 3600_000;
+  s2.guardado.valor = estado;
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.equal(s2.wa.envios.length, 0);
+  assert.equal(s2.banco.execucoes[0].motivo, MOTIVO.foraDoAr);
+});
+
+test("recarregar durante o aguardo: resposta que chegou com a página fechada segue o caminho", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}, ["texto", { texto: "Quer?" }]).nos,
+      { id: "ag", tipo: "aguardar", x: 0, y: 0, dados: { segundos: 600, ramos: [] } },
+      { id: "r", tipo: "texto", x: 0, y: 0, dados: { texto: "Respondeu" } },
+      { id: "n", tipo: "texto", x: 0, y: 0, dados: { texto: "Não respondeu" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "p1" },
+      { id: "b", de: "p1", saida: "proximo", para: "ag" },
+      { id: "c", de: "ag", saida: "respondeu", para: "r" },
+      { id: "d", de: "ag", saida: "nao_respondeu", para: "n" },
+    ],
+  };
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  const estado = structuredClone(s.guardado.valor!);
+  assert.equal(estado.execucoes[0].estado, "aguardando");
+  // página nova, mesmo banco, 2 minutos depois; o cliente respondeu enquanto estava fechada
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 120_000;
+  s2.guardado.valor = estado;
+  s2.wa.respostasGuardadas.set(C1, "sim");
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(10_000);
+  assert.deepEqual(s2.wa.textos(), ["Respondeu"]);
+});
+
+test("abrir com Fluxos desligados encerra o que estava guardado", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(2000);
+  const novo = s.criar();
+  await novo.abrir(false, s.lista);
+  assert.equal(novo.execucoes().length, 0);
+  assert.equal(s.banco.estadoDa(C1), "interrompida");
+});
+
+test("fluxo inválido nunca roda, mesmo ligado", async () => {
+  const g = emLinha({}, ["texto", { texto: "" }]);
+  const { motor, wa, relogio } = await preparar(g);
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 0);
+});
+
+test("página fechada e o dono atendeu pelo celular: ao reabrir pausa e não manda nada", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}, ["texto", { texto: "Quer?" }]).nos,
+      { id: "ag", tipo: "aguardar", x: 0, y: 0, dados: { segundos: 7200, ramos: [] } },
+      { id: "r", tipo: "texto", x: 0, y: 0, dados: { texto: "Respondeu" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "p1" },
+      { id: "b", de: "p1", saida: "proximo", para: "ag" },
+      { id: "c", de: "ag", saida: "respondeu", para: "r" },
+    ],
+  };
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  const estado = structuredClone(s.guardado.valor!);
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 3600_000;
+  s2.guardado.valor = estado;
+  s2.wa.respostasGuardadas.set(C1, "sim");
+  s2.wa.donoEscreveuFechado.add(C1);
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.equal(s2.wa.envios.length, 0);
+  assert.equal(m2.execucoes()[0]?.estado, "pausada");
+  assert.equal(s2.banco.estadoDa(C1), "pausada");
+});
+
+test("figurinha do dono enquanto o motor manda um áudio pausa; o eco do áudio não", async () => {
+  const a = "11111111-1111-4111-8111-111111111111";
+  const g = emLinha({}, ["audio", { midiaId: a }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "depois" }]);
+  const s = await preparar(g);
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  assert.equal(s.motor.execucoes()[0].estado, "esperando", "o eco do áudio pausou");
+  await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "sticker" });
+  assert.equal(s.motor.execucoes()[0].estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.equal(s.wa.envios.length, 1);
+});
+
+test("pausado há mais de um dia encerra com a aba aberta", async () => {
+  const { motor, relogio, banco } = await preparar(linhaSimples());
+  await motor.receber(msgCliente(relogio, "preço"));
+  await relogio.passar(1000);
+  await motor.receber(msgMinha(relogio, "eu respondo"));
+  await relogio.passar(25 * 3600_000);
+  await motor.varrer();
+  assert.equal(motor.execucoes().length, 0);
+  assert.equal(banco.execucoes[0].motivo, MOTIVO.pausaExpirou);
+});

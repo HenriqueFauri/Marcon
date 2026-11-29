@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { Grupo, LinhaInfo, LinhaLink } from "@/components/ajustes";
-import { IconDocumento, IconFoto, IconList, IconMensagem, IconOnda } from "@/components/icons";
+import { IconDocumento, IconFluxo, IconFoto, IconList, IconMensagem, IconOnda } from "@/components/icons";
+import { LIMITE_ENVIOS_DIA, LIMITE_FLUXOS } from "@/lib/fluxos";
 import { lerUsoWhatsapp, totalDeArquivos } from "@/lib/itens-whatsapp";
 import { LIMITE_ARQUIVO, LIMITE_ARQUIVOS, LIMITE_CONTA, LIMITE_VIDEO, formatarTamanho } from "@/lib/midias";
 import { LIMITE_RESPOSTAS } from "@/lib/respostas";
@@ -25,7 +26,7 @@ export default async function ZapPage() {
 
   return (
     <div className="flex flex-col gap-7">
-      <Grupo semPadding rodape="Na extensão do WhatsApp Web, o coração põe o item na barra de favoritos, acima da caixa de mensagem. Quem envia é sempre você.">
+      <Grupo semPadding rodape="Na extensão do WhatsApp Web, o coração põe o item na barra de favoritos, acima da caixa de mensagem. Fora os fluxos ligados, quem envia é sempre você.">
         <LinhaLink
           href="/zap/mensagens"
           icone={<IconMensagem className="h-[17px] w-[17px]" />}
@@ -61,6 +62,13 @@ export default async function ZapPage() {
           rotulo="Sequências"
           detalhe={uso.sequencias ? String(uso.sequencias) : "Criar"}
         />
+        <LinhaLink
+          href="/zap/fluxos"
+          icone={<IconFluxo className="h-[17px] w-[17px]" />}
+          tom="bg-brand text-on-brand"
+          rotulo="Fluxos"
+          detalhe={uso.fluxos ? String(uso.fluxos) : "Criar"}
+        />
       </Grupo>
 
       <Grupo
@@ -89,6 +97,8 @@ export default async function ZapPage() {
         <LinhaInfo rotulo="Mensagens" valor={`${uso.mensagens} de ${LIMITE_RESPOSTAS}`} />
         <LinhaInfo rotulo="Arquivos" valor={`${arquivos} de ${LIMITE_ARQUIVOS}`} />
         <LinhaInfo rotulo="Sequências" valor={`${uso.sequencias} de ${LIMITE_SEQUENCIAS}`} />
+        <LinhaInfo rotulo="Fluxos" valor={`${uso.fluxos} de ${LIMITE_FLUXOS}`} />
+        <LinhaInfo rotulo="Automáticas hoje" valor={`${uso.envios_hoje} de ${LIMITE_ENVIOS_DIA}`} />
         <LinhaInfo
           rotulo="Nos arquivos"
           valor={arquivos === 0 ? "Nada" : [plural(uso.audios, "áudio", "áudios"), plural(uso.imagens, "foto", "fotos"), plural(uso.videos, "vídeo", "vídeos"), plural(uso.documentos, "documento", "documentos")].filter((t) => !t.startsWith("0 ")).join(", ")}

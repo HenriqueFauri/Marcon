@@ -28,6 +28,7 @@ import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
 import { icone, type NomeIcone } from "./icones.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, criarAviso, grupo, h, pilhaDeTelas } from "./ui.ts";
+import { secaoFluxos } from "./painel-fluxos.ts";
 import { editorMidia, editorNovaSequencia, editorPasso, editorResposta, editorSequencia, type Contexto } from "./editores.ts";
 import { comprimirImagem } from "../../src/lib/imagem.ts";
 import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
@@ -1609,20 +1610,26 @@ function telaPrincipal(sessao: Sessao) {
   itens.el.hidden = true;
   const vender = secaoVender(sairDaSessao);
   vender.el.hidden = true;
+  const fluxos = secaoFluxos(sairDaSessao);
+  fluxos.el.hidden = true;
 
-  // controle segmentado: Produtos, Itens ou Vender (a escolha vale enquanto o painel está aberto)
-  type Aba = "produtos" | "itens" | "vender";
+  // controle segmentado: Produtos, Itens, Vender ou Fluxos (a escolha vale enquanto o painel está aberto)
+  type Aba = "produtos" | "itens" | "vender" | "fluxos";
   const botaoAba = (rotulo: string, aba: Aba) =>
     h("button", { type: "button", role: "tab", "aria-selected": "false", on: { click: () => mostrar(aba) } }, rotulo);
   const abas: Record<Aba, HTMLButtonElement> = {
     produtos: botaoAba("Produtos", "produtos"),
     itens: botaoAba("Itens", "itens"),
     vender: botaoAba("Vender", "vender"),
+    fluxos: botaoAba("Fluxos", "fluxos"),
   };
   function mostrar(aba: Aba) {
     produtos.hidden = aba !== "produtos";
     itens.el.hidden = aba !== "itens";
     vender.el.hidden = aba !== "vender";
+    fluxos.el.hidden = aba !== "fluxos";
+    if (aba === "fluxos") fluxos.abrir();
+    else fluxos.fechar();
     for (const [nome, botao] of Object.entries(abas)) botao.setAttribute("aria-selected", String(nome === aba));
     sessionStorage.setItem("marcon_aba", aba);
     if (aba === "itens") {
@@ -1637,11 +1644,11 @@ function telaPrincipal(sessao: Sessao) {
   };
 
   // Ajustes: no lugar da tela, com "‹ Voltar"; fecha e volta para onde estava
-  const barraAbas = h("div", { class: "abas", role: "tablist", "aria-label": "O que fazer" }, abas.produtos, abas.itens, abas.vender);
+  const barraAbas = h("div", { class: "abas", role: "tablist", "aria-label": "O que fazer" }, abas.produtos, abas.itens, abas.vender, abas.fluxos);
   let ajustesAbertos: HTMLElement | null = null;
   function abrirAjustes() {
     if (ajustesAbertos) return;
-    const escondidos = [barraAbas, produtos, itens.el, vender.el].filter((x) => !x.hidden);
+    const escondidos = [barraAbas, produtos, itens.el, vender.el, fluxos.el].filter((x) => !x.hidden);
     for (const x of escondidos) x.hidden = true;
     ajustesAbertos = telaAjustes(() => {
       ajustesAbertos?.remove();
@@ -1660,11 +1667,12 @@ function telaPrincipal(sessao: Sessao) {
     produtos,
     itens.el,
     vender.el,
+    fluxos.el,
     avisoEl,
   );
   const salva = sessionStorage.getItem("marcon_aba");
   // quem usava Respostas ou Mídia volta para Itens, a lista que juntou as duas
-  mostrar(salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : "produtos");
+  mostrar(salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : salva === "fluxos" ? "fluxos" : "produtos");
   buscar(); // busca vazia: já abre com a lista de produtos
 
   // nome do negócio, do dono e o plano chegam depois; o painel já está usável

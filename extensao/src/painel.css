@@ -118,7 +118,7 @@ svg.icone { flex: none; }
 .texto-perigo { border: 0; background: transparent; color: var(--danger); font: inherit; font-size: 15px; cursor: pointer; padding: 8px 16px; text-align: left; }
 
 /* Abas: o Segmentos do app (pílula cinza, a ativa em branco) */
-.abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.abas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
 .abas button { border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; padding: 8px 4px; cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .abas button:hover { color: var(--ink); }
 .abas button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
@@ -149,6 +149,12 @@ svg.icone { flex: none; }
 .selo-plano.tom-positive { background: var(--positive-tint); color: var(--positive); }
 .selo-plano.tom-warning { background: var(--warning-tint); color: var(--warning); }
 .selo-plano.tom-info { background: var(--info-tint); color: var(--info); }
+.selo-plano.tom-danger { background: var(--danger-tint); color: var(--danger); }
+/* interruptor geral dos fluxos: a trava principal, maior e com fundo verde claro quando ligado */
+.interruptor-geral { padding: 16px; }
+.interruptor-geral .nome { font-size: 17px; font-weight: 600; }
+.interruptor-geral.ligado { background: var(--positive-tint); }
+.interruptor-geral.ligado .detalhe { color: var(--positive); }
 .tema { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill); }
 .tema button { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-muted); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 8px; cursor: pointer; }
 .tema button:hover { color: var(--ink); }

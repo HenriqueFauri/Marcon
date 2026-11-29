@@ -34,6 +34,9 @@ if (args.includes("--simulacao")) {
     // a prévia do painel nunca fala com servidor: valores vazios
     define: { __AMBIENTE__: '"staging"', __SUPABASE_URL__: '""', __SUPABASE_ANON__: '""', __BASE_LOJA__: '"https://marcon-staging.vercel.app"' },
   });
+  // fluxos automáticos: WhatsApp falso, a ponte (pagina.ts) e o motor da aba de verdade
+  await build({ entryPoints: { "fluxos-sim": join(aqui, "teste", "fluxos-sim.ts") }, bundle: true, format: "esm", target: "chrome120", outdir: saida, define: { __AMBIENTE__: '"staging"', __SUPABASE_URL__: '""', __SUPABASE_ANON__: '""', __BASE_LOJA__: '"https://marcon-staging.vercel.app"' } });
+  cpSync(join(aqui, "teste", "fluxos.html"), join(saida, "fluxos.html"));
   cpSync(join(aqui, "teste", "simulacao.html"), join(saida, "index.html"));
   cpSync(join(aqui, "src", "painel.css"), join(saida, "painel.css"));
   cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
@@ -146,7 +149,7 @@ await build({
 for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html", "microfone.html"]) cpSync(join(aqui, "src", f), join(saida, f));
 cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
 copiarFontes(saida);
-// WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas só para o áudio de voz (pagina.ts)
+// WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas para o áudio de voz e os fluxos (pagina.ts)
 const waJs = join(aqui, "node_modules", "@wppconnect", "wa-js");
 cpSync(join(waJs, "dist", "wppconnect-wa.js"), join(saida, "wa.js"));
 cpSync(join(waJs, "LICENSE"), join(saida, "wa-js-LICENSE.txt"));
@@ -156,7 +159,7 @@ const manifesto = {
   manifest_version: 3,
   name: cfg.nome,
   version,
-  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web para você enviar; o áudio de voz sai depois de você confirmar.",
+  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web; fluxos automáticos só com o interruptor ligado.",
   key, // ID fixo: o mesmo em todo computador, para a URL de retorno do login não mudar
   icons: icones,
   action: { default_title: cfg.nome, default_icon: icones },

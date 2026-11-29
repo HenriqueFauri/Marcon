@@ -14,15 +14,20 @@ export const SECOES_ZAP = [
   { href: "/zap/fotos", label: "Fotos e vídeos" },
   { href: "/zap/documentos", label: "Documentos" },
   { href: "/zap/sequencias", label: "Sequências" },
+  { href: "/zap/fluxos", label: "Fluxos" },
 ];
 
-const ABAS = [{ href: BASE_ZAP, label: "Visão geral" }, ...SECOES_ZAP];
+// nas abas do computador cabem 7 seções: rótulos curtos onde o nome é longo
+const CURTOS: Record<string, string> = { "/zap/fotos": "Fotos" };
+const ABAS = [{ href: BASE_ZAP, label: "Geral" }, ...SECOES_ZAP.map((s) => ({ ...s, label: CURTOS[s.href] ?? s.label }))];
 
 // Cabeçalho da área WhatsApp, como o da Vitrine. No computador: título e abas segmentadas. No celular,
 // como no Ajustes do iPhone: a visão geral lista as seções e cada seção tem o próprio título com
 // "‹ WhatsApp" para voltar.
 export function CabecalhoZap() {
   const pathname = usePathname();
+  // o editor de um fluxo é tela de detalhe: tem o próprio título e o "‹ Fluxos"
+  if (pathname.startsWith("/zap/fluxos/")) return null;
   const secao = SECOES_ZAP.find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
   return (
     <div className="mb-6">
@@ -51,9 +56,10 @@ export function CabecalhoZap() {
   );
 }
 
-// Sequências ganham largura no computador: lista à esquerda e detalhe à direita
+// Sequências ganham largura no computador (lista e detalhe lado a lado); o editor de fluxo, mais ainda
 export function LarguraZap({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const larga = pathname.startsWith("/zap/sequencias");
-  return <div className={`mx-auto max-w-2xl ${larga ? "lg:max-w-5xl" : ""}`}>{children}</div>;
+  const editor = pathname.startsWith("/zap/fluxos/");
+  return <div className={`mx-auto max-w-2xl ${editor ? "lg:max-w-6xl" : larga ? "lg:max-w-5xl" : ""}`}>{children}</div>;
 }

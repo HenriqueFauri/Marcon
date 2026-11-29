@@ -50,6 +50,14 @@ async function linkDaVitrine(db: SupabaseClient, baseLoja: string): Promise<stri
   return link;
 }
 
+// Só os dados que preenchem as variáveis (fluxos automáticos montam o texto na hora do envio)
+export async function dadosDasVariaveis(db: SupabaseClient, baseLoja: string): Promise<DadosDaConta> {
+  const [{ data: usuario }, vitrine] = await Promise.all([db.auth.getUser(), linkDaVitrine(db, baseLoja)]);
+  const meta = (usuario.user?.user_metadata ?? {}) as Record<string, unknown>;
+  const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+  return { negocio: texto(meta.nome_negocio), pix: texto(meta.empresa_pix), endereco: texto(meta.empresa_endereco), telefone: texto(meta.empresa_telefone), vitrine };
+}
+
 export async function carregarRespostas(db: SupabaseClient, baseLoja: string): Promise<Resposta<RespostasDaConta>> {
   const { data: sessao } = await db.auth.getSession();
   if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
