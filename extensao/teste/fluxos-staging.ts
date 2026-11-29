@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { atualizarExecucao, conteudoDoNo, fluxosAtivos, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio } from "../src/fluxos-db.ts";
+import { atualizarExecucao, conteudoDoNo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio } from "../src/fluxos-db.ts";
 import { dadosDasVariaveis } from "../src/respostas-db.ts";
 import { Motor, type Conteudo, type EstadoGuardado } from "../src/motor.ts";
 import { lerGrafo, validarGrafo, type Grafo } from "../../src/lib/fluxos.ts";
@@ -179,6 +179,40 @@ try {
     assert.equal((await atualizarExecucao(A, execManual, { estado: "rodando", no: "t2", passo: "x" })).ok, false, "execução terminada voltou");
     const apagar = await A.from("fluxo_execucoes").delete().eq("id", execManual).select("id");
     assert.ok(apagar.error || (apagar.data ?? []).length === 0, "A apagou o histórico");
+  });
+
+  await caso("0081: a mesma pessoa em @lid e @c.us é uma execução só; desligar o fluxo interrompe e o envio é recusado", async () => {
+    const lid = `9${sufixo}0000001@lid`;
+    const pn = `55114${sufixo}@c.us`;
+    const x = randomUUID();
+    const r1 = await iniciarExecucao(A, { id: x, fluxoId: fluxoA, conversa: lid, chave: pn, nome: "Lid", no: "ini", passo: "Começou" });
+    assert.equal(r1.ok, true, JSON.stringify(r1));
+    execucoesCriadas.push(x);
+    const f2 = await A.from("fluxos").insert({ titulo: `Teste fluxos 3 ${sufixo}`, grafo, ativo: true }).select("id").single();
+    assert.equal(f2.error, null, f2.error?.message);
+    const r2 = await iniciarExecucao(A, { id: randomUUID(), fluxoId: f2.data!.id as string, conversa: pn, chave: pn, nome: "Pn", no: "ini", passo: "x" });
+    assert.deepEqual(r2, { ok: false, motivo: "ocupada" });
+    await A.from("fluxos").delete().eq("id", f2.data!.id as string);
+    assert.equal((await ligarFluxo(A, fluxoA, false, validar)).ok, true);
+    const { data: ex } = await A.from("fluxo_execucoes").select("estado, motivo").eq("id", x).single();
+    assert.equal(ex?.estado, "interrompida");
+    assert.equal(ex?.motivo, "O fluxo foi desligado.");
+    await espera(2200);
+    assert.deepEqual(await reservarEnvio(A, { execucaoId: x, noId: "t1", tipo: "texto", resumo: "x" }), { ok: false, motivo: "parada" });
+    assert.equal((await ligarFluxo(A, fluxoA, true, validar)).ok, true);
+  });
+
+  await caso("0081: o interruptor geral fica na conta, só para o dono", async () => {
+    await gravarInterruptor(A, true);
+    const { data: a1 } = await A.from("fluxo_interruptor").select("ligado").maybeSingle();
+    assert.equal(a1?.ligado, true);
+    await gravarInterruptor(A, false);
+    const { data: a2 } = await A.from("fluxo_interruptor").select("ligado").maybeSingle();
+    assert.equal(a2?.ligado, false);
+    const { data: b } = await B.from("fluxo_interruptor").select("owner_id");
+    assert.equal((b ?? []).length, 0, "B leu o interruptor de A");
+    const { data: an, error } = await anon.from("fluxo_interruptor").select("owner_id");
+    assert.ok(error || (an ?? []).length === 0, "anon leu o interruptor");
   });
 
   await caso("conta B não lê, não liga, não começa nem registra nada de A", async () => {

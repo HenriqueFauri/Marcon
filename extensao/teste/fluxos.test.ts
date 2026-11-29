@@ -20,6 +20,7 @@ import {
   type No,
 } from "../../src/lib/fluxos.ts";
 import { emLinha } from "./motor-falsos.ts";
+import { ehMensagemDeConteudo, temCondicaoPositiva } from "../../src/lib/fluxos.ts";
 
 const erros = (g: Grafo) => {
   const v = validarGrafo(g);
@@ -160,8 +161,10 @@ test("combinação: qualquer positiva e nenhum 'não contém'", () => {
   assert.ok(batePalavras(r, "qual o valor?"));
   assert.ok(!batePalavras(r, "valor no atacado"));
   assert.ok(!batePalavras(r, "bom dia"));
-  assert.ok(batePalavras([], "qualquer coisa"));
-  assert.ok(batePalavras([{ modo: "nao_contem", texto: "pare" }], "oi"));
+  // falha fechada: sem condição positiva com palavra, nada dispara
+  assert.ok(!batePalavras([], "qualquer coisa"));
+  assert.ok(!batePalavras([{ modo: "nao_contem", texto: "pare" }], "oi"));
+  assert.ok(!batePalavras([{ modo: "contem", texto: "  " }], "oi"));
 });
 
 const ini = (d: Partial<DadosIniciar> = {}): DadosIniciar => ({ regras: [{ modo: "contem", texto: "preço" }], salvos: true, naoSalvos: true, grupos: false, dias: [0, 1, 2, 3, 4, 5, 6], de: "00:00", ate: "23:59", ...d });
@@ -212,4 +215,24 @@ test("resposta no Aguardar, espera aleatória e caminho sorteado", () => {
   assert.equal(caminhoSorteado({ caminhos: 3 }, () => 0), "c1");
   assert.equal(caminhoSorteado({ caminhos: 3 }, () => 0.5), "c2");
   assert.equal(caminhoSorteado({ caminhos: 3 }, () => 0.99999), "c3");
+});
+
+test("Iniciar só com 'não contém' ou sem palavra não passa no validador", () => {
+  assert.ok(erros(emLinha({ regras: [{ modo: "nao_contem", texto: "pare" }] }, ["texto", { texto: "a" }])).some((m) => m.includes("pelo menos uma palavra")));
+  assert.ok(erros(emLinha({ regras: [] }, ["texto", { texto: "a" }])).some((m) => m.includes("pelo menos uma palavra")));
+  assert.deepEqual(erros(emLinha({ regras: [{ modo: "comeca", texto: "oi" }, { modo: "nao_contem", texto: "pare" }] }, ["texto", { texto: "a" }])), []);
+  assert.ok(temCondicaoPositiva([{ modo: "igual", texto: "x" }]));
+  assert.ok(!temCondicaoPositiva([{ modo: "nao_contem", texto: "x" }]));
+});
+
+test("contato que não dá para saber se é salvo: só dispara com salvos e não salvos ligados", () => {
+  const m = { texto: "qual o preço", conversa: "123456789012345@lid", salvo: null };
+  assert.ok(bateIniciar(ini(), m, segundaMeioDia));
+  assert.ok(!bateIniciar(ini({ naoSalvos: false }), m, segundaMeioDia));
+  assert.ok(!bateIniciar(ini({ salvos: false }), m, segundaMeioDia));
+});
+
+test("só mensagens de conteúdo contam", () => {
+  for (const t of ["chat", "image", "video", "document", "ptt", "audio", "sticker", "location", "vcard"]) assert.ok(ehMensagemDeConteudo(t), t);
+  for (const t of ["e2e_notification", "notification_template", "revoked", "call_log", "gp2", "ciphertext", "protocol", "", undefined]) assert.ok(!ehMensagemDeConteudo(t), String(t));
 });

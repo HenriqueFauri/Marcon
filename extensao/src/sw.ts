@@ -9,7 +9,7 @@ import { dadosDaConta } from "./conta-db.ts";
 import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import { PEDIDOS_DO_MOTOR, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
-import { atualizarExecucao, conteudoDoNo, fluxosAtivos, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
+import { atualizarExecucao, conteudoDoNo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
 import { dadosDasVariaveis } from "./respostas-db.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
 import { lerGrafo, validarGrafo } from "../../src/lib/fluxos.ts";
@@ -327,9 +327,10 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return trocarCodigo(String(p.code ?? ""));
     case "sair":
       // scope local: sai só da extensão, sem derrubar o login do site no computador e no celular.
-      await supabase.auth.signOut({ scope: "local" });
       // quem entrar depois liga de novo, passando pela confirmação do risco
       await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: false });
+      await gravarInterruptor(supabase, false).catch(() => {});
+      await supabase.auth.signOut({ scope: "local" });
       esquecerVitrine();
       esquecerLinkDaVitrine();
       return { ok: true, dados: null };
@@ -425,6 +426,7 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "ligarFluxos":
       // o motor da aba ouve a mudança (chrome.storage) e liga ou desliga na hora
       await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: p.ligado === true });
+      await gravarInterruptor(supabase, p.ligado === true).catch(() => {});
       return { ok: true, dados: null };
     case "ligarFluxo": {
       const r = await ligarFluxo(supabase, String(p.id ?? ""), p.ativo === true, erroDoGrafo);

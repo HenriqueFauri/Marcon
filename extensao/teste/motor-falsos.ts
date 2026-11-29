@@ -92,6 +92,7 @@ interface ExecFalsa {
   id: string;
   fluxoId: string;
   conversa: string;
+  chave?: string;
   estado: string;
   iniciadaEm: number;
   no: string | null;
@@ -123,15 +124,15 @@ export class BancoFalso implements PortaBanco {
   constructor(relogio: RelogioFalso) {
     this.relogio = relogio;
   }
-  async iniciar(e: { id: string; fluxoId: string; conversa: string }) {
+  async iniciar(e: { id: string; fluxoId: string; conversa: string; chave?: string }) {
     await tique();
     if (this.cairRede) return { ok: false as const, motivo: "erro" as const };
     if (!this.ativos.has(e.fluxoId)) return { ok: false as const, motivo: "desligado" as const };
-    if (this.execucoes.some((x) => x.conversa === e.conversa && ["rodando", "esperando", "aguardando", "pausada"].includes(x.estado))) return { ok: false as const, motivo: "ocupada" as const };
+    if (this.execucoes.some((x) => (x.chave ?? x.conversa) === (e.chave ?? e.conversa) && ["rodando", "esperando", "aguardando", "pausada"].includes(x.estado))) return { ok: false as const, motivo: "ocupada" as const };
     const h = this.reinicioHoras.get(e.fluxoId) ?? 24;
-    if (this.execucoes.some((x) => x.fluxoId === e.fluxoId && x.conversa === e.conversa && x.iniciadaEm > this.relogio.agora() - h * 3600e3))
+    if (this.execucoes.some((x) => x.fluxoId === e.fluxoId && (x.chave ?? x.conversa) === (e.chave ?? e.conversa) && x.iniciadaEm > this.relogio.agora() - h * 3600e3))
       return { ok: false as const, motivo: "repetido" as const };
-    this.execucoes.push({ id: e.id, fluxoId: e.fluxoId, conversa: e.conversa, estado: "rodando", iniciadaEm: this.relogio.agora(), no: null, motivo: null });
+    this.execucoes.push({ id: e.id, fluxoId: e.fluxoId, conversa: e.conversa, chave: e.chave, estado: "rodando", iniciadaEm: this.relogio.agora(), no: null, motivo: null });
     return { ok: true as const };
   }
   async atualizar(id: string, m: { estado: string; no: string | null; motivo?: string | null }) {
@@ -142,8 +143,15 @@ export class BancoFalso implements PortaBanco {
     x.no = m.no;
     if (m.motivo !== undefined) x.motivo = m.motivo;
   }
+  // o teste segura a resposta da reserva (banco lento) e solta quando quiser
+  segurarReserva: Promise<void> | null = null;
+  reservaComecou: (() => void) | null = null;
   async reservarEnvio(e: { execucaoId: string; noId: string }) {
     await tique();
+    if (this.segurarReserva) {
+      this.reservaComecou?.();
+      await this.segurarReserva;
+    }
     if (this.cairRede) return { ok: false as const, motivo: "erro" as const };
     const x = this.execucoes.find((y) => y.id === e.execucaoId);
     if (!x || !["rodando", "esperando", "aguardando"].includes(x.estado)) return { ok: false as const, motivo: "parada" as const };

@@ -329,6 +329,7 @@ export function errosDoNo(no: No): string[] {
       if (!d.salvos && !d.naoSalvos && !d.grupos) e.push("Escolha para quem o fluxo vale (contatos salvos, não salvos ou grupos).");
       if (d.dias.length === 0) e.push("Escolha pelo menos um dia da semana.");
       if (d.regras.some((r) => !r.texto.trim())) e.push("Preencha a palavra de cada condição ou tire a condição vazia.");
+      else if (!temCondicaoPositiva(d.regras)) e.push("Escreva pelo menos uma palavra com é igual a, contém ou começa com.");
       break;
     }
     case "esperar":
@@ -466,11 +467,24 @@ export function bateRegra(m: ModoRegra, termo: string, mensagem: string): boolea
 }
 
 // Sem condição positiva, vale qualquer mensagem (menos as que batem num "não contém")
+// Falha fechada: sem pelo menos uma condição positiva (é igual a, contém ou começa com) com palavra,
+// nada dispara. "Qualquer mensagem" não existe.
 export function batePalavras(regras: Regra[], mensagem: string): boolean {
   const validas = regras.filter((r) => r.texto.trim());
   for (const r of validas) if (r.modo === "nao_contem" && !bateRegra("nao_contem", r.texto, mensagem)) return false;
   const positivas = validas.filter((r) => r.modo !== "nao_contem");
-  return positivas.length === 0 || positivas.some((r) => bateRegra(r.modo, r.texto, mensagem));
+  return positivas.length > 0 && positivas.some((r) => bateRegra(r.modo, r.texto, mensagem));
+}
+
+export function temCondicaoPositiva(regras: Regra[]): boolean {
+  return regras.some((r) => r.modo !== "nao_contem" && r.texto.trim().length > 0);
+}
+
+// Só mensagens de conteúdo contam (para começar, para a resposta e para a pausa pelo dono).
+// Aviso de criptografia, mensagem apagada, chamada, notificação de grupo e afins, nunca.
+export const TIPOS_DE_CONTEUDO = ["chat", "image", "video", "document", "ptt", "audio", "sticker", "location", "vcard"];
+export function ehMensagemDeConteudo(tipo: string | undefined): boolean {
+  return typeof tipo === "string" && TIPOS_DE_CONTEUDO.includes(tipo);
 }
 
 // Dia da semana e minuto do dia no fuso do Brasil (o mesmo do app)
@@ -506,13 +520,19 @@ export function tipoDaConversa(id: string): TipoConversa {
 export interface MensagemParaGatilho {
   texto: string;
   conversa: string;
-  salvo: boolean;
+  // null = não deu para saber se o contato é salvo (contato @lid sem dados, WhatsApp não respondeu)
+  salvo: boolean | null;
 }
 
 export function bateIniciar(d: DadosIniciar, m: MensagemParaGatilho, agora: Date): boolean {
   const tipo = tipoDaConversa(m.conversa);
   if (tipo === "proibida") return false;
-  if (tipo === "grupo" ? !d.grupos : m.salvo ? !d.salvos : !d.naoSalvos) return false;
+  if (tipo === "grupo") {
+    if (!d.grupos) return false;
+  } else if (m.salvo === null) {
+    // na dúvida, só dispara quando o Iniciar vale para salvos e não salvos
+    if (!(d.salvos && d.naoSalvos)) return false;
+  } else if (m.salvo ? !d.salvos : !d.naoSalvos) return false;
   if (!dentroDoHorario(d, agora)) return false;
   return batePalavras(d.regras, m.texto);
 }
@@ -548,9 +568,9 @@ export function formatarDuracao(s: number): string {
 }
 
 export function resumoDoIniciar(d: DadosIniciar): string {
-  if (d.regras.some((r) => !r.texto.trim())) return "Falta a palavra";
+  if (d.regras.some((r) => !r.texto.trim()) || !temCondicaoPositiva(d.regras)) return "Falta a palavra";
   const validas = d.regras.filter((r) => r.texto.trim());
-  const palavras = validas.length === 0 ? "Qualquer mensagem" : validas.map((r) => `${ROTULO_MODO[r.modo].toLowerCase()} "${r.texto.trim()}"`).join(", ");
+  const palavras = validas.length === 0 ? "Falta a palavra" : validas.map((r) => `${ROTULO_MODO[r.modo].toLowerCase()} "${r.texto.trim()}"`).join(", ");
   return palavras.charAt(0).toUpperCase() + palavras.slice(1);
 }
 

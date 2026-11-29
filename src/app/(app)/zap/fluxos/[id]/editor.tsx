@@ -278,13 +278,14 @@ function Editor({
     mostrarPainel();
   }
 
-  function gravar(depois?: () => void) {
+  function gravar(depois?: () => void, seFalhar?: () => void) {
     salvar.run(() => salvarFluxo(fluxo.id, { titulo, grafo, reiniciarHoras: Number(horas) }), {
       onSuccess: () => {
         setMudou(false);
         router.refresh();
         depois?.();
       },
+      onError: () => seFalhar?.(),
     });
   }
 
@@ -296,7 +297,8 @@ function Editor({
         onError: () => setAtivo(!v),
       });
     // ligado confere o que está salvo: salva antes
-    if (v && mudou) gravar(fazer);
+    // salvar falhou: o interruptor volta (nunca fica "Ligado" sem ter ligado)
+    if (v && mudou) gravar(fazer, () => setAtivo(!v));
     else fazer();
   }
 

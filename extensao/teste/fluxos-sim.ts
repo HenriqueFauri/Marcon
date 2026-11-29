@@ -96,6 +96,7 @@ async function responderAssincrono(p: PedidoMotor): Promise<unknown> {
 
 type Msg = { id: { _serialized: string; fromMe: boolean; remote: string }; type: string; body?: string; caption?: string; t: number; isNewMsg: boolean; isStatusV3?: boolean; notifyName?: string };
 const ouvintes: ((m: Msg) => void)[] = [];
+let modoConexao = "MAIN";
 const enviados: { para: string; tipo: string; texto: string; opcoes: Record<string, unknown>; em: number }[] = salvo?.enviados ?? [];
 const chamadasDaWaJs: string[] = [];
 let n = 0;
@@ -140,7 +141,12 @@ async function enviarFalso(conversa: string, tipo: string, texto: string, opcoes
     },
     getMessages: async () => [],
   },
-  contact: { get: async (id: string) => ({ isMyContact: !id.startsWith("5521"), formattedName: `Contato ${id.slice(9, 13)}` }) },
+  contact: {
+    // @lid: o WhatsApp não diz se é salvo (isMyContact fica indefinido) e o número vem pelo getPnLidEntry
+    get: async (id: string) => (id.endsWith("@lid") ? { formattedName: "Contato lid" } : { isMyContact: !id.startsWith("5521"), formattedName: `Contato ${id.slice(9, 13)}` }),
+    getPnLidEntry: async (id: string) => (id === "123456789012345@lid" ? { phoneNumber: { _serialized: "5511999990001@c.us" } } : {}),
+  },
+  conn: { getStreamData: () => ({ mode: modoConexao }) },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -159,6 +165,12 @@ function chegar(conversa: string, texto: string, extra: Partial<Msg> = {}) {
   dono(conversa: string, texto: string) {
     mostrar("dono", conversa, texto);
     emitir({ id: { _serialized: `true_${conversa}_D${++n}`, fromMe: true, remote: conversa }, type: "chat", body: texto, t: Math.floor(Date.now() / 1000), isNewMsg: true });
+  },
+  sistema(conversa: string, tipo: string) {
+    emitir({ id: { _serialized: `false_${conversa}_S${++n}`, fromMe: false, remote: conversa }, type: tipo, body: "", t: Math.floor(Date.now() / 1000), isNewMsg: true });
+  },
+  conexao(modo: string) {
+    modoConexao = modo;
   },
   status(texto: string) {
     emitir({ id: { _serialized: `false_status@broadcast_${++n}`, fromMe: false, remote: "status@broadcast" }, type: "chat", body: texto, t: Math.floor(Date.now() / 1000), isNewMsg: true, isStatusV3: true });

@@ -97,6 +97,7 @@ export function retratoDoMotor(): RetratoMotor {
     ativo: motor !== null,
     ligado,
     escutando,
+    conexao: modoConexao,
     execucoes: (motor?.execucoes() ?? []).map((e) => ({
       conversa: e.conversa,
       nome: e.nome,
@@ -116,16 +117,20 @@ async function carregarFluxos(): Promise<FluxoAtivo[]> {
   return r.ok ? r.dados : [];
 }
 
-// A página só passa mensagens adiante quando o interruptor está ligado. Espera a WA-JS ficar pronta.
+// A página só passa mensagens adiante quando o interruptor está ligado. Espera a WA-JS ficar pronta,
+// sem desistir: tenta de novo com espera crescente (2 s, 4 s... até 1 minuto).
 async function ajustarEscuta() {
-  for (let i = 0; i < 90; i++) {
+  let espera = 2000;
+  for (;;) {
+    if (!motor) return;
     const r = await falarComPagina("escutar", { ligado }, 5000);
     if (r.ok) {
       escutando = r.escutando === true;
       avisarMudanca();
       return;
     }
-    await new Promise((ok) => setTimeout(ok, 2000));
+    await new Promise((ok) => setTimeout(ok, espera));
+    espera = Math.min(60000, espera * 2);
   }
 }
 
@@ -134,24 +139,60 @@ function aoMensagem(ev: MessageEvent) {
   if (ev.source !== window || d?.fonte !== "marcon-pagina" || d.evento !== "mensagem" || !d.mensagem || !motor) return;
   const m = d.mensagem;
   if (typeof m.conversa !== "string" || typeof m.texto !== "string" || typeof m.id !== "string") return;
-  void motor.receber({ id: m.id, conversa: m.conversa, nome: String(m.nome ?? ""), texto: m.texto, deMim: m.deMim === true, salvo: m.salvo === true, em: Number(m.em) || 0, tipo: typeof m.tipo === "string" && m.tipo ? m.tipo : undefined });
+  void motor.receber({
+    id: m.id,
+    conversa: m.conversa,
+    chave: typeof m.chave === "string" && m.chave ? m.chave : undefined,
+    nome: String(m.nome ?? ""),
+    texto: m.texto,
+    deMim: m.deMim === true,
+    // sem certeza vira null: o motor só dispara se o Iniciar vale para salvos e não salvos
+    salvo: m.salvo === true ? true : m.salvo === false ? false : null,
+    em: Number(m.em) || 0,
+    tipo: typeof m.tipo === "string" && m.tipo ? m.tipo : undefined,
+  });
 }
 
-async function rodarMotor() {
+let ouvintesPostos = false;
+let modoConexao = "desconhecido";
+const espere = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+async function modoDaPagina(): Promise<string> {
+  const r = await falarComPagina("conexao", {}, 5000);
+  modoConexao = r.ok ? (r.modo ?? "desconhecido") : "desconhecido";
+  return modoConexao;
+}
+
+// Roda o motor nesta aba até ela perder o WhatsApp para outra aba ("Usar aqui" lá: modo CONFLICT).
+// Aí fecha o motor SEM encerrar nada e devolve a vez: a outra aba assume com o mesmo estado guardado.
+async function rodarMotor(): Promise<void> {
   ligado = ((await chrome.storage.local.get(CHAVE_FLUXOS_LIGADOS))[CHAVE_FLUXOS_LIGADOS] as boolean | undefined) === true;
   motor = new Motor(whatsapp, banco, guardado, { agora: () => Date.now(), agendar: (ms, fazer) => { const t = setTimeout(fazer, Math.min(ms, 2 ** 31 - 1)); return () => clearTimeout(t); } }, { aoMudar: avisarMudanca });
   await motor.abrir(ligado, ligado ? await carregarFluxos() : []);
-  window.addEventListener("message", aoMensagem);
-  await ajustarEscuta();
-  // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos e no botão Atualizar
-  setInterval(() => void recarregarFluxos(), 2 * 60 * 1000);
-  // pausado há mais de um dia encerra, mesmo com a aba aberta por dias
-  setInterval(() => void motor?.varrer(), 10 * 60 * 1000);
-  chrome.storage.onChanged.addListener((mudou, area) => {
-    if (area !== "local" || !(CHAVE_FLUXOS_LIGADOS in mudou)) return;
-    void mudarLigado(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);
-  });
+  if (!ouvintesPostos) {
+    ouvintesPostos = true;
+    window.addEventListener("message", aoMensagem);
+    // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos e no botão Atualizar
+    setInterval(() => void recarregarFluxos(), 2 * 60 * 1000);
+    // pausado há mais de um dia encerra, mesmo com a aba aberta por dias
+    setInterval(() => void motor?.varrer(), 10 * 60 * 1000);
+    chrome.storage.onChanged.addListener((mudou, area) => {
+      if (area !== "local" || !(CHAVE_FLUXOS_LIGADOS in mudou)) return;
+      void mudarLigado(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);
+    });
+  }
+  void ajustarEscuta();
   avisarMudanca();
+  let emConflito = 0;
+  for (;;) {
+    await espere(15000);
+    emConflito = (await modoDaPagina()) === "CONFLICT" ? emConflito + 1 : 0;
+    if (emConflito >= 2) break;
+  }
+  motor.fecharSemEncerrar();
+  motor = null;
+  escutando = false;
+  await falarComPagina("escutar", { ligado: false }, 5000);
 }
 
 async function mudarLigado(novo: boolean) {
@@ -174,12 +215,16 @@ export async function retomarConversa(conversa: string) {
   await motor?.retomar(conversa);
 }
 
-// Uma aba só roda o motor: as outras esperam a vez (fechou a primeira, a próxima assume e retoma)
+// Uma aba só roda o motor (navigator.locks): as outras esperam a vez. Fechou a aba ou ela perdeu o
+// WhatsApp para outra, a vez passa e quem assume retoma pelo estado guardado.
 export function iniciarFluxos() {
   if (window.top !== window) return;
-  if (!navigator.locks?.request) {
-    void rodarMotor();
-    return;
-  }
-  void navigator.locks.request("marcon-fluxos-motor", () => rodarMotor().then(() => new Promise<void>(() => {})));
+  void (async () => {
+    for (;;) {
+      if (navigator.locks?.request) await navigator.locks.request("marcon-fluxos-motor", () => rodarMotor());
+      else await rodarMotor();
+      // perdeu a vez: só pede de novo quando esta aba voltar a ser a conectada
+      while ((await modoDaPagina()) !== "MAIN") await espere(15000);
+    }
+  })();
 }

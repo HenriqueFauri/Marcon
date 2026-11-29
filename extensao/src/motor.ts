@@ -21,6 +21,7 @@ import {
   caminhoSorteado,
   ehEnvio,
   formatarDuracao,
+  ehMensagemDeConteudo,
   lerGrafo,
   normalizarTexto,
   proximoNo,
@@ -40,10 +41,13 @@ import {
 export interface MensagemRecebida {
   id: string;
   conversa: string;
+  // a mesma pessoa pode aparecer como número@c.us ou como @lid: a página manda a chave única
+  // (o número quando dá para saber); sem ela, vale a própria conversa
+  chave?: string;
   nome: string;
   texto: string;
   deMim: boolean;
-  salvo: boolean;
+  salvo: boolean | null; // null = não deu para saber
   em: number; // ms
   tipo?: string; // "chat", "ptt", "image", "video", "document", "sticker"... (o eco do envio é reconhecido por ele)
 }
@@ -63,10 +67,10 @@ export interface PortaWhatsApp {
 }
 
 export type RecusaInicio = "repetido" | "ocupada" | "limite" | "desligado" | "erro";
-export type RecusaEnvio = "limite-dia" | "limite-execucao" | "intervalo" | "parada" | "erro";
+export type RecusaEnvio = "limite-dia" | "limite-execucao" | "intervalo" | "parada" | "fluxo-desligado" | "erro";
 
 export interface PortaBanco {
-  iniciar(e: { id: string; fluxoId: string; conversa: string; nome: string; no: string; passo: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaInicio }>;
+  iniciar(e: { id: string; fluxoId: string; conversa: string; chave: string; nome: string; no: string; passo: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaInicio }>;
   atualizar(id: string, m: { estado: EstadoExecucao; no: string | null; passo: string | null; motivo?: string | null }): Promise<void>;
   reservarEnvio(e: { execucaoId: string; noId: string; tipo: TipoEnvio; resumo: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaEnvio }>;
   conteudo(no: No): Promise<Conteudo | null>;
@@ -99,6 +103,7 @@ export interface Execucao {
   fluxoId: string;
   fluxoTitulo: string;
   conversa: string;
+  chave?: string; // chave única da pessoa (ver MensagemRecebida.chave)
   nome: string;
   grafo: Grafo; // cópia do fluxo de quando começou: editar o fluxo não muda o que já está rodando
   no: string;
@@ -151,6 +156,7 @@ export const MOTIVO = {
   limiteDia: "Limite de mensagens automáticas do dia.",
   limiteExecucao: `Limite de ${LIMITE_ENVIOS_EXECUCAO} mensagens por execução.`,
   limitePassos: "O fluxo deu voltas demais.",
+  fluxoDesligado: "O fluxo foi desligado ou apagado.",
   falhaEnvio: "O WhatsApp não aceitou o envio. Nada foi reenviado.",
   semRegistro: "Não deu para registrar o envio. Nada foi enviado.",
   pausaExpirou: "Ficou pausado mais de um dia.",
@@ -231,7 +237,7 @@ export class Motor {
       } else {
         // o que aconteceu com a página fechada: o dono escreveu? pausa antes de qualquer envio
         const visto = this.wa.mensagensDesde
-          ? await this.wa.mensagensDesde(e.conversa, e.marca ?? e.iniciadaEm, e.idsEnviados).catch(() => ({ cliente: null, dono: false }))
+          ? await this.wa.mensagensDesde(e.conversa, e.marca ?? e.iniciadaEm, e.idsEnviados).catch(() => ({ cliente: null, dono: true })) // na dúvida, o dono escreveu: pausa
           : { cliente: null, dono: false };
         if (visto.dono) await this.pausar(e, agora);
         else if (e.estado === "aguardando") {
@@ -262,6 +268,14 @@ export class Motor {
     await this.gravar();
   }
 
+  // A aba perdeu o WhatsApp (outra aba usou "Usar aqui"): para tudo aqui SEM encerrar nada; o estado
+  // guardado fica para a aba que assumir. Depois disso este motor não lê, não grava e não envia.
+  fecharSemEncerrar() {
+    this.fechado = true;
+    for (const id of [...this.timers.keys()]) this.cancelar(id);
+  }
+  private fechado = false;
+
   async ligar(ligado: boolean) {
     this.ligado = ligado;
     if (!ligado) for (const e of [...this.estado.execucoes]) await this.encerrar(e, "interrompida", MOTIVO.desligado);
@@ -288,18 +302,23 @@ export class Motor {
 
   async receber(m: MensagemRecebida) {
     const agora = this.relogio.agora();
+    if (this.fechado) return;
     const tipo = tipoDaConversa(m.conversa);
     if (tipo === "proibida") return; // status, lista de transmissão, canal: nunca
-    const atual = this.porConversa(m.conversa);
+    // só mensagem de conteúdo (texto, foto, áudio, figurinha...): aviso do sistema não começa nem pausa
+    if (m.tipo !== undefined && !ehMensagemDeConteudo(m.tipo)) return;
+    const chave = m.chave || m.conversa;
+    const atual = this.porConversa(chave);
 
     if (m.deMim) {
       if (!atual || atual.estado === "pausada") return;
       // a mensagem é do próprio motor: id conhecido, ou o mesmo texto do envio em andamento (ou de agora há pouco)
       if (atual.idsEnviados.includes(m.id)) return;
-      const eco = this.eco.get(m.conversa);
+      const chaveDaExec = atual.chave ?? atual.conversa;
+      const eco = this.eco.get(chaveDaExec);
       const mesmoTipo = !eco || m.tipo === undefined || eco.tipos.includes(m.tipo);
       if (eco && eco.ate >= agora && mesmoTipo && normalizarTexto(eco.texto) === normalizarTexto(m.texto)) {
-        this.eco.delete(m.conversa);
+        this.eco.delete(chaveDaExec);
         return;
       }
       await this.pausar(atual, agora);
@@ -312,7 +331,7 @@ export class Motor {
       if (atual.estado === "aguardando") await this.responder(atual, m.texto);
       return; // rodando, esperando ou pausada: a mensagem não muda nada
     }
-    if (this.iniciando.has(m.conversa)) return;
+    if (this.iniciando.has(chave)) return;
 
     for (const f of this.fluxos) {
       const grafo = lerGrafo(f.grafo);
@@ -320,18 +339,18 @@ export class Motor {
       const ini = grafo.nos.find((n) => n.tipo === "iniciar");
       if (!ini || ini.tipo !== "iniciar") continue;
       if (!bateIniciar(ini.dados, { texto: m.texto, conversa: m.conversa, salvo: m.salvo }, new Date(agora))) continue;
-      const chave = `${f.id}|${m.conversa}`;
-      const ultimo = this.estado.inicios[chave];
+      const ultimo = this.estado.inicios[`${f.id}|${chave}`];
       if (ultimo && agora - ultimo < f.reiniciarHoras * 3600 * 1000) return; // já rodou há pouco
-      await this.comecar(f, grafo, ini, m);
+      await this.comecar(f, grafo, ini, m, chave);
       return; // um fluxo por mensagem: o primeiro que bate
     }
   }
 
   // ---- interno
 
-  private porConversa(conversa: string) {
-    return this.estado.execucoes.find((e) => e.conversa === conversa);
+  // pela chave única da pessoa (ou pela conversa, para o Parar e o Retomar do painel)
+  private porConversa(chaveOuConversa: string) {
+    return this.estado.execucoes.find((e) => (e.chave ?? e.conversa) === chaveOuConversa) ?? this.estado.execucoes.find((e) => e.conversa === chaveOuConversa);
   }
   private porId(id: string) {
     return this.estado.execucoes.find((e) => e.id === id);
@@ -343,8 +362,8 @@ export class Motor {
     if (this.eventos.length > 50) this.eventos.shift();
   }
 
-  private async comecar(f: FluxoAtivo, grafo: Grafo, ini: No, m: MensagemRecebida) {
-    this.iniciando.add(m.conversa);
+  private async comecar(f: FluxoAtivo, grafo: Grafo, ini: No, m: MensagemRecebida, chave: string) {
+    this.iniciando.add(chave);
     try {
       const agora = this.relogio.agora();
       const e: Execucao = {
@@ -352,6 +371,7 @@ export class Motor {
         fluxoId: f.id,
         fluxoTitulo: f.titulo,
         conversa: m.conversa,
+        chave,
         nome: (m.nome || "Conversa").slice(0, 80),
         grafo,
         no: ini.id,
@@ -366,19 +386,19 @@ export class Motor {
         idsEnviados: [],
         ultimoPasso: "Começou",
       };
-      const r = await this.banco.iniciar({ id: e.id, fluxoId: f.id, conversa: e.conversa, nome: e.nome, no: e.no, passo: e.ultimoPasso });
+      const r = await this.banco.iniciar({ id: e.id, fluxoId: f.id, conversa: e.conversa, chave, nome: e.nome, no: e.no, passo: e.ultimoPasso });
       if (!r.ok) {
-        if (r.motivo === "repetido") this.estado.inicios[`${f.id}|${m.conversa}`] = agora;
+        if (r.motivo === "repetido") this.estado.inicios[`${f.id}|${chave}`] = agora;
         return;
       }
-      this.estado.inicios[`${f.id}|${m.conversa}`] = agora;
+      this.estado.inicios[`${f.id}|${chave}`] = agora;
       this.limparInicios(agora);
       this.estado.execucoes.push(e);
       this.anotar(e, `Começou: ${f.titulo}`);
       await this.gravar();
       void this.rodar(e.id);
     } finally {
-      this.iniciando.delete(m.conversa);
+      this.iniciando.delete(chave);
     }
   }
 
@@ -420,6 +440,7 @@ export class Motor {
 
   private async acordar(id: string) {
     this.timers.delete(id);
+    if (this.fechado) return;
     const e = this.porId(id);
     if (!e || !this.ligado) return;
     const no = e.grafo.nos.find((n) => n.id === e.no);
@@ -435,7 +456,7 @@ export class Motor {
     try {
       for (;;) {
         const e = this.porId(id);
-        if (!e || e.estado !== "rodando" || !this.ligado) return;
+        if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return;
         const no = e.grafo.nos.find((n) => n.id === e.no);
         if (!no) return await this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
         e.passos += 1;
@@ -522,23 +543,46 @@ export class Motor {
       .catch(() => ({ ok: false as const, motivo: "erro" as const }));
     if (!reserva.ok) {
       e.enviando = null;
+      const local = this.porId(id);
+      // pausada ou parada aqui enquanto o banco respondia: fica como está (pausada continua pausada)
+      if (!local || local.estado !== "rodando") {
+        await this.gravar();
+        return false;
+      }
       const motivo =
-        reserva.motivo === "limite-dia" ? MOTIVO.limiteDia : reserva.motivo === "limite-execucao" ? MOTIVO.limiteExecucao : reserva.motivo === "parada" ? MOTIVO.parado : MOTIVO.semRegistro;
+        reserva.motivo === "limite-dia"
+          ? MOTIVO.limiteDia
+          : reserva.motivo === "limite-execucao"
+            ? MOTIVO.limiteExecucao
+            : reserva.motivo === "fluxo-desligado"
+              ? MOTIVO.fluxoDesligado
+              : reserva.motivo === "parada"
+                ? MOTIVO.parado
+                : MOTIVO.semRegistro;
       await this.encerrar(e, reserva.motivo === "erro" || reserva.motivo === "intervalo" ? "erro" : "interrompida", motivo);
+      return false;
+    }
+    // 2b) falha fechada: o dono pode ter pausado, parado ou desligado enquanto o banco respondia.
+    // Nesse caso não envia (o registro fica como tentativa; nunca manda por cima do dono).
+    const depois = this.porId(id);
+    if (!depois || depois.estado !== "rodando" || !this.ligado || this.fechado) {
+      e.enviando = null;
+      await this.gravar();
       return false;
     }
     // 3) envia
     const textoEco = conteudo.tipo === "texto" ? conteudo.texto : conteudo.tipo === "arquivo" ? conteudo.legenda : "";
     // o eco do envio tem o mesmo texto e o tipo da mensagem que saiu (figurinha ou outro tipo do dono pausa)
     const tiposEco = conteudo.tipo === "texto" ? ["chat"] : conteudo.tipo === "voz" ? ["ptt", "audio"] : [conteudo.como];
-    this.eco.set(e.conversa, { texto: textoEco, tipos: tiposEco, ate: Number.MAX_SAFE_INTEGER });
+    const chaveEco = e.chave ?? e.conversa;
+    this.eco.set(chaveEco, { texto: textoEco, tipos: tiposEco, ate: Number.MAX_SAFE_INTEGER });
     let r: ResultadoEnvio;
     try {
       r = await this.wa.enviar(e.conversa, conteudo);
     } catch {
       r = { ok: false, motivo: "erro" };
     }
-    if (this.eco.get(e.conversa)?.texto === textoEco) this.eco.set(e.conversa, { texto: textoEco, tipos: tiposEco, ate: this.relogio.agora() + 5000 });
+    if (this.eco.get(chaveEco)?.texto === textoEco) this.eco.set(chaveEco, { texto: textoEco, tipos: tiposEco, ate: this.relogio.agora() + 5000 });
     this.estado.ultimoEnvio = this.relogio.agora();
     e = this.porId(id) ?? e;
     e.enviando = null;
@@ -583,6 +627,7 @@ export class Motor {
   }
 
   private gravar() {
+    if (this.fechado) return Promise.resolve();
     const copia = structuredClone(this.estado);
     const vez = this.gravando.then(() => this.guardado.gravar(copia));
     this.gravando = vez.catch(() => {});

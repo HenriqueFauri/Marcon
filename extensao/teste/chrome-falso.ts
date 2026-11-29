@@ -397,6 +397,7 @@ function responder(p: Pedido): unknown {
             ativo: true,
             ligado: fluxosFalsos.ligado,
             escutando: fluxosFalsos.ligado,
+            conexao: "MAIN",
             execucoes: fluxosFalsos.ligado
               ? [
                   { conversa: "5511999990001@c.us", nome: "Maria Souza", fluxo: "Preço", estado: "esperando", passo: "Esperando 30 segundos", acordarEm: agora + 25000, enviados: 1, iniciadaEm: agora - 20000 },
