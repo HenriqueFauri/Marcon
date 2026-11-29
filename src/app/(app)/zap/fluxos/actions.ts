@@ -16,7 +16,7 @@ import {
   validarGrafo,
 } from "@/lib/fluxos";
 
-// Fluxos automáticos (/zap/fluxos). Toda action confere o login; a RLS e os gatilhos da 0078 conferem
+// Fluxos automáticos (/zap/fluxos). Toda action confere o login; a RLS e os gatilhos da 0079 conferem
 // de novo posse, forma do grafo, limite de fluxos e que só liga fluxo com um Iniciar. O grafo que vem
 // do navegador passa por lerGrafo (só o formato conhecido) e por validarGrafo antes de ficar ligado.
 

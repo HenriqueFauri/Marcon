@@ -1,4 +1,4 @@
-// Fluxos automáticos no banco (migration 0078), com o login do dono (RLS e gatilhos valem como no
+// Fluxos automáticos no banco (migration 0079), com o login do dono (RLS e gatilhos valem como no
 // site). Chamado pelo service worker a pedido do motor (que roda na aba do WhatsApp) e do painel.
 // Separado do service worker para dar para testar contra o Staging (teste/fluxos-staging.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";

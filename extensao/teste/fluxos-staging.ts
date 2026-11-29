@@ -1,4 +1,4 @@
-// Fluxos automáticos contra o STAGING, pela API de verdade (a mesma RLS e os gatilhos da 0078).
+// Fluxos automáticos contra o STAGING, pela API de verdade (a mesma RLS e os gatilhos da 0079).
 // Uso (na pasta extensao): node teste/fluxos-staging.ts <caminho do .env.staging>
 // Conta A = conta de teste do seed. Conta B = criada aqui pela chave de serviço e apagada no fim.
 // Confere: A cria e liga um fluxo; o MOTOR de verdade (motor.ts) roda contra o banco do Staging com um

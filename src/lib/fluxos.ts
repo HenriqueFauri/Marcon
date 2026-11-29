@@ -1,10 +1,10 @@
-// Fluxos automáticos (migration 0078): o grafo de passos, o validador e as condições do Iniciar.
+// Fluxos automáticos (migration 0079): o grafo de passos, o validador e as condições do Iniciar.
 // Arquivo puro, sem import, usado pelo app (editor e server actions) e pela extensão do WhatsApp Web
 // (o motor em extensao/src/motor.ts importa este arquivo direto). Testes em extensao/teste/fluxos.test.ts.
 //
 // Um fluxo é um grafo: nós (Iniciar, Esperar, Aguardar resposta, Aleatório e os envios) ligados por
 // saídas. O fluxo começa sozinho quando a mensagem do cliente bate nas condições do Iniciar e anda de
-// nó em nó. Saída sem ligação termina o fluxo. Os limites do banco (0078) repetem os daqui.
+// nó em nó. Saída sem ligação termina o fluxo. Os limites do banco (0079) repetem os daqui.
 
 export const LIMITE_FLUXOS = 30;
 export const LIMITE_NOS = 60;

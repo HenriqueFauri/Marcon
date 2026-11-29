@@ -104,7 +104,7 @@ node teste/dist/painel-staging.mjs ../.env.staging  # lista de produtos, fotos d
 node teste/midias-staging.ts ../.env.staging        # mídia pela API: conta A sobe e baixa, conta B (criada e apagada aqui) e anon não leem nada de A
 node teste/area-staging.ts ../.env.staging          # 0077: favorito, vídeo e documento, limite por tipo, duplicar, uso_whatsapp, conta B e anon sem acesso
 node teste/favoritos-staging.ts ../.env.staging     # coração e barra pela API: marcar, barra sem sequência, conta B e anon não mexem
-node teste/fluxos-staging.ts ../.env.staging        # fluxos (0078) pela API: A liga, o motor de verdade roda contra o banco com um WhatsApp falso, uma execução por conversa, sem reinício, pausada não envia; conta B (criada e apagada aqui) e anon sem acesso
+node teste/fluxos-staging.ts ../.env.staging        # fluxos (0079) pela API: A liga, o motor de verdade roda contra o banco com um WhatsApp falso, uma execução por conversa, sem reinício, pausada não envia; conta B (criada e apagada aqui) e anon sem acesso
 node teste/servir.mjs                               # simulação em http://127.0.0.1:4317 (caixa e prévia do painel); /fluxos.html = WhatsApp falso com a ponte e o motor de verdade (window.marconFluxos)
 ```
 

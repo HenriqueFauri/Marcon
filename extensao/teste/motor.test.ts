@@ -1,4 +1,4 @@
-// Motor dos fluxos contra um WhatsApp falso, um banco falso (com as travas da 0078) e um relógio que
+// Motor dos fluxos contra um WhatsApp falso, um banco falso (com as travas da 0079) e um relógio que
 // só anda quando o teste manda. Conta cada envio.
 import { test } from "node:test";
 import assert from "node:assert/strict";

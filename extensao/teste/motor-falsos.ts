@@ -1,6 +1,6 @@
 // Peças falsas para rodar o motor dos fluxos sem navegador: relógio que anda quando o teste manda,
 // WhatsApp que conta os envios (e devolve o eco da própria mensagem, como o WhatsApp de verdade),
-// banco em memória com as mesmas travas da migration 0078 e estado guardado em memória (sobrevive
+// banco em memória com as mesmas travas da migration 0079 e estado guardado em memória (sobrevive
 // a "recarregar a página": basta criar outro Motor com o mesmo guardado).
 import { Motor, type Conteudo, type EstadoGuardado, type MensagemRecebida, type Opcoes, type PortaBanco, type PortaEstado, type PortaWhatsApp, type Relogio } from "../src/motor.ts";
 import { LIMITE_ENVIOS_DIA, LIMITE_ENVIOS_EXECUCAO, type Grafo, type No } from "../../src/lib/fluxos.ts";
@@ -97,7 +97,7 @@ interface ExecFalsa {
   motivo: string | null;
 }
 
-// Mesmas travas do banco (0078), para o motor conversar com algo que recusa como o de verdade
+// Mesmas travas do banco (0079), para o motor conversar com algo que recusa como o de verdade
 export class BancoFalso implements PortaBanco {
   execucoes: ExecFalsa[] = [];
   reservas: { execucaoId: string; noId: string; em: number }[] = [];

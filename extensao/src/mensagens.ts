@@ -51,7 +51,7 @@ export type Pedido =
   // área WhatsApp (0077): coração no painel e barra de favoritos acima da caixa do WhatsApp
   | { tipo: "favoritar"; qual: "mensagem" | "midia" | "sequencia"; id: string; favorito: boolean }
   | { tipo: "favoritos" }
-  // fluxos automáticos (0078): o que o motor da aba está fazendo, histórico, parar e retomar
+  // fluxos automáticos (0079): o que o motor da aba está fazendo, histórico, parar e retomar
   | { tipo: "fluxosPainel" }
   | { tipo: "ligarFluxos"; ligado: boolean }
   | { tipo: "ligarFluxo"; id: string; ativo: boolean }

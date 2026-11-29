@@ -1,6 +1,6 @@
 // Simulação dos fluxos no navegador (teste/dist/fluxos.html): um WhatsApp falso no lugar da WA-JS
 // (window.WPP com on, sendTextMessage, sendFileMessage, contact.get), a MESMA ponte da extensão
-// (pagina.ts) e o MESMO motor da aba (fluxos-aba.ts), com o banco em memória (as travas da 0078) no
+// (pagina.ts) e o MESMO motor da aba (fluxos-aba.ts), com o banco em memória (as travas da 0079) no
 // lugar do service worker. window.marconFluxos deixa o agente de teste mandar mensagens falsas,
 // escrever como o dono, ligar e desligar e contar os envios. Nunca entra no build da extensão.
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
