@@ -111,9 +111,9 @@ No teste do dono, o M4A colado e solto foi recusado pelo WhatsApp ("não é comp
 - Telemetria da WA-JS desligada (`src/config-wa.ts`: sem Google Analytics, sem os servidores de prévia de link de terceiros).
 - O painel lê **só o nome da conversa aberta**, para a confirmação. Nenhuma mensagem é lida.
 
-## Pendente: arquivo órfão no Storage (registrado em 29/11/2026)
+## Limitação: arquivo órfão no Storage
 
-A política de envio do bucket `midias` soma `u.bytes + tamanho` com o que está no Storage (`midias_uso_storage()`), inclusive arquivo que subiu e não virou registro (erro no meio, aba fechada) ou que ficou de uma conta apagada. Esse arquivo órfão conta no limite de 50 MB e 200 arquivos, mas não aparece em nenhuma lista. O app e a extensão tiram o arquivo quando o registro falha (`descartarEnvio`), mas não há rotina que limpe o resto. Fica para depois: uma rotina que apague o que não tem registro há mais de um dia, ou a conta de uso pela tabela `midias`.
+A política de envio do bucket `midias` soma `u.bytes + tamanho` com o que está no Storage (`midias_uso_storage()`), inclusive arquivo que subiu e não virou registro (erro no meio, aba fechada) ou que ficou de uma conta apagada. Esse arquivo órfão conta no limite de 50 MB e 200 arquivos, mas não aparece em nenhuma lista. O app e a extensão tiram o arquivo quando o registro falha (`descartarEnvio`), mas não há rotina que limpe o resto. A tarefa está no Notion (UseMarcon, Tarefas).
 
 ## Mídia: o que o pico técnico mostrou (27/11/2026)
 

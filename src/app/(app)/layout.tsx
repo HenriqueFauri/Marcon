@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // conta nova abrindo o app pela primeira vez: avisa o admin (depois da resposta, sem atrasar a tela)
   after(() => avisarContaNova(user));
 
-  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: temItens }] = await Promise.all([
+  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: temItens, error: erroItens }] = await Promise.all([
     supabase.from("parcelas_com_status").select("id", { count: "exact", head: true }).neq("status", "pago"),
     supabase.from("vitrine_pedidos").select("id", { count: "exact", head: true }).eq("status", "novo"),
     supabase.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em").maybeSingle(),
@@ -39,6 +39,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const planoCabecalho = situacao.tipo === "pendente" && situacao.contaComo ? rotuloDaSituacao({ ...situacao, tipo: situacao.contaComo }) : plano;
   const contagens = { "/contas-a-receber": parcelasAbertas ?? 0, "/vitrine": pedidosNovos ?? 0 };
   const admin = await adminConfirmado(user);
+  // sem a 0078 no banco, o item some do menu para quem não é admin: a falha não pode passar calada
+  if (erroItens) console.error("[menu] tem_itens_whatsapp", erroItens.message);
   const whatsapp = ehAdmin(user) || temItens === true;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";

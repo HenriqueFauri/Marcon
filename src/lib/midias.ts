@@ -70,7 +70,8 @@ const APELIDOS_MIME: Record<string, string> = {
 };
 
 // Atributo accept do campo de arquivo (o navegador do celular abre galeria, arquivos e gravações)
-export const ACEITA_AUDIO = [".m4a", ".mp3", ".ogg", ".opus", ".aac", ".amr", "audio/*"].join(",");
+// .mp4: gravação do celular (vira M4A na lista de áudio; vídeo de verdade é recusado lá)
+export const ACEITA_AUDIO = [".m4a", ".mp4", ".mp3", ".ogg", ".opus", ".aac", ".amr", "audio/*"].join(",");
 export const ACEITA_IMAGEM_VIDEO = [".jpg", ".jpeg", ".png", ".webp", ".mp4", "image/jpeg", "image/png", "image/webp", "video/mp4"].join(",");
 export const ACEITA_DOCUMENTO = [".pdf", ".docx", ".xlsx", ".pptx", ".csv", ".txt", "application/pdf"].join(",");
 export const ACEITA = [ACEITA_IMAGEM_VIDEO, ACEITA_DOCUMENTO, ACEITA_AUDIO].join(",");
