@@ -348,3 +348,26 @@ input[type="time"]::-webkit-date-and-time-value {
   .graf-secoes > *:nth-child(n + 6) { animation-delay: 0.3s; }
   .graf-girar { animation: graf-girar 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
 }
+
+/* Editor de fluxos (React Flow): as cores do app, no claro e no escuro */
+.editor-fluxo .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: var(--line-strong);
+  --xy-edge-stroke: var(--ink-muted);
+  --xy-edge-stroke-selected: var(--brand);
+  --xy-edge-stroke-width: 1.6;
+  --xy-connectionline-stroke: var(--brand);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--fill);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.editor-fluxo .react-flow__controls { border-radius: 12px; overflow: hidden; }
+.editor-fluxo .react-flow__node-passo { padding: 0; border: 0; background: transparent; }
+.editor-fluxo .react-flow__handle { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  /* no dedo, a bolinha de ligar fica maior */
+  .editor-fluxo .react-flow__handle { width: 20px; height: 20px; }
+}

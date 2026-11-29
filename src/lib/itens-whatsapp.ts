@@ -127,6 +127,8 @@ export interface UsoWhatsapp {
   imagens: number;
   videos: number;
   documentos: number;
+  fluxos: number;
+  envios_hoje: number;
   bytes: number;
   arquivos_storage: number;
 }
@@ -144,6 +146,8 @@ export function lerUsoWhatsapp(bruto: unknown): UsoWhatsapp {
     imagens: n("imagens"),
     videos: n("videos"),
     documentos: n("documentos"),
+    fluxos: n("fluxos"),
+    envios_hoje: n("envios_hoje"),
     bytes: n("bytes"),
     arquivos_storage: n("arquivos_storage"),
   };
