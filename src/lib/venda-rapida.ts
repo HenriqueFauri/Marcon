@@ -78,10 +78,15 @@ export function filtrarClientes<T extends ClienteBusca>(clientes: T[], termo: st
   return achados.slice(0, limite);
 }
 
-// Canal padrão: o que se chama WhatsApp na conta, se existir. Nunca cria canal.
-export function canalPadrao<T extends { id: string; nome: string }>(canais: T[]): T | null {
+// Canal padrão: o que combina com a conversa à vista (WhatsApp; no Facebook, Marketplace ou
+// Facebook), se existir na conta. Nunca cria canal.
+export function canalPadrao<T extends { id: string; nome: string }>(canais: T[], onde: "whatsapp" | "facebook" = "whatsapp"): T | null {
   const nome = (c: T) => semAcento(c.nome).replace(/[\s-]/g, "");
-  return canais.find((c) => nome(c) === "whatsapp") ?? canais.find((c) => nome(c).includes("whatsapp")) ?? null;
+  for (const alvo of onde === "facebook" ? ["marketplace", "facebook"] : ["whatsapp"]) {
+    const achado = canais.find((c) => nome(c) === alvo) ?? canais.find((c) => nome(c).includes(alvo));
+    if (achado) return achado;
+  }
+  return null;
 }
 
 // O que identifica o conteúdo da venda. Mesma assinatura = mesma tentativa (reaproveita a chave);

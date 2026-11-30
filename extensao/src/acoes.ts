@@ -5,6 +5,8 @@ import { pedir, type Pedido, type ResultadoAnexar } from "./mensagens.ts";
 import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
 import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
 import { lerAjustes } from "./ajustes.ts";
+import { paraWav } from "./wav.ts";
+import type { Onde } from "./destino.ts";
 import { avisar, h } from "./ui.ts";
 
 // Texto vazio (resposta em que toda linha usa um dado que a conta não tem): avisa e não insere.
@@ -94,6 +96,71 @@ export async function anexarComBotao(p: Pedido, botao: HTMLButtonElement, aoPerd
 
 let vozOcupada = false;
 
+// ---- botão de áudio conforme a conversa à vista: no WhatsApp envia voz; no Facebook só anexa
+const ROTULO_VOZ = "Enviar áudio de voz";
+const ROTULO_FB = "Anexar áudio";
+let destinoVisto: Onde | null = null;
+
+export const rotuloAudio = () => (destinoVisto === "facebook" ? ROTULO_FB : ROTULO_VOZ);
+
+export function marcarBotaoDeAudio(botao: HTMLButtonElement) {
+  botao.setAttribute("data-rotulo-audio", "");
+  botao.textContent = rotuloAudio();
+}
+
+export async function atualizarDestino() {
+  const r = await pedir<Onde | null>({ tipo: "destino" });
+  if (!r.ok) return;
+  destinoVisto = r.dados;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-rotulo-audio]")) {
+    if (!b.disabled) b.textContent = rotuloAudio();
+  }
+}
+
+// Facebook: converte para WAV (o formato que aparece como mensagem de voz) e põe na prévia da
+// conversa. Quem envia é o dono.
+async function anexarAudioNoFacebook(
+  titulo: string,
+  obterBytes: () => Promise<ArrayBuffer | string>,
+  botao: HTMLButtonElement,
+  aoPerderSessao?: (erro: string) => void,
+): Promise<boolean> {
+  const antes = [...botao.childNodes];
+  botao.disabled = true;
+  botao.textContent = "Preparando...";
+  try {
+    const bytes = await obterBytes();
+    if (typeof bytes === "string") {
+      if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
+      else avisar(bytes, true);
+      return false;
+    }
+    let wav: ArrayBuffer;
+    try {
+      wav = await paraWav(bytes);
+    } catch (e) {
+      avisar((e as Error)?.message === "longo" ? "Áudio longo demais para anexar (até 5 minutos)." : "Não deu para converter esse áudio.", true);
+      return false;
+    }
+    botao.textContent = "Anexando...";
+    const r = await pedir<ResultadoAnexar>({ tipo: "anexarAudio", base64: paraBase64(new Uint8Array(wav)), nome: titulo });
+    if (!r.ok) {
+      avisar(r.erro, true);
+      return false;
+    }
+    if (r.dados.anexou) {
+      avisar(r.dados.mensagem);
+      return true;
+    }
+    const arquivo = r.dados.arquivo;
+    avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
+    return false;
+  } finally {
+    botao.disabled = false;
+    botao.replaceChildren(...antes);
+  }
+}
+
 // Confirmação por cima da página com o nome da conversa. true só no clique em Enviar.
 export function confirmarEnvio(nome: string, titulo: string, rascunho: boolean): Promise<boolean> {
   return new Promise((resolve) => {
@@ -140,6 +207,27 @@ export async function enviarAudioDeVoz(
   if (vozOcupada) {
     avisar("Termine o áudio anterior primeiro.", true);
     return false;
+  }
+  const onde = await pedir<Onde | null>({ tipo: "destino" });
+  if (!onde.ok) {
+    avisar(onde.erro, true);
+    return false;
+  }
+  // o botão dizia "Anexar áudio" e a conversa à vista agora é do WhatsApp, onde o clique pode enviar
+  // direto: não faz nada, acerta o rótulo e pede outro clique
+  if (botao.textContent === ROTULO_FB && onde.dados !== "facebook") {
+    await atualizarDestino();
+    avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
+    return false;
+  }
+  if (onde.dados === "facebook") {
+    vozOcupada = true;
+    try {
+      return await anexarAudioNoFacebook(titulo, obterBytes, botao, aoPerderSessao);
+    } finally {
+      vozOcupada = false;
+      void atualizarDestino();
+    }
   }
   if (!codificaOpus()) {
     avisar("Este navegador não converte áudio para mensagem de voz. Use o Brave ou o Chrome atualizado.", true);

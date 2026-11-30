@@ -13,6 +13,9 @@ export type Pedido =
   | { tipo: "buscar"; termo: string }
   | { tipo: "respostas" }
   | { tipo: "inserir"; texto: string }
+  // Facebook (0.7.0): para qual aba vai o clique, e anexar um áudio já convertido para WAV
+  | { tipo: "destino" }
+  | { tipo: "anexarAudio"; base64: string; nome: string }
   | { tipo: "dadosVenda" }
   | { tipo: "vender"; venda: VendaRapida }
   | { tipo: "fecharPainel" }
