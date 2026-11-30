@@ -199,10 +199,10 @@ export async function historicoFluxos(db: SupabaseClient): Promise<Resposta<Hist
 
 // O "Fluxos ligados" deste navegador, guardado na conta para o app mostrar (0081). Quem manda é a
 // extensão: falha aqui não muda nada no motor.
-export async function gravarInterruptor(db: SupabaseClient, ligado: boolean): Promise<void> {
+export async function gravarInterruptor(db: SupabaseClient, ligado: boolean, dispositivo: string): Promise<void> {
   const dono = await logado(db);
   if (!dono) return;
-  const { error } = await db.from("fluxo_interruptor").upsert({ owner_id: dono, ligado }, { onConflict: "owner_id" });
+  const { error } = await db.from("fluxo_interruptor").upsert({ owner_id: dono, dispositivo, ligado }, { onConflict: "owner_id,dispositivo" });
   if (error) throw error;
 }
 

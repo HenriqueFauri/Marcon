@@ -9,7 +9,7 @@
 //    na conversa que o motor pediu (só contato ou grupo; nunca status, lista ou canal) sem marcar a
 //    conversa como lida; "mensagensDesde" diz se o cliente respondeu e se o dono escreveu enquanto a página estava fechada.
 // Não guarda mensagens, não fala com servidor nenhum.
-import { lerMensagensDesde, numeroDoLid, passaAdiante, salvoDoContato, type EntradaLid } from "./regras-aba.ts";
+import { lerMensagensDesde, lidDoNumero, numeroDoLid, passaAdiante, salvoDoContato, type EntradaLid } from "./regras-aba.ts";
 
 type ConteudoAuto =
   | { tipo: "texto"; texto: string }
@@ -63,6 +63,16 @@ interface Wpp {
 }
 
 const pnDoLid = new Map<string, string>();
+const lidDoPn = new Map<string, string>();
+
+// O @lid de um número@c.us (getPnLidEntry aceita os dois). Só guarda o que o WhatsApp deu.
+async function lidDa(w: Wpp, conversa: string): Promise<string | undefined> {
+  if (!lidDoPn.has(conversa)) {
+    const lid = lidDoNumero(await w.contact?.getPnLidEntry?.(conversa).catch(() => undefined));
+    if (lid) lidDoPn.set(conversa, lid);
+  }
+  return lidDoPn.get(conversa);
+}
 
 // A mesma pessoa aparece como número@c.us ou como @lid: a chave é o número quando dá para saber
 // Só guarda o número que o WhatsApp deu; sem ele (erro ou ainda não sabe), pergunta de novo na próxima
@@ -125,11 +135,13 @@ async function avisarMensagem(w: Wpp, m: MsgWpp) {
     nome = c?.formattedName || c?.pushname || nome;
   }
   const chave = CONTATO.test(conversa) ? await chaveDa(w, conversa, entrada) : conversa;
+  // conversa em número: o @lid da mesma pessoa vai junto, como apelido (o motor acha a execução por ele)
+  const apelido = conversa.endsWith("@c.us") ? await lidDa(w, conversa) : undefined;
   window.postMessage(
     {
       fonte: "marcon-pagina",
       evento: "mensagem",
-      mensagem: { id: String(m.id._serialized ?? ""), conversa, chave, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000, tipo: String(m.type ?? "") },
+      mensagem: { id: String(m.id._serialized ?? ""), conversa, chave, apelido, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000, tipo: String(m.type ?? "") },
     },
     location.origin,
   );

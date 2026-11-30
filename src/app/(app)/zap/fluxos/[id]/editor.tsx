@@ -35,6 +35,7 @@ import {
   ROTULO_ESTADO,
   ROTULO_NO,
   idNovo,
+  mudarLigadoDoEditor,
   novoNo,
   resumoDoNo,
   saidasDoNo,
@@ -289,17 +290,18 @@ function Editor({
     });
   }
 
+  // a regra (salvar antes, voltar se falhar) vive em src/lib/fluxos.ts e tem teste
   function mudarLigado(v: boolean) {
-    setAtivo(v);
-    const fazer = () =>
-      ligar.run(() => ligarFluxo(fluxo.id, v), {
-        onSuccess: () => router.refresh(),
-        onError: () => setAtivo(!v),
-      });
-    // ligado confere o que está salvo: salva antes
-    // salvar falhou: o interruptor volta (nunca fica "Ligado" sem ter ligado)
-    if (v && mudou) gravar(fazer, () => setAtivo(!v));
-    else fazer();
+    mudarLigadoDoEditor(v, {
+      mudou,
+      setAtivo,
+      gravar,
+      ligar: (valor, seFalhar) =>
+        ligar.run(() => ligarFluxo(fluxo.id, valor), {
+          onSuccess: () => router.refresh(),
+          onError: () => seFalhar(),
+        }),
+    });
   }
 
   const ligacoesComSeta = useMemo(

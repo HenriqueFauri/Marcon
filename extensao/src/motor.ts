@@ -45,6 +45,8 @@ export interface MensagemRecebida {
   // a mesma pessoa pode aparecer como número@c.us ou como @lid: a página manda a chave única
   // (o número quando dá para saber); sem ela, vale a própria conversa
   chave?: string;
+  // o @lid da mesma pessoa quando a conversa é número@c.us (a página manda quando o WhatsApp sabe)
+  apelido?: string;
   nome: string;
   texto: string;
   deMim: boolean;
@@ -107,6 +109,7 @@ export interface Execucao {
   fluxoTitulo: string;
   conversa: string;
   chave?: string; // chave única da pessoa (ver MensagemRecebida.chave)
+  apelido?: string; // o @lid da pessoa, quando a execução começou no número
   nome: string;
   grafo: Grafo; // cópia do fluxo de quando começou: editar o fluxo não muda o que já está rodando
   no: string;
@@ -313,8 +316,18 @@ export class Motor {
     // do cliente, só conteúdo começa ou responde (sem tipo, não); minha, tudo pausa menos aviso do sistema
     if (m.deMim ? ehAvisoDoSistema(m.tipo) : !ehMensagemDeConteudo(m.tipo)) return;
     const chave = m.chave || m.conversa;
-    // pela chave e, se a chave mudou (o número do @lid apareceu depois), pela própria conversa
-    const atual = this.porConversa(chave) ?? this.porConversa(m.conversa);
+    // pela chave; se a chave mudou (o número do @lid apareceu depois), pela conversa; e pelo apelido @lid
+    const atual = this.porConversa(chave) ?? this.porConversa(m.conversa) ?? (m.apelido ? this.porConversa(m.apelido) : undefined);
+    if (atual && !atual.apelido && m.apelido && atual.conversa === m.conversa) atual.apelido = m.apelido;
+
+    // Falha fechada: mensagem minha num @lid sem número conhecido e sem execução achada pode ser a mesma
+    // pessoa de uma execução que começou no número e não tem apelido conhecido: pausa essas.
+    if (m.deMim && !atual && m.conversa.endsWith("@lid") && chave === m.conversa) {
+      for (const e of [...this.estado.execucoes]) {
+        if (e.estado !== "pausada" && e.conversa.endsWith("@c.us") && !e.apelido) await this.pausar(e, agora);
+      }
+      return;
+    }
 
     if (m.deMim) {
       if (!atual || atual.estado === "pausada") return;
@@ -356,7 +369,11 @@ export class Motor {
 
   // pela chave única da pessoa (ou pela conversa, para o Parar e o Retomar do painel)
   private porConversa(chaveOuConversa: string) {
-    return this.estado.execucoes.find((e) => (e.chave ?? e.conversa) === chaveOuConversa) ?? this.estado.execucoes.find((e) => e.conversa === chaveOuConversa);
+    return (
+      this.estado.execucoes.find((e) => (e.chave ?? e.conversa) === chaveOuConversa) ??
+      this.estado.execucoes.find((e) => e.conversa === chaveOuConversa) ??
+      this.estado.execucoes.find((e) => e.apelido === chaveOuConversa)
+    );
   }
   private porId(id: string) {
     return this.estado.execucoes.find((e) => e.id === id);
@@ -378,6 +395,7 @@ export class Motor {
         fluxoTitulo: f.titulo,
         conversa: m.conversa,
         chave,
+        apelido: m.apelido,
         nome: (m.nome || "Conversa").slice(0, 80),
         grafo,
         no: ini.id,

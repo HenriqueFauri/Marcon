@@ -152,7 +152,7 @@ function quando(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 }
 
-export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; desde: string } | null; agora: number }) {
+export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; atualizadoEm: string }[]; agora: number }) {
   const router = useRouter();
   const fav = useAction();
   const [busca, setBusca] = useState("");
@@ -193,7 +193,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
   );
 
   // o interruptor geral fica na extensão; aqui só aparece. Sem informação recente, "Não sei".
-  const estadoExt = estadoDoInterruptor(extensao ? { ligado: extensao.ligado, atualizadoEm: extensao.desde } : null, agora);
+  const estadoExt = estadoDoInterruptor(extensao, agora);
   const naExtensao = (
     <Grupo
       titulo="Na extensão"

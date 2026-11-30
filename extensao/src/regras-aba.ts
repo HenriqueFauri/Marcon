@@ -18,7 +18,14 @@ const CONTATO_PN = /^[0-9]{5,20}@c\.us$/;
 
 export interface EntradaLid {
   phoneNumber?: { _serialized?: string };
+  lid?: { _serialized?: string };
   contact?: { name?: string; syncToAddressbook?: boolean };
+}
+
+// O @lid de um número (para achar a execução que começou no número quando a pessoa aparece como @lid)
+export function lidDoNumero(e: EntradaLid | undefined): string | null {
+  const lid = e?.lid?._serialized;
+  return typeof lid === "string" && /^[0-9]{5,20}@lid$/.test(lid) ? lid : null;
 }
 
 // O número de um @lid, só quando o WhatsApp deu um número válido
@@ -28,12 +35,12 @@ export function numeroDoLid(e: EntradaLid | undefined): string | null {
 }
 
 // Contato salvo? true, false ou null (não dá para saber). No @lid o "isMyContact" do modelo não é
-// confiável: vale só a agenda (nome salvo ou syncToAddressbook) pela entrada do getPnLidEntry, e nunca
-// "não salvo" com certeza.
+// confiável e o "name" pode ser o do perfil: vale só o campo de agenda explícito (syncToAddressbook) da
+// entrada do getPnLidEntry, e nunca "não salvo" com certeza.
 export function salvoDoContato(conversa: string, modelo: { isMyContact?: unknown } | undefined, entradaLid: EntradaLid | undefined): boolean | null {
   if (conversa.endsWith("@lid")) {
     const c = entradaLid?.contact;
-    if (c && ((typeof c.name === "string" && c.name.trim()) || c.syncToAddressbook === true)) return true;
+    if (c?.syncToAddressbook === true) return true;
     return null;
   }
   return typeof modelo?.isMyContact === "boolean" ? modelo.isMyContact : null;

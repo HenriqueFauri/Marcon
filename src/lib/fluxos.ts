@@ -494,17 +494,41 @@ export function ehAvisoDoSistema(tipo: string | undefined): boolean {
   return typeof tipo === "string" && AVISOS_DO_SISTEMA.includes(tipo);
 }
 
-// "Fluxos ligados" da extensão, como o app mostra: só "Sim" ou "Não" com informação recente (a extensão
-// regrava a cada 10 minutos com a aba aberta). Velho ou ausente: "Não sei".
+// "Fluxos ligados" da extensão, como o app mostra. Cada navegador grava a sua linha (0083) e regrava a
+// cada 10 minutos com o WhatsApp Web aberto. "Sim" se algum navegador recente diz Sim; "Não" só se todos
+// os recentes dizem Não; "Não sei" quando não há informação recente.
 export const VALIDADE_INTERRUPTOR_MS = 30 * 60 * 1000;
 export function estadoDoInterruptor(
-  linha: { ligado: boolean; atualizadoEm: string } | null,
+  linhas: { ligado: boolean; atualizadoEm: string }[],
   agora: number,
 ): { tipo: "sim" | "nao" | "nao-sei"; desde: string | null; ultimo: boolean | null } {
-  if (!linha) return { tipo: "nao-sei", desde: null, ultimo: null };
-  const idade = agora - new Date(linha.atualizadoEm).getTime();
-  if (!Number.isFinite(idade) || idade > VALIDADE_INTERRUPTOR_MS) return { tipo: "nao-sei", desde: linha.atualizadoEm, ultimo: linha.ligado };
-  return { tipo: linha.ligado ? "sim" : "nao", desde: linha.atualizadoEm, ultimo: linha.ligado };
+  const comHora = linhas
+    .map((l) => ({ ...l, ms: new Date(l.atualizadoEm).getTime() }))
+    .filter((l) => Number.isFinite(l.ms))
+    .sort((a, b) => b.ms - a.ms);
+  const recentes = comHora.filter((l) => agora - l.ms <= VALIDADE_INTERRUPTOR_MS);
+  const ligado = recentes.find((l) => l.ligado);
+  if (ligado) return { tipo: "sim", desde: ligado.atualizadoEm, ultimo: true };
+  if (recentes.length > 0) return { tipo: "nao", desde: recentes[0].atualizadoEm, ultimo: false };
+  const ultimo = comHora[0];
+  return { tipo: "nao-sei", desde: ultimo?.atualizadoEm ?? null, ultimo: ultimo ? ultimo.ligado : null };
+}
+
+// O interruptor "Ligado" do editor: liga só o que está salvo (salva antes, se mudou) e volta a desligado
+// quando salvar ou ligar falha. Nunca fica "Ligado" sem ter ligado.
+export function mudarLigadoDoEditor(
+  v: boolean,
+  p: {
+    mudou: boolean;
+    setAtivo: (v: boolean) => void;
+    gravar: (depois: () => void, seFalhar: () => void) => void;
+    ligar: (v: boolean, seFalhar: () => void) => void;
+  },
+) {
+  p.setAtivo(v);
+  const fazer = () => p.ligar(v, () => p.setAtivo(!v));
+  if (v && p.mudou) p.gravar(fazer, () => p.setAtivo(!v));
+  else fazer();
 }
 
 // Dia da semana e minuto do dia no fuso do Brasil (o mesmo do app)

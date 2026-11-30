@@ -203,11 +203,12 @@ try {
   });
 
   await caso("0081: o interruptor geral fica na conta, só para o dono", async () => {
-    await gravarInterruptor(A, true);
-    const { data: a1 } = await A.from("fluxo_interruptor").select("ligado").maybeSingle();
+    const disp = randomUUID();
+    await gravarInterruptor(A, true, disp);
+    const { data: a1 } = await A.from("fluxo_interruptor").select("ligado").eq("dispositivo", disp).maybeSingle();
     assert.equal(a1?.ligado, true);
-    await gravarInterruptor(A, false);
-    const { data: a2 } = await A.from("fluxo_interruptor").select("ligado").maybeSingle();
+    await gravarInterruptor(A, false, disp);
+    const { data: a2 } = await A.from("fluxo_interruptor").select("ligado").eq("dispositivo", disp).maybeSingle();
     assert.equal(a2?.ligado, false);
     const { data: b } = await B.from("fluxo_interruptor").select("owner_id");
     assert.equal((b ?? []).length, 0, "B leu o interruptor de A");

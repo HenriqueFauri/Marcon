@@ -656,3 +656,49 @@ test("outra aba usou 'Usar aqui' (conexão fora do MAIN): não envia, pausa, e n
   assert.deepEqual(s.wa.textos(C1), ["um", "dois"]);
   assert.deepEqual(s.wa.textos(C2), []);
 });
+
+test("começou no número com o @lid como apelido: mensagem minha pelo @lid acha e pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C1), apelido: lid });
+  await s.relogio.passar(1000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", lid)); // sem número: chave = o próprio @lid
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["um"]);
+});
+
+test("falha fechada: mensagem minha num @lid desconhecido pausa as execuções em número sem apelido", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  await s.motor.receber(msgCliente(s.relogio, "preço", C1)); // sem apelido conhecido
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C2), apelido: "999999999999999@lid" }); // com apelido
+  await s.relogio.passar(8000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", "123456789012345@lid"));
+  const porConversa = Object.fromEntries(s.motor.execucoes().map((e) => [e.conversa, e.estado]));
+  assert.equal(porConversa[C1], "pausada", "a sem apelido pausa");
+  assert.equal(porConversa[C2], "esperando", "a com apelido diferente segue");
+});
+
+test("reabrir com a leitura da conversa falhando: pausa e não envia", async () => {
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const g = linhaSimples();
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(2000);
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 60_000;
+  s2.guardado.valor = structuredClone(s.guardado.valor!);
+  s2.wa.mensagensDesde = async () => {
+    throw new Error("getMessages quebrou");
+  };
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.equal(s2.wa.envios.length, 0);
+  assert.equal(m2.execucoes()[0]?.estado, "pausada");
+  assert.equal(s2.banco.estadoDa(C1), "pausada");
+});
