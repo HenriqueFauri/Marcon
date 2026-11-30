@@ -213,11 +213,11 @@ export function montar(opcoes: Opcoes = {}) {
 }
 
 export function msgCliente(relogio: RelogioFalso, texto: string, conversa = "5511999990001@c.us", extra: Partial<MensagemRecebida> = {}): MensagemRecebida {
-  return { id: `false_${conversa}_${Math.random().toString(36).slice(2)}`, conversa, nome: "Cliente", texto, deMim: false, salvo: true, em: relogio.agora(), ...extra };
+  return { id: `false_${conversa}_${Math.random().toString(36).slice(2)}`, conversa, nome: "Cliente", texto, deMim: false, salvo: true, em: relogio.agora(), tipo: "chat", ...extra };
 }
 
 export function msgMinha(relogio: RelogioFalso, texto: string, conversa = "5511999990001@c.us"): MensagemRecebida {
-  return { id: `true_${conversa}_dono${Math.random().toString(36).slice(2)}`, conversa, nome: "", texto, deMim: true, salvo: true, em: relogio.agora() };
+  return { id: `true_${conversa}_dono${Math.random().toString(36).slice(2)}`, conversa, nome: "", texto, deMim: true, salvo: true, em: relogio.agora(), tipo: "chat" };
 }
 
 // Monta um grafo em linha a partir de uma lista curta: [tipo, dados] encadeados a partir do Iniciar

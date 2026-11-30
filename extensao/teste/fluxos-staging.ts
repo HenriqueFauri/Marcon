@@ -137,7 +137,7 @@ try {
     const ativos = await fluxosAtivos(A);
     assert.ok(ativos.ok);
     await motor.abrir(true, ativos.dados.filter((x) => x.id === fluxoA));
-    await motor.receber({ id: "false_x1", conversa: CONV1, nome: "Cliente Teste", texto: "Bom dia, qual o PREÇO?", deMim: false, salvo: false, em: Date.now() });
+    await motor.receber({ id: "false_x1", conversa: CONV1, nome: "Cliente Teste", texto: "Bom dia, qual o PREÇO?", deMim: false, salvo: false, tipo: "chat", em: Date.now() });
     await espera(9000);
     assert.equal(envios.length, 2, `envios: ${envios.length}`);
     assert.ok(envios[0].texto.startsWith("Oi! Aqui é da"), envios[0].texto);
@@ -153,7 +153,7 @@ try {
     // a mesma conversa manda a palavra de novo: não recomeça (o banco lembra, mesmo sem a memória local)
     guardado = null;
     await motor.abrir(true, ativos.dados.filter((y) => y.id === fluxoA));
-    await motor.receber({ id: "false_x2", conversa: CONV1, nome: "Cliente Teste", texto: "preço?", deMim: false, salvo: false, em: Date.now() });
+    await motor.receber({ id: "false_x2", conversa: CONV1, nome: "Cliente Teste", texto: "preço?", deMim: false, salvo: false, tipo: "chat", em: Date.now() });
     await espera(3000);
     assert.equal(envios.length, 2, "recomeçou antes de 24 h");
     await motor.ligar(false);

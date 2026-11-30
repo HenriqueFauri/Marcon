@@ -1270,6 +1270,12 @@ begin
         falhas := array_append(falhas, '0081: a mesma pessoa em @lid e @c.us teve duas execuções');
       exception when unique_violation then oks := oks + 1; end;
       execute 'set local role authenticated';
+      -- a mesma conversa com outra chave (o número apareceu depois): continua uma execução só
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f2, '123456789012345@lid', '123456789012345@lid');
+        falhas := array_append(falhas, '0082: a mesma conversa teve duas execuções com chaves diferentes');
+      exception when unique_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
       begin
         insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f2, '120363000000000099@g.us', '5511444440001@c.us');
         falhas := array_append(falhas, '0081: grupo aceitou chave de outra conversa');

@@ -568,3 +568,21 @@ test("reserva recusada porque o fluxo foi desligado: encerra sem enviar", async 
   assert.equal(s.wa.envios.length, 0);
   assert.equal(s.banco.execucoes[0].motivo, MOTIVO.fluxoDesligado);
 });
+
+test("a chave muda depois de recarregar (o número do @lid apareceu): o dono escrevendo ainda pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber(msgCliente(s.relogio, "preço", lid)); // começou sem saber o número: chave = o próprio @lid
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgMinha(s.relogio, "eu respondo", lid), chave: C1 }); // agora a página sabe o número
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["um"]);
+});
+
+test("mensagem sem tipo não começa nem pausa (falha fechada)", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço"), tipo: undefined });
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+});

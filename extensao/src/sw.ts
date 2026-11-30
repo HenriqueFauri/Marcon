@@ -265,6 +265,8 @@ chrome.storage.onChanged.addListener((mudou, area) => {
   if (area === "local" && CHAVE_FLUXOS_LIGADOS in mudou) void selo(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);
 });
 
+let interruptorGravado: boolean | null = null;
+
 async function atenderMotor(p: PedidoMotor): Promise<Resposta> {
   switch (p.tipo) {
     case "motorFluxos":
@@ -279,6 +281,13 @@ async function atenderMotor(p: PedidoMotor): Promise<Resposta> {
       return conteudoDoNo(supabase, p.no, dadosDoEnvio, BASE_LOJA);
     case "motorMudou":
       await selo(p.ligado === true, Number(p.rodando) || 0, Number(p.pausados) || 0);
+      // o app mostra o estado guardado na conta: grava quando o motor abre ou o valor muda
+      if (interruptorGravado !== (p.ligado === true)) {
+        interruptorGravado = p.ligado === true;
+        await gravarInterruptor(supabase, interruptorGravado).catch(() => {
+          interruptorGravado = null;
+        });
+      }
       return { ok: true, dados: null };
     default:
       return { ok: false, erro: "Pedido desconhecido." };

@@ -306,9 +306,10 @@ export class Motor {
     const tipo = tipoDaConversa(m.conversa);
     if (tipo === "proibida") return; // status, lista de transmissão, canal: nunca
     // só mensagem de conteúdo (texto, foto, áudio, figurinha...): aviso do sistema não começa nem pausa
-    if (m.tipo !== undefined && !ehMensagemDeConteudo(m.tipo)) return;
+    if (!ehMensagemDeConteudo(m.tipo)) return; // sem tipo também não passa (falha fechada)
     const chave = m.chave || m.conversa;
-    const atual = this.porConversa(chave);
+    // pela chave e, se a chave mudou (o número do @lid apareceu depois), pela própria conversa
+    const atual = this.porConversa(chave) ?? this.porConversa(m.conversa);
 
     if (m.deMim) {
       if (!atual || atual.estado === "pausada") return;

@@ -124,12 +124,12 @@ async function simular(seed: number) {
       const conversa = sorte() < 0.9 ? CONTATOS[Math.floor(sorte() * CONTATOS.length)] : sorte() < 0.5 ? GRUPO : PROIBIDAS[Math.floor(sorte() * PROIBIDAS.length)];
       const texto = FRASES[Math.floor(sorte() * FRASES.length)];
       const velha = sorte() < 0.05;
-      void motor.receber({ id: `false_${++ids}`, conversa, nome: "Cliente", texto, deMim: false, salvo: sorte() < 0.7, em: velha ? relogio.agora() - 3600_000 : relogio.agora() });
+      void motor.receber({ id: `false_${++ids}`, conversa, nome: "Cliente", texto, deMim: false, salvo: sorte() < 0.7, tipo: "chat", em: velha ? relogio.agora() - 3600_000 : relogio.agora() });
     } else if (r < 0.45) {
       const rodando = motor.execucoes().filter((e) => e.estado !== "pausada");
       const conversa = rodando.length && sorte() < 0.7 ? rodando[Math.floor(sorte() * rodando.length)].conversa : CONTATOS[Math.floor(sorte() * CONTATOS.length)];
       const ativa = motor.execucoes().find((e) => e.conversa === conversa && e.estado !== "pausada");
-      void motor.receber({ id: `true_dono_${++ids}`, conversa, nome: "", texto: "deixa comigo", deMim: true, salvo: true, em: relogio.agora() });
+      void motor.receber({ id: `true_dono_${++ids}`, conversa, nome: "", texto: "deixa comigo", deMim: true, salvo: true, tipo: "chat", em: relogio.agora() });
       if (ativa) donoEscreveu.push({ conversa, em: relogio.agora() });
     } else if (r < 0.48) {
       // a página fecha em qualquer ponto: às vezes com coisa em andamento

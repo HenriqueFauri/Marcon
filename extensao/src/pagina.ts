@@ -64,15 +64,16 @@ interface Wpp {
 // Só mensagens de conteúdo seguem para o motor (as mesmas de TIPOS_DE_CONTEUDO em src/lib/fluxos.ts)
 const CONTEUDO = new Set(["chat", "image", "video", "document", "ptt", "audio", "sticker", "location", "vcard"]);
 const CONTATO_PN = /^[0-9]{5,20}@c\.us$/;
-const pnDoLid = new Map<string, string | null>();
+const pnDoLid = new Map<string, string>();
 
 // A mesma pessoa aparece como número@c.us ou como @lid: a chave é o número quando dá para saber
 async function chaveDa(w: Wpp, conversa: string): Promise<string> {
   if (!conversa.endsWith("@lid")) return conversa;
+  // só guarda o número que o WhatsApp deu; sem ele (erro ou ainda não sabe), pergunta de novo na próxima
   if (!pnDoLid.has(conversa)) {
     const e = await w.contact?.getPnLidEntry?.(conversa).catch(() => undefined);
     const pn = e?.phoneNumber?._serialized;
-    pnDoLid.set(conversa, typeof pn === "string" && CONTATO_PN.test(pn) ? pn : null);
+    if (typeof pn === "string" && CONTATO_PN.test(pn)) pnDoLid.set(conversa, pn);
   }
   return pnDoLid.get(conversa) ?? conversa;
 }
