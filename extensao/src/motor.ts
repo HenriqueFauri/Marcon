@@ -21,6 +21,7 @@ import {
   caminhoSorteado,
   ehEnvio,
   formatarDuracao,
+  ehAvisoDoSistema,
   ehMensagemDeConteudo,
   lerGrafo,
   normalizarTexto,
@@ -64,6 +65,8 @@ export interface PortaWhatsApp {
   // o que chegou enquanto a página estava fechada (melhor esforço): a primeira resposta do cliente e
   // se o dono escreveu (mensagem minha que não é do motor)
   mensagensDesde?(conversa: string, desde: number, idsDoMotor: string[]): Promise<{ cliente: string | null; dono: boolean }>;
+  // a aba ainda é a conectada ao WhatsApp (modo MAIN)? conferido logo antes de cada envio
+  conectada?(): Promise<boolean>;
 }
 
 export type RecusaInicio = "repetido" | "ocupada" | "limite" | "desligado" | "erro";
@@ -157,6 +160,7 @@ export const MOTIVO = {
   limiteExecucao: `Limite de ${LIMITE_ENVIOS_EXECUCAO} mensagens por execução.`,
   limitePassos: "O fluxo deu voltas demais.",
   fluxoDesligado: "O fluxo foi desligado ou apagado.",
+  desconectado: "O WhatsApp desta aba não estava conectado. Nada foi enviado.",
   falhaEnvio: "O WhatsApp não aceitou o envio. Nada foi reenviado.",
   semRegistro: "Não deu para registrar o envio. Nada foi enviado.",
   pausaExpirou: "Ficou pausado mais de um dia.",
@@ -306,7 +310,8 @@ export class Motor {
     const tipo = tipoDaConversa(m.conversa);
     if (tipo === "proibida") return; // status, lista de transmissão, canal: nunca
     // só mensagem de conteúdo (texto, foto, áudio, figurinha...): aviso do sistema não começa nem pausa
-    if (!ehMensagemDeConteudo(m.tipo)) return; // sem tipo também não passa (falha fechada)
+    // do cliente, só conteúdo começa ou responde (sem tipo, não); minha, tudo pausa menos aviso do sistema
+    if (m.deMim ? ehAvisoDoSistema(m.tipo) : !ehMensagemDeConteudo(m.tipo)) return;
     const chave = m.chave || m.conversa;
     // pela chave e, se a chave mudou (o número do @lid apareceu depois), pela própria conversa
     const atual = this.porConversa(chave) ?? this.porConversa(m.conversa);
@@ -518,7 +523,7 @@ export class Motor {
     const espera = this.estado.ultimoEnvio + this.intervaloMs - this.relogio.agora();
     if (espera > 0) await new Promise<void>((ok) => this.relogio.agendar(espera, ok));
     let e = this.porId(id);
-    if (!e || e.estado !== "rodando" || !this.ligado) return false;
+    if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return false;
     if (e.enviados >= LIMITE_ENVIOS_EXECUCAO) {
       await this.encerrar(e, "interrompida", MOTIVO.limiteExecucao);
       return false;
@@ -526,7 +531,7 @@ export class Motor {
 
     const conteudo = await this.banco.conteudo(no).catch(() => null);
     e = this.porId(id);
-    if (!e || e.estado !== "rodando" || !this.ligado) return false;
+    if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return false;
     const rotulo = ROTULO_NO[no.tipo];
     if (!conteudo) {
       // item apagado ou sem dado: o passo sai, como na sequência
@@ -535,6 +540,7 @@ export class Motor {
     }
 
     // 1) marca o envio como começado (se a página recarregar agora, não reenvia)
+    if (this.fechado) return false;
     e.enviando = no.id;
     await this.gravar();
     // 2) registra no banco: limites do dia, da execução e intervalo
@@ -568,6 +574,25 @@ export class Motor {
     const depois = this.porId(id);
     if (!depois || depois.estado !== "rodando" || !this.ligado || this.fechado) {
       e.enviando = null;
+      this.estado.ultimoEnvio = this.relogio.agora(); // a reserva conta como envio no intervalo
+      await this.gravar();
+      return false;
+    }
+    // 2c) a aba ainda é a conectada? (outra aba pode ter usado "Usar aqui"). Sem certeza, não envia:
+    // a conversa fica pausada para o dono decidir; nada fica na fila para sair depois.
+    const conectada = this.wa.conectada ? await this.wa.conectada().catch(() => false) : true;
+    const aindaRodando = this.porId(id);
+    if (!conectada || !aindaRodando || aindaRodando.estado !== "rodando" || !this.ligado || this.fechado) {
+      e.enviando = null;
+      this.estado.ultimoEnvio = this.relogio.agora();
+      if (!conectada && aindaRodando && aindaRodando.estado === "rodando" && !this.fechado) {
+        this.cancelar(aindaRodando.id);
+        aindaRodando.estado = "pausada";
+        aindaRodando.pausadaEm = this.relogio.agora();
+        aindaRodando.acordarEm = null;
+        this.anotar(aindaRodando, "Pausado: WhatsApp desconectado nesta aba");
+        await this.banco.atualizar(aindaRodando.id, { estado: "pausada", no: aindaRodando.no, passo: aindaRodando.ultimoPasso, motivo: MOTIVO.desconectado }).catch(() => {});
+      }
       await this.gravar();
       return false;
     }

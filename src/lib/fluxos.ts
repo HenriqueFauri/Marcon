@@ -487,6 +487,26 @@ export function ehMensagemDeConteudo(tipo: string | undefined): boolean {
   return typeof tipo === "string" && TIPOS_DE_CONTEUDO.includes(tipo);
 }
 
+// Mensagem minha pausa o fluxo em qualquer tipo (vídeo redondo, enquete, produto, tipo novo...), menos
+// os avisos do sistema. Sem tipo, pausa (falha fechada).
+export const AVISOS_DO_SISTEMA = ["e2e_notification", "notification_template", "gp2", "protocol", "ciphertext", "call_log"];
+export function ehAvisoDoSistema(tipo: string | undefined): boolean {
+  return typeof tipo === "string" && AVISOS_DO_SISTEMA.includes(tipo);
+}
+
+// "Fluxos ligados" da extensão, como o app mostra: só "Sim" ou "Não" com informação recente (a extensão
+// regrava a cada 10 minutos com a aba aberta). Velho ou ausente: "Não sei".
+export const VALIDADE_INTERRUPTOR_MS = 30 * 60 * 1000;
+export function estadoDoInterruptor(
+  linha: { ligado: boolean; atualizadoEm: string } | null,
+  agora: number,
+): { tipo: "sim" | "nao" | "nao-sei"; desde: string | null; ultimo: boolean | null } {
+  if (!linha) return { tipo: "nao-sei", desde: null, ultimo: null };
+  const idade = agora - new Date(linha.atualizadoEm).getTime();
+  if (!Number.isFinite(idade) || idade > VALIDADE_INTERRUPTOR_MS) return { tipo: "nao-sei", desde: linha.atualizadoEm, ultimo: linha.ligado };
+  return { tipo: linha.ligado ? "sim" : "nao", desde: linha.atualizadoEm, ultimo: linha.ligado };
+}
+
 // Dia da semana e minuto do dia no fuso do Brasil (o mesmo do app)
 export function horaNoBrasil(agora: Date): { dia: number; minutos: number } {
   const partes = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(agora);

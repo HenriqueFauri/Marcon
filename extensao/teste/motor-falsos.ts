@@ -64,6 +64,13 @@ export class WhatsAppFalso implements PortaWhatsApp {
   eco: ((m: MensagemRecebida) => void) | null = null;
   aoComecar: ((conversa: string) => void) | null = null; // a simulação fecha a página bem aqui, às vezes
   latencia = 1; // voltas do laço que o envio leva
+  conectadaValor = true; // modo MAIN da WA-JS
+  perguntasDeConexao = 0;
+  async conectada() {
+    this.perguntasDeConexao++;
+    await tique();
+    return this.conectadaValor;
+  }
   private n = 0;
   private relogio: RelogioFalso;
   constructor(relogio: RelogioFalso) {
@@ -163,8 +170,14 @@ export class BancoFalso implements PortaBanco {
     this.reservas.push({ execucaoId: e.execucaoId, noId: e.noId, em: this.relogio.agora() });
     return { ok: true as const };
   }
+  segurarConteudo: Promise<void> | null = null;
+  conteudoComecou: (() => void) | null = null;
   async conteudo(no: No): Promise<Conteudo | null> {
     await tique();
+    if (this.segurarConteudo) {
+      this.conteudoComecou?.();
+      await this.segurarConteudo;
+    }
     switch (no.tipo) {
       case "texto":
         return { tipo: "texto", texto: no.dados.texto.replace("{negocio}", "Loja Teste") };

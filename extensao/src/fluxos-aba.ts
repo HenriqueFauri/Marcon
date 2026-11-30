@@ -12,6 +12,7 @@ import { deBase64, paraBase64 } from "./base64.ts";
 import type { ConteudoBruto } from "./fluxos-db.ts";
 import type { PedidoMotor, Resposta, RetratoMotor } from "./mensagens.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
+import { tentarSemDesistir, vistoDaPagina } from "./regras-aba.ts";
 
 const CHAVE_ESTADO = "marcon_fluxos_estado";
 
@@ -34,10 +35,13 @@ const whatsapp: PortaWhatsApp = {
     const r = await falarComPagina("enviarAuto", { conversa, conteudo: c }, 90000);
     return r.ok ? { ok: true, id: r.idMensagem } : { ok: false, motivo: r.motivo };
   },
+  async conectada() {
+    return (await modoDaPagina()) === "MAIN";
+  },
   async mensagensDesde(conversa: string, desde: number, idsDoMotor: string[]) {
     const r = await falarComPagina("mensagensDesde", { conversa, desde, ignorar: idsDoMotor }, 8000);
     // sem resposta da página, na dúvida o dono escreveu: pausa (nunca manda por cima)
-    return r.ok ? { cliente: r.texto ?? null, dono: r.dono === true } : { cliente: null, dono: true };
+    return vistoDaPagina(r);
   },
 };
 
@@ -120,18 +124,18 @@ async function carregarFluxos(): Promise<FluxoAtivo[]> {
 // A página só passa mensagens adiante quando o interruptor está ligado. Espera a WA-JS ficar pronta,
 // sem desistir: tenta de novo com espera crescente (2 s, 4 s... até 1 minuto).
 async function ajustarEscuta() {
-  let espera = 2000;
-  for (;;) {
-    if (!motor) return;
-    const r = await falarComPagina("escutar", { ligado }, 5000);
-    if (r.ok) {
-      escutando = r.escutando === true;
-      avisarMudanca();
-      return;
-    }
-    await new Promise((ok) => setTimeout(ok, espera));
-    espera = Math.min(60000, espera * 2);
-  }
+  await tentarSemDesistir(
+    async () => {
+      const r = await falarComPagina("escutar", { ligado }, 5000);
+      if (r.ok) {
+        escutando = r.escutando === true;
+        avisarMudanca();
+      }
+      return r.ok;
+    },
+    (ms) => new Promise((ok) => setTimeout(ok, ms)),
+    () => motor !== null,
+  );
 }
 
 function aoMensagem(ev: MessageEvent) {
@@ -174,8 +178,12 @@ async function rodarMotor(): Promise<void> {
     window.addEventListener("message", aoMensagem);
     // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos e no botão Atualizar
     setInterval(() => void recarregarFluxos(), 2 * 60 * 1000);
-    // pausado há mais de um dia encerra, mesmo com a aba aberta por dias
-    setInterval(() => void motor?.varrer(), 10 * 60 * 1000);
+    // pausado há mais de um dia encerra, mesmo com a aba aberta por dias; e o estado do "Fluxos ligados"
+    // é informado de novo à conta (o app só mostra Sim ou Não com informação recente)
+    setInterval(() => {
+      void motor?.varrer();
+      avisarMudanca();
+    }, 10 * 60 * 1000);
     chrome.storage.onChanged.addListener((mudou, area) => {
       if (area !== "local" || !(CHAVE_FLUXOS_LIGADOS in mudou)) return;
       void mudarLigado(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);

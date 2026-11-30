@@ -5,6 +5,10 @@ import { ListaFluxos, type FluxoDaLista } from "./lista";
 
 export const metadata: Metadata = { title: "Fluxos" };
 
+function agoraNoServidor() {
+  return Date.now();
+}
+
 function seteDiasAtras() {
   return new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
 }
@@ -36,6 +40,7 @@ export default async function FluxosPage({ searchParams }: PageProps<"/zap/fluxo
     <ListaFluxos
       fluxos={((fluxos ?? []) as Omit<FluxoDaLista, "execucoes7d">[]).map((f) => ({ ...f, execucoes7d: vezes.get(f.id) ?? 0 }))}
       criar={!!sp.novo}
+      agora={agoraNoServidor()}
       extensao={interruptor ? { ligado: !!interruptor.ligado, desde: interruptor.atualizado_em as string } : null}
     />
   );

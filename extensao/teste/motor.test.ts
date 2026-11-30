@@ -521,7 +521,6 @@ test("aviso do sistema não começa fluxo nem pausa", async () => {
   await s.motor.receber({ ...msgCliente(s.relogio, "preço"), tipo: "chat" });
   await s.relogio.passar(1000);
   await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "notification_template" });
-  await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "revoked" });
   await s.relogio.passar(60_000);
   assert.deepEqual(s.wa.textos(C1), ["um", "dois"]);
   assert.deepEqual(s.wa.textos(C2), []);
@@ -585,4 +584,75 @@ test("mensagem sem tipo não começa nem pausa (falha fechada)", async () => {
   await s.motor.receber({ ...msgCliente(s.relogio, "preço"), tipo: undefined });
   await s.relogio.passar(10_000);
   assert.equal(s.wa.envios.length, 0);
+});
+
+test("dono manda vídeo redondo, enquete ou produto: pausa; aviso do sistema não", async () => {
+  for (const tipo of ["ptv", "poll_creation", "product"]) {
+    const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+    await s.motor.receber(msgCliente(s.relogio, "preço"));
+    await s.relogio.passar(1000);
+    await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "e2e_notification" });
+    assert.equal(s.motor.execucoes()[0].estado, "esperando", "aviso do sistema pausou");
+    await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo });
+    assert.equal(s.motor.execucoes()[0].estado, "pausada", tipo);
+    await s.relogio.passar(60_000);
+    assert.deepEqual(s.wa.textos(), ["um"], tipo);
+  }
+});
+
+test("mensagem minha sem tipo pausa (falha fechada)", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgMinha(s.relogio, "x"), tipo: undefined });
+  assert.equal(s.motor.execucoes()[0].estado, "pausada");
+});
+
+test("começou pela chave do número e depois chega só pelo @lid (sem número): acha e pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", lid), chave: C1 });
+  await s.relogio.passar(1000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", lid)); // a página não conseguiu o número desta vez
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+});
+
+test("a aba fecha enquanto busca o conteúdo: nada sai", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }]));
+  let soltar!: () => void;
+  s.banco.segurarConteudo = new Promise<void>((ok) => (soltar = ok));
+  const comecou = new Promise<void>((ok) => (s.banco.conteudoComecou = ok));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await comecou;
+  s.motor.fecharSemEncerrar();
+  s.banco.segurarConteudo = null;
+  soltar();
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.banco.reservas.length, 0, "nem registrou");
+});
+
+test("a aba fecha enquanto o banco registra o envio: nada sai", async () => {
+  const s = await comReservaSegura(async (x) => x.motor.fecharSemEncerrar());
+  assert.equal(s.wa.envios.length, 0);
+});
+
+test("outra aba usou 'Usar aqui' (conexão fora do MAIN): não envia, pausa, e nada fica na fila", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["texto", { texto: "dois" }]));
+  s.wa.conectadaValor = false;
+  await s.motor.receber(msgCliente(s.relogio, "preço", C1));
+  await s.motor.receber(msgCliente(s.relogio, "preço", C2));
+  await s.relogio.passar(30_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.ok(s.wa.perguntasDeConexao >= 2, "conferiu antes de cada envio");
+  assert.deepEqual(s.motor.execucoes().map((e) => e.estado), ["pausada", "pausada"]);
+  assert.equal(s.banco.execucoes[0].motivo, MOTIVO.desconectado);
+  // a conexão volta: nada sai sozinho (a fila não guardou envio); só com Retomar
+  s.wa.conectadaValor = true;
+  await s.relogio.passar(120_000);
+  assert.equal(s.wa.envios.length, 0);
+  await s.motor.retomar(C1);
+  await s.relogio.passar(30_000);
+  assert.deepEqual(s.wa.textos(C1), ["um", "dois"]);
+  assert.deepEqual(s.wa.textos(C2), []);
 });

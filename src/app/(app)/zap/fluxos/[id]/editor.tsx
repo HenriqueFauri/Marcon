@@ -409,6 +409,7 @@ function Editor({
                 fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
                 minZoom={0.25}
                 maxZoom={1.5}
+                proOptions={{ hideAttribution: true }}
               >
                 <Background gap={20} size={1.2} />
                 <Controls showInteractive={false} position="bottom-right" />

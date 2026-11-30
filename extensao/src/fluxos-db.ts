@@ -202,7 +202,8 @@ export async function historicoFluxos(db: SupabaseClient): Promise<Resposta<Hist
 export async function gravarInterruptor(db: SupabaseClient, ligado: boolean): Promise<void> {
   const dono = await logado(db);
   if (!dono) return;
-  await db.from("fluxo_interruptor").upsert({ owner_id: dono, ligado }, { onConflict: "owner_id" });
+  const { error } = await db.from("fluxo_interruptor").upsert({ owner_id: dono, ligado }, { onConflict: "owner_id" });
+  if (error) throw error;
 }
 
 // Liga ou desliga um fluxo pelo painel. Ligar só se o grafo passa no validador (o mesmo do app).

@@ -9,9 +9,9 @@ import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
 import { EmptyState, Field, btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
-import { LIMITE_FLUXOS, LIMITE_TITULO_FLUXO, lerGrafo, normalizarTexto, resumoDoIniciar, validarGrafo } from "@/lib/fluxos";
+import { LIMITE_FLUXOS, LIMITE_TITULO_FLUXO, estadoDoInterruptor, lerGrafo, normalizarTexto, resumoDoIniciar, validarGrafo } from "@/lib/fluxos";
 import { apagarFluxo, criarFluxo, duplicarFluxo, favoritarFluxo, ligarFluxo } from "./actions";
-import { BarraDaLista, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
+import { BarraDaLista, BotaoFavorito, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
 
 export interface FluxoDaLista {
   id: string;
@@ -56,7 +56,7 @@ function ChaveDoFluxo({ fluxo, valido }: { fluxo: FluxoDaLista; valido: boolean 
 }
 
 // Mais ações de um fluxo da lista: Duplicar e, no fim, Apagar com confirmação (nunca lixeira na linha)
-function AcoesDoFluxo({ fluxo, fechar }: { fluxo: FluxoDaLista; fechar: () => void }) {
+function AcoesDoFluxo({ fluxo, fechar, favorito, alternarFavorito }: { fluxo: FluxoDaLista; fechar: () => void; favorito: boolean; alternarFavorito: () => void }) {
   const router = useRouter();
   const dup = useAction();
   return (
@@ -75,6 +75,16 @@ function AcoesDoFluxo({ fluxo, fechar }: { fluxo: FluxoDaLista; fechar: () => vo
             <IconDuplicar width={17} height={17} />
             Duplicar
           </RotuloAcao>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            alternarFavorito();
+            fechar();
+          }}
+          className={`${btnSecondary} w-full sm:hidden`}
+        >
+          {favorito ? "Tirar dos favoritos" : "Pôr nos favoritos"}
         </button>
         <button type="button" onClick={fechar} className={`${btnGhost} w-full`}>
           Cancelar
@@ -142,7 +152,7 @@ function quando(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 }
 
-export function ListaFluxos({ fluxos, criar, extensao }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; desde: string } | null }) {
+export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; desde: string } | null; agora: number }) {
   const router = useRouter();
   const fav = useAction();
   const [busca, setBusca] = useState("");
@@ -177,22 +187,29 @@ export function ListaFluxos({ fluxos, criar, extensao }: { fluxos: FluxoDaLista[
         {novo.aberto !== null && <NovoFluxo fechar={novo.fechar} />}
       </Modal>
       <Modal open={acoesDe !== null} onClose={() => setAcoesDe(null)} title={acoesDe?.titulo ?? "Fluxo"} folha>
-        {acoesDe && <AcoesDoFluxo fluxo={acoesDe} fechar={() => setAcoesDe(null)} />}
+        {acoesDe && <AcoesDoFluxo fluxo={acoesDe} fechar={() => setAcoesDe(null)} favorito={favorito(acoesDe)} alternarFavorito={() => alternarFavorito(acoesDe)} />}
       </Modal>
     </>
   );
 
-  // o interruptor geral fica na extensão; aqui só aparece (guardado na conta quando muda)
+  // o interruptor geral fica na extensão; aqui só aparece. Sem informação recente, "Não sei".
+  const estadoExt = estadoDoInterruptor(extensao ? { ligado: extensao.ligado, atualizadoEm: extensao.desde } : null, agora);
   const naExtensao = (
     <Grupo
       titulo="Na extensão"
       semPadding
-      rodape="O liga e desliga geral fica no painel da extensão, aba Fluxos. Sem ele ligado, nenhum fluxo responde."
+      rodape="O liga e desliga geral fica no painel da extensão, aba Fluxos. Sem ele ligado, nenhum fluxo responde. A extensão informa de 10 em 10 minutos com o WhatsApp Web aberto."
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="text-[17px] text-ink">Fluxos ligados</span>
-        <span className={`text-[15px] ${extensao?.ligado ? "font-medium text-positive" : "text-ink-muted"}`}>
-          {extensao === null ? "Nunca ligados" : extensao.ligado ? `Sim, desde ${quando(extensao.desde)}` : `Não, desde ${quando(extensao.desde)}`}
+        <span className={`text-right text-[15px] ${estadoExt.tipo === "sim" ? "font-medium text-positive" : "text-ink-muted"}`}>
+          {estadoExt.tipo === "sim"
+            ? `Sim, informado ${quando(estadoExt.desde!)}`
+            : estadoExt.tipo === "nao"
+              ? `Não, informado ${quando(estadoExt.desde!)}`
+              : estadoExt.desde
+                ? `Não sei (último: ${estadoExt.ultimo ? "Sim" : "Não"}, ${quando(estadoExt.desde)})`
+                : "Não sei"}
         </span>
       </div>
     </Grupo>
@@ -270,12 +287,13 @@ export function ListaFluxos({ fluxos, criar, extensao }: { fluxos: FluxoDaLista[
                     {` · ${gatilho}${rodou}`}
                   </>
                 }
-                favorito={favorito(f)}
-                onFavorito={() => alternarFavorito(f)}
                 onAbrir={() => router.push(`/zap/fluxos/${f.id}`)}
                 fim={
                   <>
-                    <button type="button" onClick={() => setAcoesDe(f)} aria-label={`Mais ações de ${f.titulo}`} title="Duplicar ou apagar" className={`${btnIcon} shrink-0`}>
+                    <span className="hidden sm:flex">
+                      <BotaoFavorito ligado={favorito(f)} nome={f.titulo} onMudar={() => alternarFavorito(f)} />
+                    </span>
+                    <button type="button" onClick={() => setAcoesDe(f)} aria-label={`Mais ações de ${f.titulo}`} title="Favorito, duplicar ou apagar" className={`${btnIcon} h-11 w-11 shrink-0`}>
                       <IconEllipsis width={20} height={20} />
                     </button>
                     <ChaveDoFluxo fluxo={f} valido={valido} />
