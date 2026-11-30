@@ -191,7 +191,8 @@ window.addEventListener("message", async (ev: MessageEvent) => {
       const conversa = String(p.conversa ?? "");
       if (!escutando) return responder({ ok: false, motivo: "desligado" });
       // outra aba usou "Usar aqui" (ou a conexão caiu): esta aba não envia
-      if (w.conn?.getStreamData && w.conn.getStreamData()?.mode !== "MAIN") return responder({ ok: false, motivo: "desconectado" });
+      // sem saber o modo da conexão, também não envia (falha fechada, igual ao motor)
+      if (w.conn?.getStreamData?.()?.mode !== "MAIN") return responder({ ok: false, motivo: "desconectado" });
       if (!(CONTATO.test(conversa) || GRUPO.test(conversa)) || !p.conteudo) return responder({ ok: false, motivo: "invalido" });
       return responder(await enviarAuto(w, conversa, p.conteudo));
     }
