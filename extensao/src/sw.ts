@@ -193,7 +193,7 @@ const MUDOU = "A conversa mudou. Nada foi anexado. Confira e clique de novo.";
 async function alvoDoClique(remetente: chrome.runtime.MessageSender): Promise<Alvo> {
   const d = await destinoDoClique(remetente);
   if (!d.ok) return { ok: false, mensagem: d.motivo === "sem-aba" ? mensagemDeFalhaAnexo("sem-aba") : RECUSAS[d.motivo] };
-  const r = await chrome.tabs.sendMessage(d.id, { tipo: "conversa" } satisfies PedidoAba, { frameId: 0 }).catch(() => null);
+  const r = await chrome.tabs.sendMessage(d.id, { tipo: "conversa", prazo: 1500 } satisfies PedidoAba, { frameId: 0 }).catch(() => null);
   if (d.onde === "facebook") {
     const f = r as ConversaFb | null;
     if (!f) return { ok: false, mensagem: "Recarregue a aba do Facebook (F5) e tente de novo." };

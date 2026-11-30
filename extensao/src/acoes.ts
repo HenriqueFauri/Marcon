@@ -6,6 +6,7 @@ import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
 import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
 import { lerAjustes } from "./ajustes.ts";
 import { paraWav } from "./wav.ts";
+import { TEXTO_INCERTO } from "./conversa-fb.ts";
 import type { Onde } from "./destino.ts";
 import { avisar, h } from "./ui.ts";
 
@@ -46,6 +47,12 @@ export async function inserirNaConversa(texto: string, aoPerderSessao?: (erro: s
   }
   // Plano B automático: o texto já vai para a área de transferência.
   const copiou = await copiar(texto);
+  // Facebook sem confirmação: o texto pode ter entrado. Colar por cima escreveria em dobro, então o
+  // aviso não manda colar e a sequência não avança.
+  if (r.erro === TEXTO_INCERTO) {
+    avisar(copiou ? `${r.erro} Deixei o texto copiado: cole só se ele não estiver na caixa.` : r.erro, true);
+    return false;
+  }
   avisar(copiou ? `${r.erro} Já copiei o texto: clique na caixa e cole.` : r.erro, true);
   return copiou;
 }
@@ -146,8 +153,8 @@ async function anexarAudioNoFacebook(
   aoPerderSessao?: (erro: string) => void,
 ): Promise<boolean> {
   const alvo = await alvoDeAgora();
-  if (!alvo.ok) {
-    avisar(alvo.mensagem, true);
+  if (!alvo.ok || alvo.onde !== "facebook") {
+    avisar(alvo.ok ? "A conversa à vista mudou. Nada foi anexado. Confira e clique de novo." : alvo.mensagem, true);
     return false;
   }
   rotulo("Preparando...");
@@ -229,7 +236,9 @@ export async function enviarAudioDeVoz(
   // TRAVA ANTES DE QUALQUER ESPERA: sem isso, um clique duplo manda o mesmo áudio duas vezes
   vozOcupada = true;
   const rotuloNoClique = botao.textContent;
+  // medido NO CLIQUE: a resposta do service worker pode demorar e esconder que o rótulo acabou de mudar
   const trocadoEm = Number(botao.dataset.trocadoEm ?? 0);
+  const recemTrocado = trocadoEm > 0 && Date.now() - trocadoEm < RECEM_TROCADO_MS;
   const antes = [...botao.childNodes];
   const deTexto = botao.children.length === 0;
   const rotulo = (t: string) => (deTexto ? (botao.textContent = t) : botao.classList.add("ocupado"));
@@ -243,7 +252,7 @@ export async function enviarAudioDeVoz(
     // o botão dizia "Anexar áudio" e a conversa à vista agora é do WhatsApp (onde o clique pode enviar
     // direto), ou o rótulo acabou de trocar sob o cursor: não faz nada e pede outro clique
     const dizia = rotuloNoClique === ROTULO_FB ? "facebook" : null;
-    if ((dizia === "facebook" && onde.dados !== "facebook") || (trocadoEm && Date.now() - trocadoEm < RECEM_TROCADO_MS)) {
+    if ((dizia === "facebook" && onde.dados !== "facebook") || recemTrocado) {
       avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
       return false;
     }

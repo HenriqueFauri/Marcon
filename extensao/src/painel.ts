@@ -1235,6 +1235,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     enviando = false;
     if (r.ok) {
       limparVenda();
+      canalEscolhido = false;
       campoCliente.value = "";
       telaFeita(r.dados);
       return;
@@ -1267,14 +1268,12 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
             class: "btn btn-principal",
             type: "button",
             on: {
-              click: async () => {
-                const texto = `Recibo da sua compra: ${recibo}`;
-                const r = await pedir<string>({ tipo: "inserir", texto });
-                if (r.ok) avisar(r.dados);
-                else {
-                  const copiou = await copiar(texto);
-                  avisar(copiou ? `${r.erro} Já copiei o link: clique na caixa e cole.` : r.erro, true);
-                }
+              click: async (ev) => {
+                const botao = ev.currentTarget as HTMLButtonElement;
+                if (botao.disabled) return;
+                botao.disabled = true;
+                await inserirNaConversa(`Recibo da sua compra: ${recibo}`, aoPerderSessao);
+                botao.disabled = false;
               },
             },
           },

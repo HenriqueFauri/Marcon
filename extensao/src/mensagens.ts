@@ -109,7 +109,7 @@ export interface ResultadoAnexar {
 export type PedidoAba =
   | { tipo: "inserir"; texto: string }
   | { tipo: "anexar"; arquivo: ArquivoAnexo; conversa?: string }
-  | { tipo: "conversa" }
+  | { tipo: "conversa"; prazo?: number }
   | { tipo: "caixaTemTexto" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }
   | { tipo: "alternarPainel" }

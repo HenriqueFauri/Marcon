@@ -63,7 +63,7 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
     return true;
   }
   if (pedido.tipo === "conversa") {
-    falarComPagina("conversa").then(responder);
+    falarComPagina("conversa", {}, pedido.prazo ?? 5000).then(responder);
     return true;
   }
   if (pedido.tipo === "caixaTemTexto") {

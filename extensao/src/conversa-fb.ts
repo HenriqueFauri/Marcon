@@ -17,6 +17,8 @@ const SELETOR_CAIXA = '[contenteditable="true"][role="textbox"]';
 
 export type MotivoFb = "sem-conversa" | "varias" | "layout" | "nao-entrou" | "nao-abriu" | "mudou" | "ocupado";
 
+export const TEXTO_INCERTO = "O texto pode não ter entrado. Confira a caixa.";
+
 export type Falha = { ok: false; motivo: MotivoFb };
 export type ResultadoFb = { ok: true; nome: string } | Falha;
 export type ConversaFb = { ok: true; conversa: { id: string; nome: string } } | Falha;
@@ -187,7 +189,7 @@ export function mensagemDeFalhaFb(motivo: MotivoFb, anexo: boolean): string {
         ? "Não achei o anexo da conversa. O Facebook pode ter mudado. Use Baixar e anexe pelo Facebook."
         : "Não achei a caixa da conversa. O Facebook pode ter mudado. Use Copiar e cole.";
     case "nao-entrou":
-      return "O texto pode não ter entrado. Confira a caixa antes de colar de novo.";
+      return TEXTO_INCERTO;
     case "nao-abriu":
       return "O anexo não apareceu na conversa. Confira antes de tentar de novo ou use Baixar e anexe pelo Facebook.";
     case "mudou":
