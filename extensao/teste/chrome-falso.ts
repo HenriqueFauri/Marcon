@@ -356,6 +356,13 @@ function responder(p: Pedido): unknown {
     case "arquivoMidia":
       // áudio de verdade não há aqui: um WAV curto basta para a conversão
       return { ok: true, dados: { base64: wavCurto(), mime: "audio/wav", nome: "a.wav" } };
+    // ?facebook na URL: a conversa à vista é do Facebook (anexa e quem envia é o dono)
+    case "destino":
+      return { ok: true, dados: location.search.includes("facebook") ? "facebook" : "whatsapp" };
+    case "alvo":
+      return { ok: true, dados: { ok: true, onde: location.search.includes("facebook") ? "facebook" : "whatsapp", aba: 1, conversa: "c1" } };
+    case "anexarAudio":
+      return { ok: true, dados: { anexou: true, mensagem: "Anexado na conversa. Confira e envie no Facebook." } };
     case "conversaAberta":
       return conversaFalsa ? { ok: true, dados: conversaFalsa } : { ok: false, erro: "Abra a conversa no WhatsApp e tente de novo." };
     case "enviarVoz":

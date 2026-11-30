@@ -133,6 +133,7 @@ await build({
     painel: join(aqui, "src", "painel.ts"),
     barra: join(aqui, "src", "barra.ts"),
     conteudo: join(aqui, "src", "conteudo.ts"),
+    "conteudo-fb": join(aqui, "src", "conteudo-fb.ts"),
     retorno: join(aqui, "src", "retorno.ts"),
     microfone: join(aqui, "src", "microfone.ts"),
     pagina: join(aqui, "src", "pagina.ts"),
@@ -159,7 +160,7 @@ const manifesto = {
   manifest_version: 3,
   name: cfg.nome,
   version,
-  description: "Busca produtos do Marcon e coloca texto, fotos, vídeos e documentos na conversa do WhatsApp Web; fluxos automáticos só com o interruptor ligado.",
+  description: "Coloca produtos, mensagens e arquivos do Marcon na conversa do WhatsApp Web e do Facebook. Fluxos automáticos só no WhatsApp.",
   key, // ID fixo: o mesmo em todo computador, para a URL de retorno do login não mudar
   icons: icones,
   action: { default_title: cfg.nome, default_icon: icones },
@@ -167,10 +168,12 @@ const manifesto = {
   side_panel: { default_path: "painel.html" },
   // storage: sessão própria. sidePanel: painel ao lado. identity: login com Google.
   permissions: ["storage", "sidePanel", "identity"],
-  // Só o WhatsApp Web: achar a aba para entregar o texto. Nenhum outro site.
-  host_permissions: ["https://web.whatsapp.com/*"],
+  // Só o WhatsApp Web e o Facebook (Marketplace e Mensagens): achar a aba da conversa. Nenhum outro site.
+  host_permissions: ["https://web.whatsapp.com/*", "https://www.facebook.com/*"],
   content_scripts: [
     { matches: ["https://web.whatsapp.com/*"], js: ["conteudo.js"], run_at: "document_idle" },
+    // Facebook: só o script isolado que insere e anexa. Sem WA-JS, sem mundo da página e sem fluxos.
+    { matches: ["https://www.facebook.com/*"], js: ["conteudo-fb.js"], run_at: "document_idle" },
     // mundo da página: config da WA-JS (sem telemetria), a WA-JS e a ponte do áudio de voz
     { matches: ["https://web.whatsapp.com/*"], js: ["config-wa.js", "wa.js", "pagina.js"], run_at: "document_start", world: "MAIN" },
   ],

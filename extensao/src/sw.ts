@@ -8,7 +8,7 @@ import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from
 import { dadosDaConta } from "./conta-db.ts";
 import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
-import { PEDIDOS_DO_MOTOR, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
+import { PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
 import { atualizarExecucao, conteudoDoNo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
 import { dadosDasVariaveis } from "./respostas-db.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
@@ -43,6 +43,8 @@ import {
 } from "./gestao-db.ts";
 import { mensagemDeFalhaVoz, type Conversa, type RespostaPagina } from "./voz.ts";
 import type { ArquivoAnexo } from "./base64.ts";
+import { escolherAba, RECUSAS, URL_FACEBOOK, type Destino } from "./destino.ts";
+import { mensagemDeFalhaFb, type ConversaFb, type ResultadoFb } from "./conversa-fb.ts";
 
 const armazenamento = {
   getItem: async (k: string) => ((await chrome.storage.local.get(k))[k] as string | undefined) ?? null,
@@ -175,26 +177,73 @@ async function abaDoWhatsApp(remetente: chrome.runtime.MessageSender): Promise<n
   return qualquer[0]?.id ?? null;
 }
 
-// Arquivo na prévia de anexo do WhatsApp. Quem envia é o dono, na própria prévia.
-async function anexar(arquivo: Resposta<ArquivoAnexo>, remetente: chrome.runtime.MessageSender): Promise<Resposta<ResultadoAnexar>> {
+// Para onde vai o clique do dono: a conversa à vista (WhatsApp Web ou Facebook). O painel embutido
+// e a barra de favoritos moram na aba do WhatsApp e falam sempre com ela.
+async function destinoDoClique(remetente: chrome.runtime.MessageSender): Promise<Destino> {
+  if (remetente.tab?.id && remetente.tab.url?.startsWith(WHATSAPP)) return { ok: true, id: remetente.tab.id, onde: "whatsapp" };
+  const [ativa] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const daJanela = await chrome.tabs.query({ url: [`${WHATSAPP}*`, `${URL_FACEBOOK}*`], lastFocusedWindow: true });
+  return escolherAba(ativa, daJanela);
+}
+
+const MUDOU = "A conversa mudou. Nada foi anexado. Confira e clique de novo.";
+
+// A conversa escolhida agora: aba, site e a identidade da conversa. No Facebook, sem uma conversa
+// certa não há alvo. No WhatsApp a identidade vem da WA-JS; se ela não responder, vale a aba.
+async function alvoDoClique(remetente: chrome.runtime.MessageSender): Promise<Alvo> {
+  const d = await destinoDoClique(remetente);
+  if (!d.ok) return { ok: false, mensagem: d.motivo === "sem-aba" ? mensagemDeFalhaAnexo("sem-aba") : RECUSAS[d.motivo] };
+  const r = await chrome.tabs.sendMessage(d.id, { tipo: "conversa", prazo: 1500 } satisfies PedidoAba, { frameId: 0 }).catch(() => null);
+  if (d.onde === "facebook") {
+    const f = r as ConversaFb | null;
+    if (!f) return { ok: false, mensagem: "Recarregue a aba do Facebook (F5) e tente de novo." };
+    if (!f.ok) return { ok: false, mensagem: mensagemDeFalhaFb(f.motivo, true) };
+    return { ok: true, onde: "facebook", aba: d.id, conversa: f.conversa.id };
+  }
+  const w = r as RespostaPagina | null;
+  return { ok: true, onde: "whatsapp", aba: d.id, conversa: (w?.ok ? w.conversa?.id : null) ?? null };
+}
+
+// Arquivo na prévia de anexo da conversa escolhida NO CLIQUE. Baixar o arquivo leva tempo: se nesse
+// meio tempo a aba ou a conversa mudou, nada é anexado. Quem envia é o dono, na própria prévia.
+async function anexar(arquivo: Resposta<ArquivoAnexo>, alvo: Alvo, remetente: chrome.runtime.MessageSender): Promise<Resposta<ResultadoAnexar>> {
   if (!arquivo.ok) return arquivo;
-  const aba = await abaDoWhatsApp(remetente);
-  if (!aba) return { ok: true, dados: { anexou: false, mensagem: mensagemDeFalhaAnexo("sem-aba"), arquivo: arquivo.dados } };
+  const naoFoi = (mensagem: string): Resposta<ResultadoAnexar> => ({ ok: true, dados: { anexou: false, mensagem, arquivo: arquivo.dados } });
+  if (!alvo?.ok) return naoFoi(alvo?.mensagem ?? MUDOU);
+  const agora = await alvoDoClique(remetente);
+  if (!agora.ok) return naoFoi(agora.mensagem);
+  if (agora.onde !== alvo.onde || agora.aba !== alvo.aba || agora.conversa !== alvo.conversa) return naoFoi(MUDOU);
+  const aba = alvo.aba;
+  if (alvo.onde === "facebook") {
+    try {
+      const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados, conversa: alvo.conversa ?? "" } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
+      if (!r?.ok) return naoFoi(mensagemDeFalhaFb(r?.motivo ?? "nao-abriu", true));
+      await chrome.tabs.update(aba, { active: true });
+      const com = r.nome ? ` com ${r.nome}` : "";
+      return { ok: true, dados: { anexou: true, mensagem: `Anexado na conversa${com}. Confira e envie no Facebook.` } };
+    } catch {
+      return naoFoi("Recarregue a aba do Facebook (F5) e tente de novo.");
+    }
+  }
   try {
     const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados } satisfies PedidoAba, { frameId: 0 })) as ResultadoAnexo;
     if (r?.ok) {
       await chrome.tabs.update(aba, { active: true });
       return { ok: true, dados: { anexou: true, mensagem: "Arquivo na prévia do WhatsApp. Confira e envie." } };
     }
-    return { ok: true, dados: { anexou: false, mensagem: mensagemDeFalhaAnexo(r?.motivo ?? "nao-abriu"), arquivo: arquivo.dados } };
+    return naoFoi(mensagemDeFalhaAnexo(r?.motivo ?? "nao-abriu"));
   } catch {
-    return { ok: true, dados: { anexou: false, mensagem: "Recarregue a aba do WhatsApp (F5) e tente de novo.", arquivo: arquivo.dados } };
+    return naoFoi("Recarregue a aba do WhatsApp (F5) e tente de novo.");
   }
 }
 
 // Áudio de voz: primeiro o nome da conversa aberta (o painel pede confirmação com ele), depois UM
 // envio, só se a conversa ainda é a confirmada. Quem manda é o clique do dono no painel.
 async function conversaAberta(remetente: chrome.runtime.MessageSender): Promise<Resposta<Conversa & { rascunho: boolean }>> {
+  // voz com envio direto é só do WhatsApp: com o Facebook à vista, nada é mandado para outra aba
+  const d = await destinoDoClique(remetente);
+  if (d.ok && d.onde !== "whatsapp") return { ok: false, erro: "No Facebook o áudio é anexado e quem envia é você." };
+  if (!d.ok && d.motivo !== "sem-aba") return { ok: false, erro: RECUSAS[d.motivo] };
   const aba = await abaDoWhatsApp(remetente);
   if (!aba) return { ok: false, erro: mensagemDeFalhaVoz("sem-aba") };
   try {
@@ -211,6 +260,9 @@ async function conversaAberta(remetente: chrome.runtime.MessageSender): Promise<
 const LIMITE_VOZ_BASE64 = 8 * 1024 * 1024;
 async function enviarVoz(conversa: string, base64: string, remetente: chrome.runtime.MessageSender): Promise<Resposta<string>> {
   if (!conversa || !base64 || base64.length > LIMITE_VOZ_BASE64) return { ok: false, erro: mensagemDeFalhaVoz("audio-invalido") };
+  const d = await destinoDoClique(remetente);
+  if (d.ok && d.onde !== "whatsapp") return { ok: false, erro: "A conversa à vista mudou. Nada foi enviado." };
+  if (!d.ok && d.motivo !== "sem-aba") return { ok: false, erro: RECUSAS[d.motivo] };
   const aba = await abaDoWhatsApp(remetente);
   if (!aba) return { ok: false, erro: mensagemDeFalhaVoz("sem-aba") };
   try {
@@ -223,7 +275,20 @@ async function enviarVoz(conversa: string, base64: string, remetente: chrome.run
 }
 
 async function inserir(texto: string, remetente: chrome.runtime.MessageSender): Promise<Resposta<string>> {
-  const aba = await abaDoWhatsApp(remetente);
+  const d = await destinoDoClique(remetente);
+  if (!d.ok && d.motivo !== "sem-aba") return { ok: false, erro: RECUSAS[d.motivo] };
+  if (d.ok && d.onde === "facebook") {
+    try {
+      const r = (await chrome.tabs.sendMessage(d.id, { tipo: "inserir", texto } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
+      if (!r?.ok) return { ok: false, erro: mensagemDeFalhaFb(r?.motivo ?? "nao-entrou", false) };
+      await chrome.tabs.update(d.id, { active: true });
+      const com = r.nome ? ` da conversa com ${r.nome}` : "";
+      return { ok: true, dados: `Texto na caixa${com}. Revise e envie.` };
+    } catch {
+      return { ok: false, erro: "Recarregue a aba do Facebook (F5) e tente de novo." };
+    }
+  }
+  const aba = d.ok ? d.id : await abaDoWhatsApp(remetente);
   if (!aba) return { ok: false, erro: mensagemDeFalha("sem-aba") };
   try {
     const r = (await chrome.tabs.sendMessage(aba, { tipo: "inserir", texto } satisfies PedidoAba, { frameId: 0 })) as ResultadoInsercao;
@@ -372,11 +437,11 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "fotosProduto":
       return fotosDoProduto(supabase, String(p.produtoId ?? ""));
     case "anexarFoto":
-      return anexar(await arquivoDaFoto(supabase, String(p.path ?? ""), String(p.nome ?? "foto")), remetente);
+      return anexar(await arquivoDaFoto(supabase, String(p.path ?? ""), String(p.nome ?? "foto")), p.alvo, remetente);
     case "midias":
       return listarMidias(supabase);
     case "anexarMidia":
-      return anexar(await arquivoDaMidia(supabase, String(p.id ?? "")), remetente);
+      return anexar(await arquivoDaMidia(supabase, String(p.id ?? "")), p.alvo, remetente);
     case "urlMidia":
       return urlDaMidia(supabase, String(p.id ?? ""));
     case "arquivoMidia":
@@ -438,6 +503,18 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return apagarPasso(supabase, String(p.id ?? ""));
     case "reordenarPassos":
       return reordenarPassos(supabase, String(p.sequenciaId ?? ""), p.ids);
+    case "alvo":
+      return { ok: true, dados: await alvoDoClique(remetente) };
+    case "destino": {
+      const d = await destinoDoClique(remetente);
+      return { ok: true, dados: d.ok ? d.onde : null };
+    }
+    case "anexarAudio": {
+      const base64 = String(p.base64 ?? "");
+      if (!base64 || base64.length > 20 * 1024 * 1024) return { ok: false, erro: "Áudio grande demais para anexar." };
+      const nome = String(p.nome ?? "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 60) || "audio";
+      return anexar({ ok: true, dados: { base64, nome: `${nome}.wav`, mime: "audio/wav" } }, p.alvo, remetente);
+    }
     case "favoritar":
       return marcarFavorito(supabase, String(p.qual ?? ""), String(p.id ?? ""), p.favorito === true);
     case "favoritos":
