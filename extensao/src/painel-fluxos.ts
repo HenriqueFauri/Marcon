@@ -92,7 +92,9 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
       d.ligado
         ? !m
           ? "Abra o WhatsApp Web neste navegador para os fluxos rodarem."
-          : !m.escutando
+          : m.conexao === "CONFLICT"
+            ? "O WhatsApp está aberto em outra aba. Os fluxos rodam lá; feche esta aba ou toque em Usar aqui."
+            : !m.escutando
             ? "Esperando o WhatsApp Web terminar de carregar."
             : execs.length
               ? `${execs.length === 1 ? "1 conversa" : `${execs.length} conversas`} com fluxo agora.`

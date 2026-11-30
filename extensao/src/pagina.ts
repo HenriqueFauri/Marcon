@@ -9,6 +9,7 @@
 //    na conversa que o motor pediu (só contato ou grupo; nunca status, lista ou canal) sem marcar a
 //    conversa como lida; "mensagensDesde" diz se o cliente respondeu e se o dono escreveu enquanto a página estava fechada.
 // Não guarda mensagens, não fala com servidor nenhum.
+import { lerMensagensDesde, lidDoNumero, numeroDoLid, passaAdiante, salvoDoContato, type EntradaLid } from "./regras-aba.ts";
 
 type ConteudoAuto =
   | { tipo: "texto"; texto: string }
@@ -18,7 +19,7 @@ type ConteudoAuto =
 interface Pedido {
   fonte: "marcon-ext";
   id: string;
-  acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "mensagensDesde";
+  acao: "conversa" | "enviarVoz" | "escutar" | "enviarAuto" | "mensagensDesde" | "conexao";
   conversa?: string;
   base64?: string;
   ligado?: boolean;
@@ -54,7 +55,35 @@ interface Wpp {
     sendTextMessage?(chatId: unknown, conteudo: string, opcoes: Record<string, unknown>): Promise<unknown>;
     getMessages?(chatId: string, opcoes: Record<string, unknown>): Promise<MsgWpp[]>;
   };
-  contact?: { get(id: string): Promise<{ isMyContact?: boolean; formattedName?: string; pushname?: string } | undefined> };
+  contact?: {
+    get(id: string): Promise<{ isMyContact?: boolean; formattedName?: string; pushname?: string } | undefined>;
+    getPnLidEntry?(id: string): Promise<EntradaLid | undefined>;
+  };
+  conn?: { getStreamData?(): { mode?: string } | undefined };
+}
+
+const pnDoLid = new Map<string, string>();
+const lidDoPn = new Map<string, string>();
+
+// O @lid de um número@c.us (getPnLidEntry aceita os dois). Só guarda o que o WhatsApp deu.
+async function lidDa(w: Wpp, conversa: string): Promise<string | undefined> {
+  if (!lidDoPn.has(conversa)) {
+    const lid = lidDoNumero(await w.contact?.getPnLidEntry?.(conversa).catch(() => undefined));
+    if (lid) lidDoPn.set(conversa, lid);
+  }
+  return lidDoPn.get(conversa);
+}
+
+// A mesma pessoa aparece como número@c.us ou como @lid: a chave é o número quando dá para saber
+// Só guarda o número que o WhatsApp deu; sem ele (erro ou ainda não sabe), pergunta de novo na próxima
+// mensagem. O motor acha a execução pelas duas formas (chave e conversa).
+async function chaveDa(w: Wpp, conversa: string, entrada?: EntradaLid): Promise<string> {
+  if (!conversa.endsWith("@lid")) return conversa;
+  if (!pnDoLid.has(conversa)) {
+    const pn = numeroDoLid(entrada ?? (await w.contact?.getPnLidEntry?.(conversa).catch(() => undefined)));
+    if (pn) pnDoLid.set(conversa, pn);
+  }
+  return pnDoLid.get(conversa) ?? conversa;
 }
 
 const LIMITE_BASE64 = 8 * 1024 * 1024; // ~6 MB de áudio: bem acima de 2 minutos em Opus
@@ -94,18 +123,25 @@ async function avisarMensagem(w: Wpp, m: MsgWpp) {
   // status, listas de transmissão e canais nem saem daqui
   if (m.isStatusV3 || !(CONTATO.test(conversa) || GRUPO.test(conversa))) return;
   const deMim = m.id.fromMe === true;
-  let salvo = false;
+  // do cliente, só mensagem de conteúdo; minha, tudo menos aviso do sistema (para pausar sempre)
+  if (!passaAdiante(m.type, deMim)) return;
+  // null = não deu para saber (contato @lid sem agenda, WhatsApp não respondeu): o motor trata como dúvida
+  let salvo: boolean | null = null;
   let nome = typeof m.notifyName === "string" ? m.notifyName : "";
+  const entrada = conversa.endsWith("@lid") ? await w.contact?.getPnLidEntry?.(conversa).catch(() => undefined) : undefined;
   if (!deMim && CONTATO.test(conversa)) {
     const c = await w.contact?.get(conversa).catch(() => undefined);
-    salvo = c?.isMyContact === true;
+    salvo = salvoDoContato(conversa, c, entrada);
     nome = c?.formattedName || c?.pushname || nome;
   }
+  const chave = CONTATO.test(conversa) ? await chaveDa(w, conversa, entrada) : conversa;
+  // conversa em número: o @lid da mesma pessoa vai junto, como apelido (o motor acha a execução por ele)
+  const apelido = conversa.endsWith("@c.us") ? await lidDa(w, conversa) : undefined;
   window.postMessage(
     {
       fonte: "marcon-pagina",
       evento: "mensagem",
-      mensagem: { id: String(m.id._serialized ?? ""), conversa, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000, tipo: String(m.type ?? "") },
+      mensagem: { id: String(m.id._serialized ?? ""), conversa, chave, apelido, nome: nome.slice(0, 80), texto: textoDa(m), deMim, salvo, em: (Number(m.t) || 0) * 1000, tipo: String(m.type ?? "") },
     },
     location.origin,
   );
@@ -150,6 +186,11 @@ window.addEventListener("message", async (ev: MessageEvent) => {
   const w = wpp();
   if (!w) return responder({ ok: false, motivo: "carregando" });
   try {
+    if (p.acao === "conexao") {
+      // "MAIN" = conectada; "CONFLICT" = outra aba usou "Usar aqui"
+      const modo = w.conn?.getStreamData?.()?.mode;
+      return responder({ ok: true, modo: typeof modo === "string" ? modo : "desconhecido" });
+    }
     if (p.acao === "escutar") {
       escutando = p.ligado === true;
       if (escutando && !registrado && typeof w.on === "function") {
@@ -161,6 +202,9 @@ window.addEventListener("message", async (ev: MessageEvent) => {
     if (p.acao === "enviarAuto") {
       const conversa = String(p.conversa ?? "");
       if (!escutando) return responder({ ok: false, motivo: "desligado" });
+      // outra aba usou "Usar aqui" (ou a conexão caiu): esta aba não envia
+      // sem saber o modo da conexão, também não envia (falha fechada, igual ao motor)
+      if (w.conn?.getStreamData?.()?.mode !== "MAIN") return responder({ ok: false, motivo: "desconectado" });
       if (!(CONTATO.test(conversa) || GRUPO.test(conversa)) || !p.conteudo) return responder({ ok: false, motivo: "invalido" });
       return responder(await enviarAuto(w, conversa, p.conteudo));
     }
@@ -169,11 +213,17 @@ window.addEventListener("message", async (ev: MessageEvent) => {
       const desde = Number(p.desde) || 0;
       const ignorar = new Set(Array.isArray(p.ignorar) ? p.ignorar.map(String) : []);
       if (!CONTATO.test(conversa) && !GRUPO.test(conversa)) return responder({ ok: true, texto: null, dono: false });
-      const lista = (await w.chat.getMessages?.(conversa, { count: 30 }).catch(() => [])) ?? [];
-      const depois = lista.filter((m) => m?.id && (Number(m.t) || 0) * 1000 > desde);
-      const dele = depois.filter((m) => !m.id.fromMe);
-      const dono = depois.some((m) => m.id.fromMe && !ignorar.has(String(m.id._serialized)));
-      return responder({ ok: true, texto: dele.length ? textoDa(dele[0]) : null, dono });
+      // falha fechada: sem conseguir ler a conversa, não dá para dizer que o dono não escreveu
+      if (!w.chat.getMessages) return responder({ ok: false, motivo: "sem-leitura" });
+      let lista: MsgWpp[];
+      try {
+        lista = await w.chat.getMessages(conversa, { count: 30 });
+      } catch {
+        return responder({ ok: false, motivo: "sem-leitura" });
+      }
+      const visto = lerMensagensDesde(lista, desde, ignorar);
+      if (!visto) return responder({ ok: false, motivo: "sem-leitura" });
+      return responder({ ok: true, texto: visto.cliente ? textoDa(visto.cliente as MsgWpp) : null, dono: visto.dono });
     }
 
     const chat = w.chat.getActiveChat();

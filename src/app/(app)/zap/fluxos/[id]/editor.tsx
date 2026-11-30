@@ -35,6 +35,7 @@ import {
   ROTULO_ESTADO,
   ROTULO_NO,
   idNovo,
+  mudarLigadoDoEditor,
   novoNo,
   resumoDoNo,
   saidasDoNo,
@@ -278,26 +279,29 @@ function Editor({
     mostrarPainel();
   }
 
-  function gravar(depois?: () => void) {
+  function gravar(depois?: () => void, seFalhar?: () => void) {
     salvar.run(() => salvarFluxo(fluxo.id, { titulo, grafo, reiniciarHoras: Number(horas) }), {
       onSuccess: () => {
         setMudou(false);
         router.refresh();
         depois?.();
       },
+      onError: () => seFalhar?.(),
     });
   }
 
+  // a regra (salvar antes, voltar se falhar) vive em src/lib/fluxos.ts e tem teste
   function mudarLigado(v: boolean) {
-    setAtivo(v);
-    const fazer = () =>
-      ligar.run(() => ligarFluxo(fluxo.id, v), {
-        onSuccess: () => router.refresh(),
-        onError: () => setAtivo(!v),
-      });
-    // ligado confere o que está salvo: salva antes
-    if (v && mudou) gravar(fazer);
-    else fazer();
+    mudarLigadoDoEditor(v, {
+      mudou,
+      setAtivo,
+      gravar,
+      ligar: (valor, seFalhar) =>
+        ligar.run(() => ligarFluxo(fluxo.id, valor), {
+          onSuccess: () => router.refresh(),
+          onError: () => seFalhar(),
+        }),
+    });
   }
 
   const ligacoesComSeta = useMemo(
@@ -407,6 +411,7 @@ function Editor({
                 fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
                 minZoom={0.25}
                 maxZoom={1.5}
+                proOptions={{ hideAttribution: true }}
               >
                 <Background gap={20} size={1.2} />
                 <Controls showInteractive={false} position="bottom-right" />

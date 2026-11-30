@@ -77,6 +77,7 @@ export interface RetratoMotor {
   ativo: boolean; // esta aba roda o motor (só uma roda)
   ligado: boolean;
   escutando: boolean; // a WA-JS está passando as mensagens
+  conexao: string; // modo da conexão do WhatsApp nesta aba ("MAIN" = conectada; "CONFLICT" = aberta em outra aba)
   execucoes: { conversa: string; nome: string; fluxo: string; estado: EstadoExecucao; passo: string; acordarEm: number | null; enviados: number; iniciadaEm: number }[];
   eventos: { em: number; conversa: string; nome: string; texto: string }[];
 }

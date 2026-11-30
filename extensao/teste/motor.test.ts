@@ -462,3 +462,243 @@ test("pausado há mais de um dia encerra com a aba aberta", async () => {
   assert.equal(motor.execucoes().length, 0);
   assert.equal(banco.execucoes[0].motivo, MOTIVO.pausaExpirou);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Falha fechada (revisão do chat mestre)
+
+async function comReservaSegura(acaoNoMeio: (s: Awaited<ReturnType<typeof preparar>>) => Promise<void>) {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["texto", { texto: "dois" }]));
+  let soltar!: () => void;
+  s.banco.segurarReserva = new Promise<void>((ok) => (soltar = ok));
+  const comecou = new Promise<void>((ok) => (s.banco.reservaComecou = ok));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await comecou; // a reserva do "um" está no banco, esperando
+  await acaoNoMeio(s);
+  s.banco.segurarReserva = null;
+  soltar();
+  await s.relogio.passar(60_000);
+  return s;
+}
+
+test("banco lento: o dono escreve durante a reserva e nada sai; fica pausado", async () => {
+  const s = await comReservaSegura(async (x) => x.motor.receber(msgMinha(x.relogio, "deixa comigo")));
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  assert.equal(s.banco.estadoDa(C1), "pausada");
+  assert.equal(s.motor.execucoes()[0]?.no, "p1", "retomar manda o passo que não saiu");
+});
+
+test("banco lento: desligar durante a reserva e nada sai", async () => {
+  const s = await comReservaSegura(async (x) => x.motor.ligar(false));
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.banco.estadoDa(C1), "interrompida");
+});
+
+test("banco lento: parar a conversa durante a reserva e nada sai", async () => {
+  const s = await comReservaSegura(async (x) => x.motor.parar(C1));
+  assert.equal(s.wa.envios.length, 0);
+});
+
+test("reserva volta 'parada' com a execução pausada aqui: continua pausada com o motivo do dono", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }]));
+  let soltar!: () => void;
+  s.banco.segurarReserva = new Promise<void>((ok) => (soltar = ok));
+  const comecou = new Promise<void>((ok) => (s.banco.reservaComecou = ok));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await comecou;
+  await s.motor.receber(msgMinha(s.relogio, "eu"));
+  s.banco.segurarReserva = null;
+  soltar(); // o banco já tem a execução pausada: a reserva volta "parada"
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  assert.equal(s.banco.execucoes[0].motivo, MOTIVO.dono);
+});
+
+test("aviso do sistema não começa fluxo nem pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C2), tipo: "e2e_notification" });
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço"), tipo: "chat" });
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "notification_template" });
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(C1), ["um", "dois"]);
+  assert.deepEqual(s.wa.textos(C2), []);
+});
+
+test("a mesma pessoa como @lid e como @c.us é uma conversa só", async () => {
+  const s = await preparar(linhaSimples());
+  const lid = "123456789012345@lid";
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", lid), chave: C1 });
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C1), chave: C1 });
+  await s.relogio.passar(60_000);
+  assert.equal(s.banco.execucoes.length, 1);
+  assert.equal(s.wa.envios.length, 2);
+  assert.ok(s.wa.envios.every((e) => e.conversa === lid), "envia para a conversa onde começou");
+});
+
+test("contato que não dá para saber se é salvo não dispara Iniciar só de não salvos", async () => {
+  const s = await preparar(emLinha({ salvos: false }, ["texto", { texto: "um" }]));
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço"), salvo: null });
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+});
+
+test("a aba perde o WhatsApp: fecha sem encerrar, outra aba assume e continua sem repetir", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(3000);
+  s.motor.fecharSemEncerrar();
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["Oi! Loja Teste"], "a aba fechada não manda mais nada");
+  assert.equal(s.banco.estadoDa(C1), "esperando", "e não encerrou");
+  const outra = s.criar();
+  await outra.abrir(true, s.lista);
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["Oi! Loja Teste", "Segue o catálogo"]);
+});
+
+test("reserva recusada porque o fluxo foi desligado: encerra sem enviar", async () => {
+  const s = await preparar(linhaSimples());
+  s.banco.reservarEnvio = (async () => ({ ok: false as const, motivo: "fluxo-desligado" as const })) as never;
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.banco.execucoes[0].motivo, MOTIVO.fluxoDesligado);
+});
+
+test("a chave muda depois de recarregar (o número do @lid apareceu): o dono escrevendo ainda pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber(msgCliente(s.relogio, "preço", lid)); // começou sem saber o número: chave = o próprio @lid
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgMinha(s.relogio, "eu respondo", lid), chave: C1 }); // agora a página sabe o número
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["um"]);
+});
+
+test("mensagem sem tipo não começa nem pausa (falha fechada)", async () => {
+  const s = await preparar(linhaSimples());
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço"), tipo: undefined });
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+});
+
+test("dono manda vídeo redondo, enquete ou produto: pausa; aviso do sistema não", async () => {
+  for (const tipo of ["ptv", "poll_creation", "product"]) {
+    const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+    await s.motor.receber(msgCliente(s.relogio, "preço"));
+    await s.relogio.passar(1000);
+    await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo: "e2e_notification" });
+    assert.equal(s.motor.execucoes()[0].estado, "esperando", "aviso do sistema pausou");
+    await s.motor.receber({ ...msgMinha(s.relogio, ""), tipo });
+    assert.equal(s.motor.execucoes()[0].estado, "pausada", tipo);
+    await s.relogio.passar(60_000);
+    assert.deepEqual(s.wa.textos(), ["um"], tipo);
+  }
+});
+
+test("mensagem minha sem tipo pausa (falha fechada)", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(1000);
+  await s.motor.receber({ ...msgMinha(s.relogio, "x"), tipo: undefined });
+  assert.equal(s.motor.execucoes()[0].estado, "pausada");
+});
+
+test("começou pela chave do número e depois chega só pelo @lid (sem número): acha e pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", lid), chave: C1 });
+  await s.relogio.passar(1000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", lid)); // a página não conseguiu o número desta vez
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+});
+
+test("a aba fecha enquanto busca o conteúdo: nada sai", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }]));
+  let soltar!: () => void;
+  s.banco.segurarConteudo = new Promise<void>((ok) => (soltar = ok));
+  const comecou = new Promise<void>((ok) => (s.banco.conteudoComecou = ok));
+  await s.motor.receber(msgCliente(s.relogio, "preço"));
+  await comecou;
+  s.motor.fecharSemEncerrar();
+  s.banco.segurarConteudo = null;
+  soltar();
+  await s.relogio.passar(10_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.equal(s.banco.reservas.length, 0, "nem registrou");
+});
+
+test("a aba fecha enquanto o banco registra o envio: nada sai", async () => {
+  const s = await comReservaSegura(async (x) => x.motor.fecharSemEncerrar());
+  assert.equal(s.wa.envios.length, 0);
+});
+
+test("outra aba usou 'Usar aqui' (conexão fora do MAIN): não envia, pausa, e nada fica na fila", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["texto", { texto: "dois" }]));
+  s.wa.conectadaValor = false;
+  await s.motor.receber(msgCliente(s.relogio, "preço", C1));
+  await s.motor.receber(msgCliente(s.relogio, "preço", C2));
+  await s.relogio.passar(30_000);
+  assert.equal(s.wa.envios.length, 0);
+  assert.ok(s.wa.perguntasDeConexao >= 2, "conferiu antes de cada envio");
+  assert.deepEqual(s.motor.execucoes().map((e) => e.estado), ["pausada", "pausada"]);
+  assert.equal(s.banco.execucoes[0].motivo, MOTIVO.desconectado);
+  // a conexão volta: nada sai sozinho (a fila não guardou envio); só com Retomar
+  s.wa.conectadaValor = true;
+  await s.relogio.passar(120_000);
+  assert.equal(s.wa.envios.length, 0);
+  await s.motor.retomar(C1);
+  await s.relogio.passar(30_000);
+  assert.deepEqual(s.wa.textos(C1), ["um", "dois"]);
+  assert.deepEqual(s.wa.textos(C2), []);
+});
+
+test("começou no número com o @lid como apelido: mensagem minha pelo @lid acha e pausa", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  const lid = "123456789012345@lid";
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C1), apelido: lid });
+  await s.relogio.passar(1000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", lid)); // sem número: chave = o próprio @lid
+  assert.equal(s.motor.execucoes()[0]?.estado, "pausada");
+  await s.relogio.passar(60_000);
+  assert.deepEqual(s.wa.textos(), ["um"]);
+});
+
+test("falha fechada: mensagem minha num @lid desconhecido pausa as execuções em número sem apelido", async () => {
+  const s = await preparar(emLinha({}, ["texto", { texto: "um" }], ["esperar", { modo: "fixo", segundos: 30 }], ["texto", { texto: "dois" }]));
+  await s.motor.receber(msgCliente(s.relogio, "preço", C1)); // sem apelido conhecido
+  await s.motor.receber({ ...msgCliente(s.relogio, "preço", C2), apelido: "999999999999999@lid" }); // com apelido
+  await s.relogio.passar(8000);
+  await s.motor.receber(msgMinha(s.relogio, "eu", "123456789012345@lid"));
+  const porConversa = Object.fromEntries(s.motor.execucoes().map((e) => [e.conversa, e.estado]));
+  assert.equal(porConversa[C1], "pausada", "a sem apelido pausa");
+  assert.equal(porConversa[C2], "esperando", "a com apelido diferente segue");
+});
+
+test("reabrir com a leitura da conversa falhando: pausa e não envia", async () => {
+  const s = montar();
+  s.banco.ativos.add("f1");
+  const g = linhaSimples();
+  const m1 = s.criar();
+  await m1.abrir(true, [fluxo(g)]);
+  await m1.receber(msgCliente(s.relogio, "preço"));
+  await s.relogio.passar(2000);
+  const s2 = montar();
+  s2.banco.execucoes = s.banco.execucoes;
+  s2.banco.ativos.add("f1");
+  s2.relogio.t = s.relogio.t + 60_000;
+  s2.guardado.valor = structuredClone(s.guardado.valor!);
+  s2.wa.mensagensDesde = async () => {
+    throw new Error("getMessages quebrou");
+  };
+  const m2 = s2.criar();
+  await m2.abrir(true, [fluxo(g)]);
+  await s2.relogio.passar(60_000);
+  assert.equal(s2.wa.envios.length, 0);
+  assert.equal(m2.execucoes()[0]?.estado, "pausada");
+  assert.equal(s2.banco.estadoDa(C1), "pausada");
+});

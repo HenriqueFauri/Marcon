@@ -9,7 +9,7 @@ import { dadosDaConta } from "./conta-db.ts";
 import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import { PEDIDOS_DO_MOTOR, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
-import { atualizarExecucao, conteudoDoNo, fluxosAtivos, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
+import { atualizarExecucao, conteudoDoNo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
 import { dadosDasVariaveis } from "./respostas-db.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
 import { lerGrafo, validarGrafo } from "../../src/lib/fluxos.ts";
@@ -265,6 +265,18 @@ chrome.storage.onChanged.addListener((mudou, area) => {
   if (area === "local" && CHAVE_FLUXOS_LIGADOS in mudou) void selo(mudou[CHAVE_FLUXOS_LIGADOS].newValue === true);
 });
 
+let interruptorGravado: { ligado: boolean; em: number } | null = null;
+
+// Id deste navegador (0083): cada extensão grava o próprio "Fluxos ligados" na conta
+const CHAVE_DISPOSITIVO = "marcon_dispositivo";
+async function idDoDispositivo(): Promise<string> {
+  const atual = (await chrome.storage.local.get(CHAVE_DISPOSITIVO))[CHAVE_DISPOSITIVO];
+  if (typeof atual === "string" && /^[0-9a-f-]{36}$/.test(atual)) return atual;
+  const novo = crypto.randomUUID();
+  await chrome.storage.local.set({ [CHAVE_DISPOSITIVO]: novo });
+  return novo;
+}
+
 async function atenderMotor(p: PedidoMotor): Promise<Resposta> {
   switch (p.tipo) {
     case "motorFluxos":
@@ -279,6 +291,15 @@ async function atenderMotor(p: PedidoMotor): Promise<Resposta> {
       return conteudoDoNo(supabase, p.no, dadosDoEnvio, BASE_LOJA);
     case "motorMudou":
       await selo(p.ligado === true, Number(p.rodando) || 0, Number(p.pausados) || 0);
+      // O app mostra o estado guardado na conta, com a hora: grava quando o motor abre, quando o valor
+      // muda e de 10 em 10 minutos (a aba avisa). Informação velha o app mostra como "Não sei".
+      if (interruptorGravado?.ligado !== (p.ligado === true) || Date.now() - (interruptorGravado?.em ?? 0) > 9 * 60 * 1000) {
+        const valor = p.ligado === true;
+        interruptorGravado = { ligado: valor, em: Date.now() };
+        await gravarInterruptor(supabase, valor, await idDoDispositivo()).catch(() => {
+          interruptorGravado = null;
+        });
+      }
       return { ok: true, dados: null };
     default:
       return { ok: false, erro: "Pedido desconhecido." };
@@ -327,9 +348,10 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return trocarCodigo(String(p.code ?? ""));
     case "sair":
       // scope local: sai só da extensão, sem derrubar o login do site no computador e no celular.
-      await supabase.auth.signOut({ scope: "local" });
       // quem entrar depois liga de novo, passando pela confirmação do risco
       await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: false });
+      await gravarInterruptor(supabase, false, await idDoDispositivo()).catch(() => {});
+      await supabase.auth.signOut({ scope: "local" });
       esquecerVitrine();
       esquecerLinkDaVitrine();
       return { ok: true, dados: null };
@@ -425,6 +447,7 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "ligarFluxos":
       // o motor da aba ouve a mudança (chrome.storage) e liga ou desliga na hora
       await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: p.ligado === true });
+      await gravarInterruptor(supabase, p.ligado === true, await idDoDispositivo()).catch(() => {});
       return { ok: true, dados: null };
     case "ligarFluxo": {
       const r = await ligarFluxo(supabase, String(p.id ?? ""), p.ativo === true, erroDoGrafo);

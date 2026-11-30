@@ -1210,7 +1210,7 @@ begin
         update fluxo_execucoes set fluxo_id = null, estado = 'rodando' where id = ex_nova;
         falhas := array_append(falhas, '0080: execução terminada reabriu junto com o set null');
       exception when others then
-        if sqlerrm like '%junto com o fluxo%' then oks := oks + 1; else falhas := array_append(falhas, ('0080: reabrir recusado pelo motivo errado: ' || sqlerrm)); end if;
+        if sqlerrm like '%junto com o fluxo%' or sqlerrm like '%só sai quando%' then oks := oks + 1; else falhas := array_append(falhas, ('0080: reabrir recusado pelo motivo errado: ' || sqlerrm)); end if;
       end;
       -- B tenta gravar com o dono A: recusado no gatilho, sem dizer nada do fluxo de A
       perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
@@ -1241,6 +1241,170 @@ begin
     end;
   else
     pulados := array_append(pulados, '0080 (ajustes dos fluxos)');
+  end if;
+
+  -- 0081: travas que falham fechadas. Envio só com o fluxo existindo e ligado; desligar e apagar
+  -- interrompem as execuções; a mesma pessoa em @lid e @c.us é uma só; fluxo_id não some à mão;
+  -- interruptor geral na conta só do dono.
+  if to_regclass('public.fluxo_interruptor') is not null then
+    declare
+      f1 uuid;
+      f2 uuid;
+      x1 uuid;
+      x2 uuid;
+      t text;
+      g constant jsonb := '{"versao":1,"nos":[{"id":"ini","tipo":"iniciar","x":0,"y":0,"dados":{}},{"id":"t1","tipo":"texto","x":0,"y":200,"dados":{"texto":"oi"}}],"ligacoes":[{"id":"l1","de":"ini","saida":"proximo","para":"t1"}]}';
+    begin
+      execute 'reset role';
+      delete from fluxos where owner_id = a and titulo ~ '^F[0-9]+$';
+      update fluxo_uso_diario set execucoes = 0, envios = 0 where owner_id = a and dia = dia_no_brasil();
+      update fluxo_envios set criado_em = criado_em - interval '1 minute' where owner_id = a;
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into fluxos (titulo, grafo, ativo) values ('Fluxo 0081 a', g, true) returning id into f1;
+      insert into fluxos (titulo, grafo, ativo) values ('Fluxo 0081 b', g, true) returning id into f2;
+      -- a pessoa chega como @lid; a extensão manda a chave com o número
+      insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f1, '123456789012345@lid', '5511444440001@c.us') returning id into x1;
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (f2, '5511444440001@c.us');
+        falhas := array_append(falhas, '0081: a mesma pessoa em @lid e @c.us teve duas execuções');
+      exception when unique_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      -- a mesma conversa com outra chave (o número apareceu depois): continua uma execução só
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f2, '123456789012345@lid', '123456789012345@lid');
+        falhas := array_append(falhas, '0082: a mesma conversa teve duas execuções com chaves diferentes');
+      exception when unique_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f2, '120363000000000099@g.us', '5511444440001@c.us');
+        falhas := array_append(falhas, '0081: grupo aceitou chave de outra conversa');
+      exception when others then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      begin
+        update fluxo_execucoes set fluxo_id = null where id = x1;
+        falhas := array_append(falhas, '0081: fluxo_id anulado à mão com o fluxo existindo');
+      exception when others then
+        if sqlerrm like '%só sai quando%' then oks := oks + 1; else falhas := array_append(falhas, ('0081: anular recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'set local role authenticated';
+      insert into fluxo_envios (execucao_id, no_id, tipo) values (x1, 't1', 'texto');
+      oks := oks + 1;
+      execute 'reset role';
+      -- fluxo desligado sem passar pelo gatilho que interrompe: o envio é recusado assim mesmo
+      alter table fluxos disable trigger fluxos_parar_execucoes_desligar;
+      update fluxos set ativo = false where id = f1;
+      alter table fluxos enable trigger fluxos_parar_execucoes_desligar;
+      delete from fluxo_envios where execucao_id = x1;
+      execute 'set local role authenticated';
+      begin
+        insert into fluxo_envios (execucao_id, no_id, tipo) values (x1, 't1', 'texto');
+        falhas := array_append(falhas, '0081: envio de fluxo desligado aceito');
+      exception when others then
+        if sqlerrm like '%desligado%' then oks := oks + 1; else falhas := array_append(falhas, ('0081: envio de fluxo desligado recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      execute 'reset role';
+      update fluxos set ativo = true where id = f1;
+      -- desligar pelo app interrompe a execução
+      execute 'set local role authenticated';
+      update fluxos set ativo = false where id = f1;
+      select estado || ':' || coalesce(motivo, '') into t from fluxo_execucoes where id = x1;
+      if t = 'interrompida:O fluxo foi desligado.' then oks := oks + 1; else falhas := array_append(falhas, ('0081: desligar não interrompeu: ' || coalesce(t, 'nada'))); end if;
+      -- reinício pela chave: o mesmo fluxo para a mesma pessoa, agora em @c.us, antes de 24 h
+      update fluxos set ativo = true where id = f1;
+      begin
+        insert into fluxo_execucoes (fluxo_id, conversa) values (f1, '5511444440001@c.us');
+        falhas := array_append(falhas, '0081: reinício pela outra forma do número passou');
+      exception when others then
+        if sqlerrm like '%há pouco%' then oks := oks + 1; else falhas := array_append(falhas, ('0081: reinício recusado pelo motivo errado: ' || sqlerrm)); end if;
+      end;
+      -- apagar o fluxo interrompe e depois tira o fluxo_id
+      execute 'set local role authenticated';
+      insert into fluxo_execucoes (fluxo_id, conversa) values (f2, '5511444440002@c.us') returning id into x2;
+      delete from fluxos where id = f2;
+      select estado || ':' || coalesce(motivo, '') || ':' || coalesce(fluxo_id::text, 'nulo') into t from fluxo_execucoes where id = x2;
+      if t = 'interrompida:O fluxo foi apagado.:nulo' then oks := oks + 1; else falhas := array_append(falhas, ('0081: apagar não interrompeu: ' || coalesce(t, 'nada'))); end if;
+      -- interruptor geral na conta
+      -- (com a 0083 a chave é por navegador; antes dela, por conta)
+      if exists (select 1 from information_schema.columns where table_name = 'fluxo_interruptor' and column_name = 'dispositivo') then
+        insert into fluxo_interruptor (dispositivo, ligado) values ('11111111-1111-4111-8111-111111111111', true) on conflict (owner_id, dispositivo) do update set ligado = true;
+      else
+        execute 'insert into fluxo_interruptor (ligado) values (true) on conflict (owner_id) do update set ligado = true';
+      end if;
+      select bool_or(ligado)::text into t from fluxo_interruptor where owner_id = a;
+      if t = 'true' then oks := oks + 1; else falhas := array_append(falhas, '0081: A não gravou o interruptor'); end if;
+      execute 'reset role';
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select count(*) into n from fluxo_interruptor where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0081: B leu o interruptor de A'); end if;
+      update fluxo_interruptor set ligado = false where owner_id = a;
+      get diagnostics n = row_count;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0081: B mexeu no interruptor de A'); end if;
+      begin
+        insert into fluxo_interruptor (owner_id, dispositivo, ligado) values (a, '22222222-2222-4222-8222-222222222222', false);
+        falhas := array_append(falhas, '0081: B gravou interruptor na conta de A');
+      exception when others then oks := oks + 1; end;
+      execute 'reset role';
+      execute 'set local role anon';
+      begin
+        perform 1 from fluxo_interruptor;
+        falhas := array_append(falhas, '0081: anon leu fluxo_interruptor');
+      exception when insufficient_privilege then oks := oks + 1; end;
+      execute 'reset role';
+    end;
+  else
+    pulados := array_append(pulados, '0081 (travas dos fluxos)');
+  end if;
+
+  -- 0083: interruptor por navegador (cada um a sua linha, até 20 por conta) e a limpeza da execução
+  -- esquecida pela chave OU pela conversa.
+  if exists (select 1 from information_schema.columns where table_name = 'fluxo_interruptor' and column_name = 'dispositivo') then
+    declare
+      f1 uuid;
+      x1 uuid;
+      x2 uuid;
+      t text;
+      g constant jsonb := '{"versao":1,"nos":[{"id":"ini","tipo":"iniciar","x":0,"y":0,"dados":{}},{"id":"t1","tipo":"texto","x":0,"y":200,"dados":{"texto":"oi"}}],"ligacoes":[{"id":"l1","de":"ini","saida":"proximo","para":"t1"}]}';
+    begin
+      execute 'reset role';
+      update fluxo_uso_diario set execucoes = 0, envios = 0 where owner_id = a and dia = dia_no_brasil();
+      perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      insert into fluxo_interruptor (dispositivo, ligado) values ('11111111-1111-4111-8111-111111111111', true) on conflict (owner_id, dispositivo) do update set ligado = true;
+      insert into fluxo_interruptor (dispositivo, ligado) values ('22222222-2222-4222-8222-222222222222', false) on conflict (owner_id, dispositivo) do update set ligado = false;
+      select string_agg(dispositivo || '=' || ligado::text, ',' order by dispositivo) into t from fluxo_interruptor where dispositivo in ('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222');
+      if t = '11111111-1111-4111-8111-111111111111=true,22222222-2222-4222-8222-222222222222=false' then oks := oks + 1; else falhas := array_append(falhas, ('0083: dois navegadores não ficaram com linhas próprias: ' || coalesce(t, 'nada'))); end if;
+      begin
+        insert into fluxo_interruptor (dispositivo, ligado) values ('nao-e-uuid', true);
+        falhas := array_append(falhas, '0083: dispositivo fora do formato aceito');
+      exception when check_violation then oks := oks + 1; end;
+      execute 'set local role authenticated';
+      insert into fluxo_interruptor (dispositivo, ligado) select gen_random_uuid()::text, false from generate_series(1, 25);
+      select count(*) into n from fluxo_interruptor where owner_id = a;
+      if n <= 20 then oks := oks + 1; else falhas := array_append(falhas, ('0083: passou de 20 navegadores: ' || n)); end if;
+      -- execução esquecida na mesma conversa com outra chave: a nova começa e a velha é encerrada
+      insert into fluxos (titulo, grafo, ativo) values ('Fluxo 0083', g, true) returning id into f1;
+      insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f1, '123456789099999@lid', '123456789099999@lid') returning id into x1;
+      execute 'reset role';
+      alter table fluxo_execucoes disable trigger fluxo_execucoes_preparar;
+      update fluxo_execucoes set atualizada_em = now() - interval '2 days', iniciada_em = now() - interval '2 days' where id = x1;
+      alter table fluxo_execucoes enable trigger fluxo_execucoes_preparar;
+      update fluxos set reiniciar_horas = 1 where id = f1;
+      execute 'set local role authenticated';
+      insert into fluxo_execucoes (fluxo_id, conversa, conversa_chave) values (f1, '123456789099999@lid', '5511333390000@c.us') returning id into x2;
+      select estado into t from fluxo_execucoes where id = x1;
+      if t = 'interrompida' then oks := oks + 1; else falhas := array_append(falhas, ('0083: a esquecida da mesma conversa (outra chave) não foi encerrada: ' || coalesce(t, 'nada'))); end if;
+      execute 'reset role';
+      -- B não vê nem grava os navegadores de A
+      perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select count(*) into n from fluxo_interruptor where owner_id = a;
+      if n = 0 then oks := oks + 1; else falhas := array_append(falhas, '0083: B viu os navegadores de A'); end if;
+      execute 'reset role';
+    end;
+  else
+    pulados := array_append(pulados, '0083 (interruptor por navegador)');
   end if;
 
   if cardinality(falhas) = 0 then

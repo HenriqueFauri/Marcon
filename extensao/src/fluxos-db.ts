@@ -32,13 +32,14 @@ export async function fluxosAtivos(db: SupabaseClient): Promise<Resposta<FluxoAt
 
 export async function iniciarExecucao(
   db: SupabaseClient,
-  e: { id: string; fluxoId: string; conversa: string; nome: string; no: string; passo: string },
+  e: { id: string; fluxoId: string; conversa: string; chave?: string; nome: string; no: string; passo: string },
 ): Promise<{ ok: true } | { ok: false; motivo: RecusaInicio }> {
   if (!UUID.test(e.id) || !UUID.test(e.fluxoId)) return { ok: false, motivo: "erro" };
   const { error } = await db.from("fluxo_execucoes").insert({
     id: e.id,
     fluxo_id: e.fluxoId,
     conversa: e.conversa,
+    conversa_chave: e.chave || e.conversa,
     contato_nome: e.nome.slice(0, 80) || null,
     no_atual: e.no.slice(0, 40),
     passo_atual: e.passo.slice(0, 120),
@@ -78,6 +79,7 @@ export async function reservarEnvio(
   if (m.includes("por execução")) return { ok: false, motivo: "limite-execucao" };
   if (m.includes("Espere")) return { ok: false, motivo: "intervalo" };
   if (m.includes("não está rodando")) return { ok: false, motivo: "parada" };
+  if (m.includes("desligado")) return { ok: false, motivo: "fluxo-desligado" };
   return { ok: false, motivo: "erro" };
 }
 
@@ -193,6 +195,15 @@ export async function historicoFluxos(db: SupabaseClient): Promise<Resposta<Hist
       enviosHoje: Number(uso.data?.envios) || 0,
     },
   };
+}
+
+// O "Fluxos ligados" deste navegador, guardado na conta para o app mostrar (0081). Quem manda é a
+// extensão: falha aqui não muda nada no motor.
+export async function gravarInterruptor(db: SupabaseClient, ligado: boolean, dispositivo: string): Promise<void> {
+  const dono = await logado(db);
+  if (!dono) return;
+  const { error } = await db.from("fluxo_interruptor").upsert({ owner_id: dono, dispositivo, ligado }, { onConflict: "owner_id,dispositivo" });
+  if (error) throw error;
 }
 
 // Liga ou desliga um fluxo pelo painel. Ligar só se o grafo passa no validador (o mesmo do app).

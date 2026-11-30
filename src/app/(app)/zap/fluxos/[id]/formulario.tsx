@@ -211,10 +211,10 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
             )}
             <span className="text-[13px] leading-snug text-ink-muted">
               {d.regras.some((r) => !r.texto.trim())
-                ? "Escreva a palavra de cada condição ou tire a vazia no x. Sem nenhuma condição, o fluxo começa com qualquer mensagem."
-                : d.regras.some((r) => r.modo !== "nao_contem")
-                  ? "Começa se bater em qualquer uma. Palavras inteiras, sem diferenciar maiúsculas e acentos."
-                  : "Sem palavra, começa com qualquer mensagem (menos as que batem num “não contém”)."}
+                ? "Escreva a palavra de cada condição ou tire a vazia no x."
+                : !d.regras.some((r) => r.modo !== "nao_contem")
+                  ? "Falta pelo menos uma palavra com é igual a, contém ou começa com. Só “não contém” não começa o fluxo."
+                  : "Começa se bater em qualquer uma (e em nenhum “não contém”). Palavras inteiras, sem diferenciar maiúsculas e acentos."}
             </span>
           </div>
           <div className="flex flex-col gap-4">

@@ -64,6 +64,13 @@ export class WhatsAppFalso implements PortaWhatsApp {
   eco: ((m: MensagemRecebida) => void) | null = null;
   aoComecar: ((conversa: string) => void) | null = null; // a simulação fecha a página bem aqui, às vezes
   latencia = 1; // voltas do laço que o envio leva
+  conectadaValor = true; // modo MAIN da WA-JS
+  perguntasDeConexao = 0;
+  async conectada() {
+    this.perguntasDeConexao++;
+    await tique();
+    return this.conectadaValor;
+  }
   private n = 0;
   private relogio: RelogioFalso;
   constructor(relogio: RelogioFalso) {
@@ -92,6 +99,7 @@ interface ExecFalsa {
   id: string;
   fluxoId: string;
   conversa: string;
+  chave?: string;
   estado: string;
   iniciadaEm: number;
   no: string | null;
@@ -123,15 +131,15 @@ export class BancoFalso implements PortaBanco {
   constructor(relogio: RelogioFalso) {
     this.relogio = relogio;
   }
-  async iniciar(e: { id: string; fluxoId: string; conversa: string }) {
+  async iniciar(e: { id: string; fluxoId: string; conversa: string; chave?: string }) {
     await tique();
     if (this.cairRede) return { ok: false as const, motivo: "erro" as const };
     if (!this.ativos.has(e.fluxoId)) return { ok: false as const, motivo: "desligado" as const };
-    if (this.execucoes.some((x) => x.conversa === e.conversa && ["rodando", "esperando", "aguardando", "pausada"].includes(x.estado))) return { ok: false as const, motivo: "ocupada" as const };
+    if (this.execucoes.some((x) => (x.chave ?? x.conversa) === (e.chave ?? e.conversa) && ["rodando", "esperando", "aguardando", "pausada"].includes(x.estado))) return { ok: false as const, motivo: "ocupada" as const };
     const h = this.reinicioHoras.get(e.fluxoId) ?? 24;
-    if (this.execucoes.some((x) => x.fluxoId === e.fluxoId && x.conversa === e.conversa && x.iniciadaEm > this.relogio.agora() - h * 3600e3))
+    if (this.execucoes.some((x) => x.fluxoId === e.fluxoId && (x.chave ?? x.conversa) === (e.chave ?? e.conversa) && x.iniciadaEm > this.relogio.agora() - h * 3600e3))
       return { ok: false as const, motivo: "repetido" as const };
-    this.execucoes.push({ id: e.id, fluxoId: e.fluxoId, conversa: e.conversa, estado: "rodando", iniciadaEm: this.relogio.agora(), no: null, motivo: null });
+    this.execucoes.push({ id: e.id, fluxoId: e.fluxoId, conversa: e.conversa, chave: e.chave, estado: "rodando", iniciadaEm: this.relogio.agora(), no: null, motivo: null });
     return { ok: true as const };
   }
   async atualizar(id: string, m: { estado: string; no: string | null; motivo?: string | null }) {
@@ -142,8 +150,15 @@ export class BancoFalso implements PortaBanco {
     x.no = m.no;
     if (m.motivo !== undefined) x.motivo = m.motivo;
   }
+  // o teste segura a resposta da reserva (banco lento) e solta quando quiser
+  segurarReserva: Promise<void> | null = null;
+  reservaComecou: (() => void) | null = null;
   async reservarEnvio(e: { execucaoId: string; noId: string }) {
     await tique();
+    if (this.segurarReserva) {
+      this.reservaComecou?.();
+      await this.segurarReserva;
+    }
     if (this.cairRede) return { ok: false as const, motivo: "erro" as const };
     const x = this.execucoes.find((y) => y.id === e.execucaoId);
     if (!x || !["rodando", "esperando", "aguardando"].includes(x.estado)) return { ok: false as const, motivo: "parada" as const };
@@ -155,8 +170,14 @@ export class BancoFalso implements PortaBanco {
     this.reservas.push({ execucaoId: e.execucaoId, noId: e.noId, em: this.relogio.agora() });
     return { ok: true as const };
   }
+  segurarConteudo: Promise<void> | null = null;
+  conteudoComecou: (() => void) | null = null;
   async conteudo(no: No): Promise<Conteudo | null> {
     await tique();
+    if (this.segurarConteudo) {
+      this.conteudoComecou?.();
+      await this.segurarConteudo;
+    }
     switch (no.tipo) {
       case "texto":
         return { tipo: "texto", texto: no.dados.texto.replace("{negocio}", "Loja Teste") };
@@ -205,11 +226,11 @@ export function montar(opcoes: Opcoes = {}) {
 }
 
 export function msgCliente(relogio: RelogioFalso, texto: string, conversa = "5511999990001@c.us", extra: Partial<MensagemRecebida> = {}): MensagemRecebida {
-  return { id: `false_${conversa}_${Math.random().toString(36).slice(2)}`, conversa, nome: "Cliente", texto, deMim: false, salvo: true, em: relogio.agora(), ...extra };
+  return { id: `false_${conversa}_${Math.random().toString(36).slice(2)}`, conversa, nome: "Cliente", texto, deMim: false, salvo: true, em: relogio.agora(), tipo: "chat", ...extra };
 }
 
 export function msgMinha(relogio: RelogioFalso, texto: string, conversa = "5511999990001@c.us"): MensagemRecebida {
-  return { id: `true_${conversa}_dono${Math.random().toString(36).slice(2)}`, conversa, nome: "", texto, deMim: true, salvo: true, em: relogio.agora() };
+  return { id: `true_${conversa}_dono${Math.random().toString(36).slice(2)}`, conversa, nome: "", texto, deMim: true, salvo: true, em: relogio.agora(), tipo: "chat" };
 }
 
 // Monta um grafo em linha a partir de uma lista curta: [tipo, dados] encadeados a partir do Iniciar
