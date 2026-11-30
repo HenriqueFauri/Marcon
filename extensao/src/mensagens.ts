@@ -3,6 +3,8 @@ import type { VendaRapida } from "../../src/lib/venda-rapida.ts";
 import type { ArquivoAnexo } from "./base64.ts";
 import type { EstadoExecucao, No, TipoEnvio } from "../../src/lib/fluxos.ts";
 
+export type Alvo = { ok: true; onde: "whatsapp" | "facebook"; aba: number; conversa: string | null } | { ok: false; mensagem: string };
+
 // Pedidos que o painel faz ao service worker. Tudo que fala com o Supabase fica no service worker.
 export type Pedido =
   | { tipo: "sessao" }
@@ -15,15 +17,17 @@ export type Pedido =
   | { tipo: "inserir"; texto: string }
   // Facebook (0.7.0): para qual aba vai o clique, e anexar um áudio já convertido para WAV
   | { tipo: "destino" }
-  | { tipo: "anexarAudio"; base64: string; nome: string }
+  | { tipo: "anexarAudio"; base64: string; nome: string; alvo: Alvo }
+  // a conversa escolhida no instante do clique: conferida de novo antes de entregar o arquivo
+  | { tipo: "alvo" }
   | { tipo: "dadosVenda" }
   | { tipo: "vender"; venda: VendaRapida }
   | { tipo: "fecharPainel" }
   // parte 3: fotos do produto e biblioteca de mídia. Anexar só abre a prévia do WhatsApp.
   | { tipo: "fotosProduto"; produtoId: string }
-  | { tipo: "anexarFoto"; path: string; nome: string }
+  | { tipo: "anexarFoto"; path: string; nome: string; alvo: Alvo }
   | { tipo: "midias" }
-  | { tipo: "anexarMidia"; id: string }
+  | { tipo: "anexarMidia"; id: string; alvo: Alvo }
   | { tipo: "urlMidia"; id: string }
   | { tipo: "salvarGravacao"; base64: string; ext: string; titulo: string; duracao: number }
   | { tipo: "abrirMicrofone" }
@@ -104,7 +108,7 @@ export interface ResultadoAnexar {
 // Pedidos do service worker ao script da aba do WhatsApp.
 export type PedidoAba =
   | { tipo: "inserir"; texto: string }
-  | { tipo: "anexar"; arquivo: ArquivoAnexo }
+  | { tipo: "anexar"; arquivo: ArquivoAnexo; conversa?: string }
   | { tipo: "conversa" }
   | { tipo: "caixaTemTexto" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }

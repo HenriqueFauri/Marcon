@@ -32,7 +32,7 @@ import { secaoFluxos } from "./painel-fluxos.ts";
 import { editorMidia, editorNovaSequencia, editorPasso, editorResposta, editorSequencia, type Contexto } from "./editores.ts";
 import { comprimirImagem } from "../../src/lib/imagem.ts";
 import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
-import { SEM_TEXTO, anexarComBotao, atualizarDestino, baixarArquivo, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, rotuloAudio } from "./acoes.ts";
+import { SEM_TEXTO, anexarComBotao, atualizarDestino, baixarArquivo, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
 import { aplicarTema, avisarMudanca, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
 import {
   INICIO,
@@ -386,7 +386,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void) {
     // áudio: mensagem de voz direto na conversa, depois da confirmação com o nome dela
     if (a.midia.tipo === "audio") return enviarAudioDeVoz(a.midia.titulo, () => bytesDaMidia(a.midia.id), botao, aoPerderSessao);
     botao.textContent = "Anexando...";
-    const r = await pedir<ResultadoAnexar>({ tipo: "anexarMidia", id: a.midia.id });
+    const r = await pedirAnexo({ tipo: "anexarMidia", id: a.midia.id });
     if (!r.ok) {
       if (r.erro.includes("sessão")) aoPerderSessao(r.erro);
       else avisar(r.erro, true);
@@ -427,6 +427,8 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void) {
       corpo = [h("div", { class: "vazio" }, h("strong", {}, "Fim da sequência"), "Tudo já foi para a caixa ou para a prévia."), h("div", { class: "acoes-seq" }, recomecar), h("div", { class: "acoes" }, voltarB, fechar)];
     } else {
       const principal = h("button", { class: "btn btn-principal", type: "button" }, rotuloDaAcao(acao));
+      // passo de áudio: o rótulo segue a conversa à vista (no Facebook só anexa)
+      if (acao.tipo !== "texto" && acao.midia.tipo === "audio") marcarBotaoDeAudio(principal);
       principal.addEventListener("click", async () => {
         // um clique, uma ação: botão travado até a ação voltar (clique duplo não insere duas vezes)
         if (ocupado || !tocando) return;
@@ -452,7 +454,13 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void) {
           { class: "passo-atual" },
           passo.titulo ? h("span", { class: "nome" }, passo.titulo) : null,
           conteudo,
-          proxima ? h("span", { class: "detalhe" }, `Depois: ${minuscula(rotuloDaAcao(proxima))}${proxima.tipo === "texto" ? "" : ` (${proxima.midia.titulo})`}`) : null,
+          proxima
+            ? h(
+                "span",
+                { class: "detalhe" },
+                `Depois: ${proxima.tipo !== "texto" && proxima.midia.tipo === "audio" ? "o áudio" : minuscula(rotuloDaAcao(proxima))}${proxima.tipo === "texto" ? "" : ` (${proxima.midia.titulo})`}`,
+              )
+            : null,
         ),
         h("div", { class: "acoes-seq" }, principal),
         h("div", { class: "acoes" }, voltarB, pularB, fechar),
@@ -963,6 +971,14 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   const itensEl = h("section", { class: "grupo" });
   const forma = h("select", { class: "seletor", "aria-label": "Forma de pagamento" });
   const canal = h("select", { class: "seletor", "aria-label": "Canal" });
+  let canalEscolhido = false;
+  canal.addEventListener("change", () => (canalEscolhido = true));
+  window.addEventListener("marcon-destino", (ev) => {
+    const onde = (ev as CustomEvent<string | null>).detail;
+    if (!dados || canalEscolhido || !onde || carrinho.length > 0) return;
+    const sugerido = canalPadrao(dados.canais, onde === "facebook" ? "facebook" : "whatsapp");
+    if (sugerido) canal.value = sugerido.id;
+  });
   const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
   const sugestoes = h("div", {});
   const clienteRodape = h("p", { class: "grupo-rodape" }, "Opcional. Sem cadastro, o nome vai só nesta venda.");
@@ -1291,7 +1307,9 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const pix = dados.formas.find((f) => semAcento(f.nome).trim() === "pix");
     opcoes(forma, dados.formas, "Não informar", primeira ? (pix?.id ?? null) : formaAntes);
     const noFacebook = (await pedir<string | null>({ tipo: "destino" }).then((d) => (d.ok ? d.dados : null))) === "facebook";
-    opcoes(canal, dados.canais, "Não informar", primeira ? (canalPadrao(dados.canais, noFacebook ? "facebook" : "whatsapp")?.id ?? null) : canalAntes);
+    // enquanto o dono não escolher, o canal acompanha a conversa à vista
+    const sugerido = canalPadrao(dados.canais, noFacebook ? "facebook" : "whatsapp")?.id ?? null;
+    opcoes(canal, dados.canais, "Não informar", primeira || !canalEscolhido ? sugerido : canalAntes);
     desenharSugestoes();
   }
 
@@ -1344,7 +1362,7 @@ function gravador(aoSalvar: () => void, aoPerderSessao: (erro: string) => void) 
     const botao = h("button", { class: "btn-pequeno destaque", type: "button" }, "Gravar áudio");
     botao.addEventListener("click", comecar);
     corpo.replaceChildren(
-      h("div", { class: "info" }, h("span", { class: "nome" }, "Áudio na hora"), h("span", { class: "detalhe" }, `Até ${formatarDuracao(LIMITE_GRAVACAO_SEG)}. Vai como mensagem de voz para a conversa aberta.`)),
+      h("div", { class: "info" }, h("span", { class: "nome" }, "Áudio na hora"), h("span", { class: "detalhe" }, `Até ${formatarDuracao(LIMITE_GRAVACAO_SEG)}. No WhatsApp vai como mensagem de voz; no Facebook é anexado para você enviar.`)),
       botao,
     );
   }
@@ -1488,9 +1506,15 @@ function duracaoDoAudio(arquivo: Blob): Promise<number | null> {
 }
 
 // trocar de aba (WhatsApp ou Facebook) acerta o rótulo dos botões de áudio
-const olharDestino = () => void atualizarDestino();
+let olhadoEm = 0;
+const olharDestino = () => {
+  if (Date.now() - olhadoEm < 400) return;
+  olhadoEm = Date.now();
+  void atualizarDestino();
+};
 window.addEventListener("focus", olharDestino);
-document.addEventListener("pointerenter", olharDestino, true);
+// só quando o mouse entra no painel, não em cada elemento
+document.documentElement.addEventListener("mouseenter", olharDestino);
 chrome.tabs?.onActivated?.addListener(olharDestino);
 chrome.tabs?.onUpdated?.addListener((_id, mudou) => {
   if (mudou.status === "complete") olharDestino();
@@ -1706,7 +1730,7 @@ function telaAjustes(aoVoltar: () => void) {
       "Perguntar antes de enviar áudio",
       a.perguntarAudio,
       (v) => gravarAjustes({ perguntarAudio: v }),
-      "Mostra o nome da conversa e espera o seu Enviar. Desligado, o clique no áudio já manda a voz para a conversa aberta.",
+      "Só no WhatsApp: mostra o nome da conversa e espera o seu Enviar. Desligado, o clique no áudio já manda a voz para a conversa aberta.",
     );
     const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }), "Os itens com coração, acima da caixa de mensagem.");
     const botaoTema = (valor: "light" | "dark", rotulo: string) => {

@@ -4,9 +4,8 @@
 //
 // Onde escrever (teste real de 30/11/2026): cada conversa tem uma região própria, "Compositor do
 // Threads". As caixas de comentário e de publicação usam o mesmo editor, mas ficam fora dela. Sem a
-// região, nada é escrito. Com mais de uma conversa aberta, vale a última caixa em que o dono clicou;
-// sem isso, nada é escrito (na dúvida sobre o destino, a extensão não faz nada).
-import { inserirNaCaixa } from "./inserir.ts";
+// região, nada é escrito. Com mais de uma conversa aberta, vale a última caixa em que o dono clicou ou
+// digitou; sem isso, ou se ela fechou, nada é escrito (na dúvida, a extensão não faz nada).
 
 export const REGIOES = [
   '[role="region"][aria-label="Compositor do Threads"]',
@@ -16,9 +15,11 @@ export const REGIOES = [
 const SELETOR_REGIAO = REGIOES.join(",");
 const SELETOR_CAIXA = '[contenteditable="true"][role="textbox"]';
 
-export type MotivoFb = "sem-conversa" | "varias" | "layout" | "nao-entrou" | "nao-abriu";
+export type MotivoFb = "sem-conversa" | "varias" | "layout" | "nao-entrou" | "nao-abriu" | "mudou" | "ocupado";
 
-export type ResultadoFb = { ok: true; nome: string } | { ok: false; motivo: MotivoFb };
+export type Falha = { ok: false; motivo: MotivoFb };
+export type ResultadoFb = { ok: true; nome: string } | Falha;
+export type ConversaFb = { ok: true; conversa: { id: string; nome: string } } | Falha;
 
 // "Escrever para Fulano" vira "Fulano". Outro formato: sem nome.
 export function nomeDaConversa(rotulo: string | null | undefined): string {
@@ -33,12 +34,12 @@ export function semMarcasDoWhatsApp(texto: string): string {
   return texto.replace(/(^|[\s(])([*_~])(?=\S)([^\n]*?\S)\2(?=$|[\s).,!?:;])/gm, "$1$3");
 }
 
-// Regra do destino, separada do DOM para ser testada
+// Regra do destino, separada do DOM para ser testada. Se a caixa em que o dono clicou não está mais
+// aberta, não cai em outra, mesmo que só reste uma.
 export function escolherCaixa<T>(caixas: T[], ultima: T | null): { ok: true; caixa: T } | { ok: false; motivo: "sem-conversa" | "varias" } {
   if (caixas.length === 0) return { ok: false, motivo: "sem-conversa" };
-  if (caixas.length === 1) return { ok: true, caixa: caixas[0] };
-  if (ultima !== null && caixas.includes(ultima)) return { ok: true, caixa: ultima };
-  return { ok: false, motivo: "varias" };
+  if (ultima !== null) return caixas.includes(ultima) ? { ok: true, caixa: ultima } : { ok: false, motivo: "varias" };
+  return caixas.length === 1 ? { ok: true, caixa: caixas[0] } : { ok: false, motivo: "varias" };
 }
 
 export function caixasDeConversa(doc: Document = document): HTMLElement[] {
@@ -49,71 +50,130 @@ export function caixasDeConversa(doc: Document = document): HTMLElement[] {
 
 let ultimaCaixa: HTMLElement | null = null;
 
-// Guarda a última caixa de conversa em que o cursor entrou (só o elemento, nada do que está escrito)
+// Guarda a última caixa de conversa que o dono clicou ou em que digitou (só o elemento, nada do que
+// está escrito). Foco dado por código, da página ou da própria extensão, não conta.
 export function acompanharCaixa(doc: Document = document) {
-  doc.addEventListener(
-    "focusin",
-    (ev) => {
-      const alvo = ev.target as Element | null;
-      const caixa = alvo?.closest?.<HTMLElement>(SELETOR_CAIXA);
-      if (caixa?.closest(SELETOR_REGIAO)) ultimaCaixa = caixa;
-    },
-    true,
-  );
+  const marcar = (ev: Event) => {
+    if (!ev.isTrusted) return;
+    const caixa = (ev.target as Element | null)?.closest?.<HTMLElement>(SELETOR_CAIXA);
+    if (caixa?.closest(SELETOR_REGIAO)) ultimaCaixa = caixa;
+  };
+  doc.addEventListener("pointerdown", marcar, true);
+  doc.addEventListener("keydown", marcar, true);
 }
 
 function destino(doc: Document) {
   return escolherCaixa(caixasDeConversa(doc), ultimaCaixa);
 }
 
-export async function inserirNoFacebook(texto: string, doc: Document = document): Promise<ResultadoFb> {
-  const d = destino(doc);
-  if (!d.ok) return d;
-  const r = await inserirNaCaixa(d.caixa, semMarcasDoWhatsApp(texto), doc);
-  if (!r.ok) return { ok: false, motivo: "nao-entrou" };
-  return { ok: true, nome: nomeDaConversa(d.caixa.getAttribute("aria-label")) };
+// Identidade da conversa no momento do clique: o elemento, o rótulo (que leva o nome) e o endereço.
+// O Facebook pode reaproveitar a mesma caixa ao trocar de conversa; o rótulo e o endereço mudam.
+const idsDasCaixas = new WeakMap<Element, string>();
+function idDaCaixa(caixa: Element, doc: Document): string {
+  let id = idsDasCaixas.get(caixa);
+  if (!id) {
+    id = crypto.randomUUID();
+    idsDasCaixas.set(caixa, id);
+  }
+  return `${id}|${caixa.getAttribute("aria-label") ?? ""}|${doc.location?.pathname ?? ""}`;
 }
 
-function anexosNaTela(regiao: Element): number {
-  return regiao.querySelectorAll('[role="listitem"], img[src^="blob:"]').length;
+export function conversaDoFacebook(doc: Document = document): ConversaFb {
+  const d = destino(doc);
+  if (!d.ok) return d;
+  return { ok: true, conversa: { id: idDaCaixa(d.caixa, doc), nome: nomeDaConversa(d.caixa.getAttribute("aria-label")) } };
 }
 
 function esperar(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// Uma tentativa por clique. Foto: colar na caixa (como Ctrl+V). O resto (áudio, vídeo e documento):
-// pelo seletor de arquivo da própria conversa, porque o Facebook ignora áudio colado, sem avisar.
-// Só conta como anexado quando a prévia ganha um item.
-export async function anexarNoFacebook(arquivo: File, doc: Document = document, prazo = 6000): Promise<ResultadoFb> {
+// só letras e números: o editor pode trocar emoji por imagem e mudar espaços
+const comparavel = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, "");
+
+// Uma colagem só, sem segunda tentativa: se o editor demorar, tentar de novo escreveria em dobro.
+export async function inserirNoFacebook(texto: string, doc: Document = document, prazo = 1500): Promise<ResultadoFb> {
   const d = destino(doc);
   if (!d.ok) return d;
+  const caixa = d.caixa;
+  const limpo = semMarcasDoWhatsApp(texto);
+  caixa.focus();
+  const sel = doc.getSelection();
+  if (sel) {
+    const r = doc.createRange();
+    r.selectNodeContents(caixa);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  const antes = caixa.textContent ?? "";
+  try {
+    const dt = new DataTransfer();
+    // já tem rascunho: começa em linha nova
+    dt.setData("text/plain", antes.trim() ? `\n${limpo}` : limpo);
+    caixa.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  } catch {
+    return { ok: false, motivo: "nao-entrou" };
+  }
+  const esperado = comparavel(limpo.split("\n").find((l) => comparavel(l)) ?? "");
+  const fim = Date.now() + prazo;
+  while (Date.now() < fim) {
+    await esperar(50);
+    const agora = caixa.textContent ?? "";
+    if (agora !== antes && comparavel(agora).includes(esperado)) return { ok: true, nome: nomeDaConversa(caixa.getAttribute("aria-label")) };
+  }
+  return { ok: false, motivo: "nao-entrou" };
+}
+
+const SELETOR_ITEM = '[role="listitem"]';
+
+// o que apareceu de novo na prévia: para arquivo, um item com o nome dele (visto no teste real);
+// para foto, um item ou uma miniatura nova
+function anexoNovo(regiao: Element, antes: Set<Element>, nome: string, foto: boolean): boolean {
+  return [...regiao.querySelectorAll(foto ? `${SELETOR_ITEM}, img[src^="blob:"]` : SELETOR_ITEM)].some(
+    (el) => !antes.has(el) && (foto || el.getAttribute("aria-label") === nome),
+  );
+}
+
+let anexando = false;
+
+// Uma tentativa por clique e um anexo por vez. Foto: colar na caixa (como Ctrl+V). O resto (áudio,
+// vídeo e documento): pelo seletor de arquivo da própria conversa, porque o Facebook ignora áudio
+// colado, sem avisar. `esperada` é a conversa que estava escolhida no clique; se mudou, não anexa.
+export async function anexarNoFacebook(arquivo: File, esperada: string, doc: Document = document, prazo = 6000): Promise<ResultadoFb> {
+  if (anexando) return { ok: false, motivo: "ocupado" };
+  const d = destino(doc);
+  if (!d.ok) return d;
+  if (!esperada || idDaCaixa(d.caixa, doc) !== esperada) return { ok: false, motivo: "mudou" };
   const regiao = d.caixa.closest(SELETOR_REGIAO);
   if (!regiao) return { ok: false, motivo: "layout" };
-  const antes = anexosNaTela(regiao);
+  const foto = arquivo.type.startsWith("image/");
+  const entrada = regiao.querySelector<HTMLInputElement>('input[type="file"][accept="*/*"]');
+  if (!foto && !entrada) return { ok: false, motivo: "layout" };
+
+  anexando = true;
   try {
-    if (arquivo.type.startsWith("image/")) {
-      const dt = new DataTransfer();
-      dt.items.add(arquivo);
+    const antes = new Set(regiao.querySelectorAll(`${SELETOR_ITEM}, img[src^="blob:"]`));
+    const dt = new DataTransfer();
+    dt.items.add(arquivo);
+    if (foto) {
       d.caixa.focus();
       d.caixa.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     } else {
-      const entrada = regiao.querySelector<HTMLInputElement>('input[type="file"][accept="*/*"]');
-      if (!entrada) return { ok: false, motivo: "layout" };
-      const dt = new DataTransfer();
-      dt.items.add(arquivo);
-      entrada.files = dt.files;
-      entrada.dispatchEvent(new Event("change", { bubbles: true }));
+      entrada!.files = dt.files;
+      entrada!.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    const fim = Date.now() + prazo;
+    while (Date.now() < fim) {
+      await esperar(150);
+      if (anexoNovo(regiao, antes, arquivo.name, foto)) return { ok: true, nome: nomeDaConversa(d.caixa.getAttribute("aria-label")) };
+    }
+    return { ok: false, motivo: "nao-abriu" };
   } catch {
     return { ok: false, motivo: "nao-abriu" };
+  } finally {
+    anexando = false;
   }
-  const fim = Date.now() + prazo;
-  while (Date.now() < fim) {
-    await esperar(150);
-    if (anexosNaTela(regiao) > antes) return { ok: true, nome: nomeDaConversa(d.caixa.getAttribute("aria-label")) };
-  }
-  return { ok: false, motivo: "nao-abriu" };
 }
 
 export function mensagemDeFalhaFb(motivo: MotivoFb, anexo: boolean): string {
@@ -121,14 +181,18 @@ export function mensagemDeFalhaFb(motivo: MotivoFb, anexo: boolean): string {
     case "sem-conversa":
       return "Abra a conversa no Facebook e tente de novo.";
     case "varias":
-      return "Há mais de uma conversa aberta. Clique na caixa da conversa certa e tente de novo.";
+      return "Clique na caixa da conversa certa no Facebook e tente de novo.";
     case "layout":
       return anexo
         ? "Não achei o anexo da conversa. O Facebook pode ter mudado. Use Baixar e anexe pelo Facebook."
         : "Não achei a caixa da conversa. O Facebook pode ter mudado. Use Copiar e cole.";
     case "nao-entrou":
-      return "O texto não entrou na caixa. Use Copiar e cole na conversa.";
+      return "O texto pode não ter entrado. Confira a caixa antes de colar de novo.";
     case "nao-abriu":
-      return "O anexo não apareceu na conversa. Use Baixar e anexe pelo Facebook.";
+      return "O anexo não apareceu na conversa. Confira antes de tentar de novo ou use Baixar e anexe pelo Facebook.";
+    case "mudou":
+      return "A conversa mudou. Nada foi anexado. Confira e clique de novo.";
+    case "ocupado":
+      return "Ainda anexando o arquivo anterior. Espere terminar.";
   }
 }

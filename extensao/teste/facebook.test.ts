@@ -25,7 +25,9 @@ test("destino: a aba à vista ganha", () => {
 
 test("destino: outra aba à vista e só um tipo aberto", () => {
   assert.deepEqual(escolherAba(outra, [wa]), { ok: true, id: 1, onde: "whatsapp" });
-  assert.deepEqual(escolherAba(outra, [fb, { id: 4, url: "https://www.facebook.com/" }]), { ok: true, id: 2, onde: "facebook" });
+  assert.deepEqual(escolherAba(outra, [fb]), { ok: true, id: 2, onde: "facebook" });
+  // duas abas do Facebook podem ter conversas diferentes: sem nenhuma à vista, não escolhe
+  assert.deepEqual(escolherAba(outra, [fb, { id: 4, url: "https://www.facebook.com/" }]), { ok: false, motivo: "varias-abas" });
 });
 
 test("destino: WhatsApp e Facebook abertos e nenhum à vista, não escolhe", () => {
@@ -40,8 +42,9 @@ test("caixa: com mais de uma conversa aberta, só vale a que o dono clicou", () 
   assert.deepEqual(escolherCaixa([a], null), { ok: true, caixa: a });
   assert.deepEqual(escolherCaixa([a, b], b), { ok: true, caixa: b });
   assert.deepEqual(escolherCaixa([a, b], null), { ok: false, motivo: "varias" });
-  // a clicada fechou: não cai em outra
+  // a clicada fechou: não cai em outra, nem quando só resta uma
   assert.deepEqual(escolherCaixa([a, b], { n: "fechada" }), { ok: false, motivo: "varias" });
+  assert.deepEqual(escolherCaixa([b], a), { ok: false, motivo: "varias" });
 });
 
 test("região da conversa: comentário e publicação não entram (nenhum seletor solto de caixa de texto)", () => {
@@ -57,7 +60,7 @@ test("nome da conversa vem do rótulo da caixa", () => {
 });
 
 test("mensagens de falha sem travessão", () => {
-  for (const m of ["sem-conversa", "varias", "layout", "nao-entrou", "nao-abriu"] as const) {
+  for (const m of ["sem-conversa", "varias", "layout", "nao-entrou", "nao-abriu", "mudou", "ocupado"] as const) {
     for (const anexo of [true, false]) assert.ok(!/[—–]| - /.test(mensagemDeFalhaFb(m, anexo)));
   }
 });

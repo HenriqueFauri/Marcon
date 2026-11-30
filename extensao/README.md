@@ -6,10 +6,11 @@ Painel ao lado do WhatsApp Web que busca os produtos do Marcon e coloca na caixa
 
 O mesmo painel vale na conversa do `www.facebook.com` (chat flutuante, Mensagens e Marketplace): mensagens, produtos, fotos, vídeos, documentos, áudios, sequências e venda rápida. **No Facebook a extensão nunca envia:** insere na caixa ou põe na prévia, e quem envia é o dono. Fluxos automáticos, barra de favoritos e o painel embutido são só do WhatsApp.
 
-- **Destino** (`src/destino.ts`): a aba à vista. Com outra aba à vista, vale o único tipo aberto na janela; com WhatsApp e Facebook abertos e nenhum à vista, nada é feito.
-- **Caixa** (`src/conversa-fb.ts`): só dentro da região "Compositor do Threads" (comentário e publicação usam o mesmo editor, fora dela). Com várias conversas abertas, vale a última caixa clicada; sem isso, nada é escrito. O aviso diz o nome da conversa.
-- **Texto:** colagem sintética; os sinais `*`, `_` e `~` do WhatsApp saem. Apagar por `execCommand` não funciona no editor do Facebook (a extensão não precisa apagar).
-- **Anexo:** foto colada; áudio, vídeo e documento pelo `input[type=file][accept="*/*"]` da própria conversa (áudio colado é ignorado sem aviso, com o evento marcado como tratado). Só conta como anexado quando a prévia ganha um item.
+- **Destino** (`src/destino.ts`): a aba à vista. Com outra aba à vista, vale a única aberta; com WhatsApp e Facebook, ou duas abas do Facebook, e nenhuma à vista, nada é feito.
+- **Caixa** (`src/conversa-fb.ts`): só dentro da região "Compositor do Threads" (comentário e publicação usam o mesmo editor, fora dela). Com várias conversas abertas, vale a última caixa em que o dono clicou ou digitou; se ela fechou, ou sem isso, nada é escrito. O aviso diz o nome da conversa.
+- **Texto:** uma colagem só, sem segunda tentativa (para nunca escrever em dobro); se não der para confirmar, o aviso manda conferir a caixa. Os sinais `*`, `_` e `~` do WhatsApp saem.
+- **Anexo:** foto colada; áudio, vídeo e documento pelo `input[type=file][accept="*/*"]` da própria conversa (áudio colado é ignorado sem aviso, com o evento marcado como tratado). Um anexo por vez; só conta quando a prévia ganha um item com o nome do arquivo (foto: item ou miniatura nova).
+- **Conversa do clique:** a aba e a conversa são guardadas no clique (`alvo`), antes de baixar ou converter, e conferidas de novo antes de entregar. Se mudou, nada é anexado (vale também no WhatsApp, pela identidade da WA-JS).
 - **Áudio** (`src/wav.ts`): qualquer áudio vira WAV mono de 24 kHz (até 5 min) e é anexado; depois de enviado aparece como áudio com onda. Não usa microfone nem permissão. O botão mostra "Anexar áudio"; se a conversa à vista mudar para o WhatsApp antes do clique, nada é feito.
 - **Venda rápida:** com o Facebook à vista, o canal já vem Marketplace ou Facebook, se existir na conta.
 - **Não confirmado no real:** a tela de conversas do Marketplace, o Facebook em outro idioma (a região foi vista em português; o rótulo em inglês é suposição) e como o áudio aparece para quem recebe.

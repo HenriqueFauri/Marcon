@@ -56,11 +56,6 @@ export async function inserirTexto(texto: string, doc: Document = document): Pro
     return { ok: false, motivo: temConversa ? "layout" : "sem-conversa" };
   }
 
-  return inserirNaCaixa(caixa, texto, doc);
-}
-
-// Escreve numa caixa já escolhida (WhatsApp aqui; Facebook em conversa-fb.ts). Nunca envia.
-export async function inserirNaCaixa(caixa: HTMLElement, texto: string, doc: Document = document): Promise<ResultadoInsercao> {
   caixa.focus();
   cursorNoFim(caixa);
   const antes = normalizar(caixa.textContent ?? "");

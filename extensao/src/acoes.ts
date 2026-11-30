@@ -1,7 +1,7 @@
 // O que um clique do dono faz com um item, igual no painel e na barra de favoritos: inserir o texto na
 // caixa do WhatsApp, abrir a prévia do anexo ou mandar UM áudio de voz para a conversa aberta.
 // Nada sai sem o clique do dono; o áudio, por padrão, ainda pergunta o nome da conversa.
-import { pedir, type Pedido, type ResultadoAnexar } from "./mensagens.ts";
+import { pedir, type Alvo, type ResultadoAnexar } from "./mensagens.ts";
 import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
 import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
 import { lerAjustes } from "./ajustes.ts";
@@ -60,9 +60,22 @@ export function baixarArquivo(a: ArquivoAnexo) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-// Anexar: o arquivo vai para a prévia de anexo do WhatsApp. Quem envia é o dono, na prévia.
+// A conversa escolhida agora. Pedido no clique, antes de baixar ou converter o arquivo.
+async function alvoDeAgora(): Promise<Alvo> {
+  const r = await pedir<Alvo>({ tipo: "alvo" });
+  return r.ok ? r.dados : { ok: false, mensagem: r.erro };
+}
+
+export type PedidoDeAnexo = { tipo: "anexarFoto"; path: string; nome: string } | { tipo: "anexarMidia"; id: string };
+
+export async function pedirAnexo(p: PedidoDeAnexo) {
+  const alvo = await alvoDeAgora();
+  return pedir<ResultadoAnexar>({ ...p, alvo });
+}
+
+// Anexar: o arquivo vai para a prévia de anexo da conversa. Quem envia é o dono, na prévia.
 // true quando a prévia abriu.
-export async function anexarComBotao(p: Pedido, botao: HTMLButtonElement, aoPerderSessao?: (erro: string) => void): Promise<boolean> {
+export async function anexarComBotao(p: PedidoDeAnexo, botao: HTMLButtonElement, aoPerderSessao?: (erro: string) => void): Promise<boolean> {
   if (botao.disabled) return false;
   // botão de texto mostra "Anexando..."; miniatura de foto e chip só escurecem (classe ocupado)
   const antes = [...botao.childNodes];
@@ -70,7 +83,7 @@ export async function anexarComBotao(p: Pedido, botao: HTMLButtonElement, aoPerd
   botao.disabled = true;
   if (deTexto) botao.textContent = "Anexando...";
   else botao.classList.add("ocupado");
-  const r = await pedir<ResultadoAnexar>(p);
+  const r = await pedirAnexo(p);
   botao.disabled = false;
   botao.classList.remove("ocupado");
   if (deTexto) botao.replaceChildren(...antes);
@@ -103,6 +116,9 @@ let destinoVisto: Onde | null = null;
 
 export const rotuloAudio = () => (destinoVisto === "facebook" ? ROTULO_FB : ROTULO_VOZ);
 
+// rótulo trocado há menos que isto: o clique pode ter sido dado lendo o rótulo antigo
+const RECEM_TROCADO_MS = 1500;
+
 export function marcarBotaoDeAudio(botao: HTMLButtonElement) {
   botao.setAttribute("data-rotulo-audio", "");
   botao.textContent = rotuloAudio();
@@ -111,54 +127,56 @@ export function marcarBotaoDeAudio(botao: HTMLButtonElement) {
 export async function atualizarDestino() {
   const r = await pedir<Onde | null>({ tipo: "destino" });
   if (!r.ok) return;
+  const mudou = destinoVisto !== r.dados;
   destinoVisto = r.dados;
   for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-rotulo-audio]")) {
-    if (!b.disabled) b.textContent = rotuloAudio();
+    if (b.disabled || b.textContent === rotuloAudio()) continue;
+    b.textContent = rotuloAudio();
+    b.dataset.trocadoEm = String(Date.now());
   }
+  if (mudou) window.dispatchEvent(new CustomEvent("marcon-destino", { detail: destinoVisto }));
 }
 
 // Facebook: converte para WAV (o formato que aparece como mensagem de voz) e põe na prévia da
-// conversa. Quem envia é o dono.
+// conversa escolhida no clique. Quem envia é o dono. O botão já chega travado.
 async function anexarAudioNoFacebook(
   titulo: string,
   obterBytes: () => Promise<ArrayBuffer | string>,
-  botao: HTMLButtonElement,
+  rotulo: (t: string) => void,
   aoPerderSessao?: (erro: string) => void,
 ): Promise<boolean> {
-  const antes = [...botao.childNodes];
-  botao.disabled = true;
-  botao.textContent = "Preparando...";
-  try {
-    const bytes = await obterBytes();
-    if (typeof bytes === "string") {
-      if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
-      else avisar(bytes, true);
-      return false;
-    }
-    let wav: ArrayBuffer;
-    try {
-      wav = await paraWav(bytes);
-    } catch (e) {
-      avisar((e as Error)?.message === "longo" ? "Áudio longo demais para anexar (até 5 minutos)." : "Não deu para converter esse áudio.", true);
-      return false;
-    }
-    botao.textContent = "Anexando...";
-    const r = await pedir<ResultadoAnexar>({ tipo: "anexarAudio", base64: paraBase64(new Uint8Array(wav)), nome: titulo });
-    if (!r.ok) {
-      avisar(r.erro, true);
-      return false;
-    }
-    if (r.dados.anexou) {
-      avisar(r.dados.mensagem);
-      return true;
-    }
-    const arquivo = r.dados.arquivo;
-    avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
+  const alvo = await alvoDeAgora();
+  if (!alvo.ok) {
+    avisar(alvo.mensagem, true);
     return false;
-  } finally {
-    botao.disabled = false;
-    botao.replaceChildren(...antes);
   }
+  rotulo("Preparando...");
+  const bytes = await obterBytes();
+  if (typeof bytes === "string") {
+    if (bytes.includes("sessão") && aoPerderSessao) aoPerderSessao(bytes);
+    else avisar(bytes, true);
+    return false;
+  }
+  let wav: ArrayBuffer;
+  try {
+    wav = await paraWav(bytes);
+  } catch (e) {
+    avisar((e as Error)?.message === "longo" ? "Áudio longo demais para anexar (até 5 minutos)." : "Não deu para converter esse áudio.", true);
+    return false;
+  }
+  rotulo("Anexando...");
+  const r = await pedir<ResultadoAnexar>({ tipo: "anexarAudio", base64: paraBase64(new Uint8Array(wav)), nome: titulo, alvo });
+  if (!r.ok) {
+    avisar(r.erro, true);
+    return false;
+  }
+  if (r.dados.anexou) {
+    avisar(r.dados.mensagem);
+    return true;
+  }
+  const arquivo = r.dados.arquivo;
+  avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
+  return false;
 }
 
 // Confirmação por cima da página com o nome da conversa. true só no clique em Enviar.
@@ -208,43 +226,32 @@ export async function enviarAudioDeVoz(
     avisar("Termine o áudio anterior primeiro.", true);
     return false;
   }
-  const onde = await pedir<Onde | null>({ tipo: "destino" });
-  if (!onde.ok) {
-    avisar(onde.erro, true);
-    return false;
-  }
-  // o botão dizia "Anexar áudio" e a conversa à vista agora é do WhatsApp, onde o clique pode enviar
-  // direto: não faz nada, acerta o rótulo e pede outro clique
-  if (botao.textContent === ROTULO_FB && onde.dados !== "facebook") {
-    await atualizarDestino();
-    avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
-    return false;
-  }
-  if (onde.dados === "facebook") {
-    vozOcupada = true;
-    try {
-      return await anexarAudioNoFacebook(titulo, obterBytes, botao, aoPerderSessao);
-    } finally {
-      vozOcupada = false;
-      void atualizarDestino();
-    }
-  }
-  if (!codificaOpus()) {
-    avisar("Este navegador não converte áudio para mensagem de voz. Use o Brave ou o Chrome atualizado.", true);
-    return false;
-  }
+  // TRAVA ANTES DE QUALQUER ESPERA: sem isso, um clique duplo manda o mesmo áudio duas vezes
   vozOcupada = true;
+  const rotuloNoClique = botao.textContent;
+  const trocadoEm = Number(botao.dataset.trocadoEm ?? 0);
   const antes = [...botao.childNodes];
   const deTexto = botao.children.length === 0;
   const rotulo = (t: string) => (deTexto ? (botao.textContent = t) : botao.classList.add("ocupado"));
   botao.disabled = true;
-  const voltar = () => {
-    vozOcupada = false;
-    botao.disabled = false;
-    botao.classList.remove("ocupado");
-    if (deTexto) botao.replaceChildren(...antes);
-  };
   try {
+    const onde = await pedir<Onde | null>({ tipo: "destino" });
+    if (!onde.ok) {
+      avisar(onde.erro, true);
+      return false;
+    }
+    // o botão dizia "Anexar áudio" e a conversa à vista agora é do WhatsApp (onde o clique pode enviar
+    // direto), ou o rótulo acabou de trocar sob o cursor: não faz nada e pede outro clique
+    const dizia = rotuloNoClique === ROTULO_FB ? "facebook" : null;
+    if ((dizia === "facebook" && onde.dados !== "facebook") || (trocadoEm && Date.now() - trocadoEm < RECEM_TROCADO_MS)) {
+      avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
+      return false;
+    }
+    if (onde.dados === "facebook") return await anexarAudioNoFacebook(titulo, obterBytes, rotulo, aoPerderSessao);
+    if (!codificaOpus()) {
+      avisar("Este navegador não converte áudio para mensagem de voz. Use o Brave ou o Chrome atualizado.", true);
+      return false;
+    }
     rotulo("Preparando...");
     // sem pergunta, o destino é a conversa aberta NO CLIQUE: guarda agora e confere de novo antes de
     // mandar (a conversão leva segundos; trocar de conversa no meio não pode mudar o destino)
@@ -302,7 +309,11 @@ export async function enviarAudioDeVoz(
     );
     return true;
   } finally {
-    voltar();
+    vozOcupada = false;
+    botao.disabled = false;
+    botao.classList.remove("ocupado");
+    if (deTexto) botao.replaceChildren(...antes);
+    void atualizarDestino();
   }
 }
 
