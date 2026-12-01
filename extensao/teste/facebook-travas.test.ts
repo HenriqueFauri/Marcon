@@ -87,7 +87,7 @@ test("anexo: com a conversa trocada depois do clique, nada é entregue", async (
   assert.deepEqual(c.eventos, []);
 });
 
-test("anexo: só conta com o item do próprio arquivo, e a única ação é o change (nunca Enter nem clique)", async () => {
+test("anexo: só conta com o item do próprio arquivo; na caixa e no seletor, a única ação é o change", async () => {
   const c = conversa({ aoAnexar: (itens, nome) => itens.push(item(nome)) });
   assert.deepEqual(await anexarNoFacebook(arquivo("voz.wav"), c.id(), c.doc, 600), { ok: true, nome: "Maria" });
   assert.deepEqual(c.eventos, ["arquivo:change"]);
@@ -124,15 +124,19 @@ test("texto: sem confirmação, não tenta de novo (para nunca escrever em dobro
 // ---------------------------------------------------------------------------------------------
 // Botão de áudio (acoes.ts)
 
-function chromeFalso(destino: "whatsapp" | "facebook") {
+function chromeFalso(destino: "whatsapp" | "facebook", atraso = 40) {
   const pedidos: string[] = [];
   g.chrome = {
     runtime: {
       sendMessage: (p: { tipo: string }, responder: (r: unknown) => void) => {
         pedidos.push(p.tipo);
         // o service worker demora: é nessa espera que o segundo clique entrava
-        const dados = p.tipo === "destino" ? destino : p.tipo === "alvo" ? { ok: true, onde: destino, aba: 1, conversa: "c1" } : null;
-        setTimeout(() => responder({ ok: true, dados }), 40);
+        const respostas: Record<string, unknown> = {
+          destino,
+          alvo: { ok: true, onde: destino, aba: 1, conversa: "c1" },
+          anexarAudio: { anexou: true, mensagem: "Anexado." },
+        };
+        setTimeout(() => responder({ ok: true, dados: respostas[p.tipo] ?? null }), atraso);
       },
     },
     storage: { local: { get: async () => ({ marcon_ajustes: { perguntarAudio: false, barra: true } }) } },
@@ -140,7 +144,13 @@ function chromeFalso(destino: "whatsapp" | "facebook") {
   g.document = { querySelectorAll: () => [] };
   g.window = { dispatchEvent: () => true };
   g.AudioEncoder = class {};
-  g.OfflineAudioContext = class {};
+  // o mínimo para a conversão em WAV: decodifica "1 segundo" e devolve algumas amostras
+  g.OfflineAudioContext = class {
+    destination = {};
+    decodeAudioData = async () => ({ duration: 0.001 });
+    createBufferSource = () => ({ buffer: null, connect: () => {}, start: () => {} });
+    startRendering = async () => ({ getChannelData: () => new Float32Array(24) });
+  };
   return pedidos;
 }
 
@@ -185,19 +195,22 @@ test("áudio: botão que dizia Anexar não envia voz se a conversa à vista viro
 });
 
 test("áudio: rótulo recém trocado recusa, mesmo com o service worker lento", async () => {
-  const pedidos = chromeFalso("whatsapp");
+  // resposta lenta (200 ms) e rótulo trocado há 1,4 s: a conta feita no clique recusa (com folga de
+  // 100 ms para máquina lenta); feita depois da espera, passaria de 1,5 s e deixaria enviar
+  const pedidos = chromeFalso("whatsapp", 200);
   const { enviarAudioDeVoz } = await import("../src/acoes.ts");
   let leituras = 0;
-  // trocado há 1,48 s: com os 40 ms de resposta, a conta feita depois da espera passaria de 1,5 s
-  assert.equal(await enviarAudioDeVoz("a", async () => (leituras++, "x"), botao("Enviar áudio de voz", Date.now() - 1480)), false);
+  assert.equal(await enviarAudioDeVoz("a", async () => (leituras++, "x"), botao("Enviar áudio de voz", Date.now() - 1400)), false);
   assert.equal(leituras, 0);
   assert.ok(!pedidos.includes("enviarVoz"));
 });
 
-test("áudio no Facebook: nunca pede envio de voz", async () => {
+test("áudio no Facebook: converte, anexa e nunca pede envio de voz", async () => {
   const pedidos = chromeFalso("facebook");
   const { enviarAudioDeVoz } = await import("../src/acoes.ts");
-  await enviarAudioDeVoz("a", async () => "x", botao("Anexar áudio"));
+  assert.equal(await enviarAudioDeVoz("a", async () => new ArrayBuffer(8), botao("Anexar áudio")), true);
+  assert.ok(pedidos.includes("alvo"), "a conversa é guardada antes de anexar");
+  assert.ok(pedidos.indexOf("alvo") < pedidos.indexOf("anexarAudio"));
   assert.ok(!pedidos.includes("enviarVoz"));
   assert.ok(!pedidos.includes("conversaAberta"));
 });
