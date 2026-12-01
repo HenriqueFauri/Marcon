@@ -27,7 +27,7 @@ import { ACEITA, FORMATOS, ROTULO_TIPO, conferirArquivo, detalheDaMidia, formata
 import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
 import { icone, type NomeIcone } from "./icones.ts";
-import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, criarAviso, grupo, h, pilhaDeTelas } from "./ui.ts";
+import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, criarAviso, grupo, h, menuFlutuante, pilhaDeTelas } from "./ui.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
 import { editorMidia, editorNovaSequencia, editorPasso, editorResposta, editorSequencia, type Contexto } from "./editores.ts";
 import { comprimirImagem } from "../../src/lib/imagem.ts";
@@ -93,44 +93,36 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () =
   const emailNoMenu = h("p", { class: "menu-email", hidden: "" }, email);
   const selo = h("span", { class: "selo-plano" }, "...");
   const plano = h("a", { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, h("span", {}, "Seu plano"), selo);
+  const botaoTema = (valor: "light" | "dark", rotulo: string) => {
+    const b = h("button", { type: "button", "aria-pressed": String(temaAtual() === valor) }, icone(valor === "light" ? "sol" : "lua", 14), rotulo);
+    b.addEventListener("click", () => {
+      aplicarTema(valor);
+      for (const x of tema.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+    });
+    return b;
+  };
+  const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
+  const temaLinha = h("div", { class: "menu-tema" }, tema);
   const gerenciar = h(
     "a",
     { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" },
     h("span", { class: "com-icone" }, icone("externo"), "Gerenciar"),
     h("span", { class: "detalhe" }, "No Marcon"),
   );
-  gerenciar.addEventListener("click", () => fechar());
   const ajustes = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("ajustes"), "Ajustes"));
+  const sair = h("button", { class: "menu-linha sair", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("sair"), "Sair"));
+  const menu = h("div", { class: "menu-conta", role: "menu", "aria-label": "Conta", hidden: "" }, emailNoMenu, plano, temaLinha, gerenciar, ajustes, sair);
+
+  const { fechar } = menuFlutuante(botao, menu);
+  gerenciar.addEventListener("click", () => fechar());
   ajustes.addEventListener("click", () => {
     fechar();
     aoAjustes();
   });
-  const sair = h("button", { class: "menu-linha sair", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("sair"), "Sair"));
   sair.addEventListener("click", async () => {
     sair.disabled = true;
     fechar();
     await aoSair();
-  });
-  const menu = h("div", { class: "menu-conta", role: "menu", "aria-label": "Conta", hidden: "" }, emailNoMenu, plano, gerenciar, ajustes, sair);
-
-  function fechar() {
-    menu.hidden = true;
-    botao.setAttribute("aria-expanded", "false");
-    document.removeEventListener("pointerdown", fora);
-    document.removeEventListener("keydown", tecla);
-  }
-  const fora = (e: Event) => !el.contains(e.target as Node) && fechar();
-  const tecla = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    fechar();
-    botao.focus();
-  };
-  botao.addEventListener("click", () => {
-    if (!menu.hidden) return fechar();
-    menu.hidden = false;
-    botao.setAttribute("aria-expanded", "true");
-    document.addEventListener("pointerdown", fora);
-    document.addEventListener("keydown", tecla);
   });
 
   const el = h("header", { class: "topo com-menu" }, botao, seloAmbiente(), botaoFechar(), menu);
@@ -161,7 +153,7 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () =
 // Entrar
 
 function telaEntrar(erroInicial?: string) {
-  const email = h("input", { class: "campo", type: "email", placeholder: "E-mail", autocomplete: "username", "aria-label": "E-mail" });
+  const email = h("input", { class: "campo", type: "email", placeholder: "Email", autocomplete: "username", "aria-label": "Email" });
   const senha = h("input", { class: "campo", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
   const erro = h("p", { class: "erro-campo", role: "alert" }, erroInicial ?? "");
   const botao = h("button", { class: "btn btn-principal", type: "submit" }, "Entrar");
@@ -193,7 +185,7 @@ function telaEntrar(erroInicial?: string) {
         submit: async (e) => {
           e.preventDefault();
           if (!email.value.trim() || !senha.value) {
-            erro.textContent = "Preencha e-mail e senha.";
+            erro.textContent = "Preencha email e senha.";
             return;
           }
           botao.disabled = true;
@@ -233,12 +225,12 @@ function rotuloEstoque(qtd: number) {
 
 function acoes(p: ProdutoBusca, variacaoId?: string) {
   const alvo = variacaoId ? `${p.nome} ${p.variacoes.find((v) => v.id === variacaoId)?.nome ?? ""}`.trim() : p.nome;
-  return inserirCopiar(() => formatarMensagem(p, variacaoId), alvo);
+  return inserirCopiar(() => formatarMensagem(p, variacaoId), alvo, !variacaoId);
 }
 
 // Inserir (coloca na caixa do WhatsApp, sem enviar) e Copiar (plano B)
-function inserirCopiar(texto: () => string, alvo: string) {
-  const inserir = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
+function inserirCopiar(texto: () => string, alvo: string, destaque = true) {
+  const inserir = h("button", { class: destaque ? "btn-pequeno destaque" : "btn-pequeno neutro", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
   inserir.addEventListener("click", async () => {
     inserir.disabled = true;
     await inserirNaConversa(texto(), perderSessao);
@@ -558,7 +550,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   let filtro: FiltroItem = FILTROS_ITEM.some((f) => f.valor === salvo) ? (salvo as FiltroItem) : "tudo";
   let soFavoritos = sessionStorage.getItem("marcon_so_favoritos") === "1";
 
-  const atualizar = h("button", { class: "btn-pequeno neutro", type: "button", on: { click: () => carregar(true) } }, "Atualizar");
+  const atualizar = botaoTexto("Atualizar", () => carregar(true));
 
   // ---- filtros por tipo (duas fileiras de três, para nenhum rótulo cortar em 380 px) e Só favoritos
   const botoesFiltro = FILTROS_ITEM.map((f) => {
@@ -580,8 +572,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       sessionStorage.setItem("marcon_so_favoritos", v ? "1" : "0");
       desenhar();
     },
-    undefined,
-    true,
   );
 
   // ---- editores (abrem no lugar da lista; Voltar traz a lista de volta, com a busca como estava)
@@ -597,9 +587,18 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   };
   const voltar = () => pilha.fechar();
 
-  function abrirResposta(r: RespostaPronta | null) {
+  function abrirResposta(r: RespostaPronta | null, trocar = false) {
     if (!conta) return;
-    pilha.abrir(editorResposta(conta, r, { ...ctx, voltar }));
+    const tela = editorResposta(conta, r, {
+      ...ctx,
+      voltar,
+      criada: (nova) => {
+        const salva = conta?.respostas.find((x) => x.id === nova.id) ?? nova;
+        abrirResposta(salva, true);
+      },
+    });
+    if (trocar) pilha.trocar(tela);
+    else pilha.abrir(tela);
   }
   // novo: se a lista ainda não trouxe a sequência recém-criada (recarga falhou), abre com o que se sabe
   function telaSequencia(id: string, novo?: Sequencia): HTMLElement | null {
@@ -647,16 +646,12 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     gravacao.hidden = true;
   });
   const gravacao = h("section", { class: "grupo", hidden: "" }, cabecaDoGrupo("Gravar áudio", fecharGravacao), h("div", { class: "cartao" }, grav.el));
-  const botaoAdicionar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-expanded": "false", "aria-haspopup": "true" }, icone("mais", 14), "Adicionar");
-  const fecharMenu = () => {
-    menuAdicionar.hidden = true;
-    botaoAdicionar.setAttribute("aria-expanded", "false");
-  };
+  const botaoAdicionar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-expanded": "false", "aria-haspopup": "menu" }, icone("mais", 14), "Adicionar");
+  const menuAdicionar: HTMLDivElement = h("div", { class: "menu-conta a-direita", role: "menu", "aria-label": "Adicionar", hidden: "" });
+  const { fechar: fecharMenu } = menuFlutuante(botaoAdicionar, menuAdicionar);
   const linhaMenu = (rotulo: string, nome: NomeIcone, fazer: () => void): HTMLButtonElement =>
-    h("button", { class: "linha-nova", type: "button", on: { click: () => (fecharMenu(), fazer()) } }, icone(nome, 18), rotulo);
-  const menuAdicionar: HTMLDivElement = h(
-    "div",
-    { class: "cartao menu-adicionar", hidden: "" },
+    h("button", { class: "menu-linha", type: "button", role: "menuitem", on: { click: () => (fecharMenu(), fazer()) } }, h("span", { class: "com-icone" }, icone(nome, 18), rotulo));
+  menuAdicionar.append(
     linhaMenu("Mensagem", "mensagem", () => abrirResposta(null)),
     linhaMenu("Arquivo do computador", "documento", () => entrada.click()),
     linhaMenu("Gravar áudio", "onda", () => {
@@ -667,10 +662,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       pilha.abrir(editorNovaSequencia({ ...ctx, voltar, criada: (id, titulo) => abrirSequencia(id, true, { id, titulo, ordem: 0 }) })),
     ),
   );
-  botaoAdicionar.addEventListener("click", () => {
-    menuAdicionar.hidden = !menuAdicionar.hidden;
-    botaoAdicionar.setAttribute("aria-expanded", String(!menuAdicionar.hidden));
-  });
   entrada.addEventListener("change", async () => {
     const original = entrada.files?.[0];
     entrada.value = "";
@@ -837,9 +828,20 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     const seqs = conta.sequencias ?? [];
     const itens = juntarItens(respostas, midias, seqs);
     if (itens.length === 0) {
+      const criarPrimeira = h("button", { class: "btn btn-principal", type: "button", on: { click: () => abrirResposta(null) } }, "Nova mensagem");
       lista.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, "Itens"),
-        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada salvo ainda"), "Mensagens, áudios, fotos, vídeos, documentos e sequências que você manda sempre. Toque em Adicionar.")),
+        cabecaDoGrupo("Itens", atualizar),
+        h(
+          "div",
+          { class: "cartao" },
+          h(
+            "div",
+            { class: "vazio" },
+            h("strong", {}, "Nada salvo ainda"),
+            "Mensagens, áudios, fotos, vídeos, documentos e sequências que você manda sempre.",
+            h("div", { style: "padding-top:12px" }, criarPrimeira),
+          ),
+        ),
       );
       return;
     }
@@ -856,7 +858,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       i.tipo === "mensagem" ? linhaMensagem(porResposta.get(i.id)!, conta!.dados) : i.tipo === "sequencia" ? linhaSequencia(porSeq.get(i.id)!) : linhaArquivo(porMidia.get(i.id)!),
     );
     lista.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, achados.length === 1 ? "1 item" : `${achados.length} itens`),
+      cabecaDoGrupo(achados.length === 1 ? "1 item" : `${achados.length} itens`, atualizar),
       h("div", { class: "cartao" }, ...linhas),
       h("p", { class: "grupo-rodape" }, "Inserir põe o texto na caixa; Anexar abre a prévia na conversa. No WhatsApp o áudio vai como voz; no Facebook ele é anexado. Quem envia é você."),
     );
@@ -898,8 +900,8 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   const principal = h(
     "div",
     { class: "secao" },
-    h("div", { class: "linha-busca" }, h("div", { class: "busca" }, iconeLupa(), campo), atualizar),
-    h("div", { class: "grupo" }, filtros, h("div", { class: "linha-filtro" }, soFav, botaoAdicionar), menuAdicionar, entrada),
+    h("div", { class: "linha-busca" }, h("div", { class: "busca" }, iconeLupa(), campo), botaoAdicionar, menuAdicionar),
+    h("div", { class: "grupo" }, filtros, h("div", { class: "cartao" }, soFav), entrada),
     gravacao,
     sequencias.el,
     lista,
@@ -1685,12 +1687,14 @@ function telaPrincipal(sessao: Sessao) {
   let ajustesAbertos: HTMLElement | null = null;
   function abrirAjustes() {
     if (ajustesAbertos) return;
+    const scrollAntes = window.scrollY;
     const escondidos = [barraAbas, produtos, itens.el, vender.el, fluxos.el].filter((x) => !x.hidden);
     for (const x of escondidos) x.hidden = true;
     ajustesAbertos = telaAjustes(() => {
       ajustesAbertos?.remove();
       ajustesAbertos = null;
       for (const x of escondidos) x.hidden = false;
+      window.scrollTo(0, scrollAntes);
     });
     avisoEl.before(ajustesAbertos);
     window.scrollTo(0, 0);
@@ -1732,19 +1736,9 @@ function telaAjustes(aoVoltar: () => void) {
       "Só no WhatsApp: mostra o nome da conversa e espera o seu Enviar. Desligado, o clique no áudio já manda a voz para a conversa aberta.",
     );
     const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }), "Os itens com coração, acima da caixa de mensagem.");
-    const botaoTema = (valor: "light" | "dark", rotulo: string) => {
-      const b = h("button", { type: "button", "aria-pressed": String(temaAtual() === valor) }, icone(valor === "light" ? "sol" : "lua", 14), rotulo);
-      b.addEventListener("click", () => {
-        aplicarTema(valor);
-        for (const x of tema.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
-      });
-      return b;
-    };
-    const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
     corpo.append(
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra), h("p", { class: "grupo-rodape" }, "Toque no coração de uma mensagem ou de um arquivo, aqui ou no Marcon, para ele ir para a barra. Sequência favorita fica em Só favoritos, aqui no painel.")),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Tema"), h("div", { class: "cartao" }, tema)),
     );
   });
   return corpo;

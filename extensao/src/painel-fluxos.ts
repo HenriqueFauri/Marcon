@@ -52,18 +52,31 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
   const el = h("div", { class: "secao" });
   let timer: number | undefined;
   let carregando = false;
+  let refazer = false;
   let aberta = false;
+  let ultimoRetrato = "";
 
-  async function carregar() {
-    if (carregando) return;
+  async function carregar(forcar = false) {
+    if (carregando) {
+      if (forcar) refazer = true;
+      return;
+    }
     carregando = true;
     const r = await pedir<DadosPainel>({ tipo: "fluxosPainel" });
     carregando = false;
+    if (refazer) {
+      refazer = false;
+      return carregar(true);
+    }
     if (!r.ok) {
+      ultimoRetrato = "";
       if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
       el.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
       return;
     }
+    const retrato = JSON.stringify(r.dados);
+    if (!forcar && retrato === ultimoRetrato) return;
+    ultimoRetrato = retrato;
     desenhar(r.dados);
   }
 
@@ -75,11 +88,11 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
         "Ligar",
         false,
       );
-      if (!ok) return carregar();
+      if (!ok) return carregar(true);
     }
     await pedir({ tipo: "ligarFluxos", ligado: v });
     avisar(v ? "Fluxos ligados." : "Fluxos desligados. Nada mais sai sozinho.");
-    setTimeout(carregar, 400);
+    setTimeout(() => carregar(true), 400);
   }
 
   function desenhar(d: DadosPainel) {
@@ -128,13 +141,13 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                 parar.disabled = true;
                 await pedir({ tipo: "pararFluxo", conversa: e.conversa });
                 avisar(`Fluxo parado em ${e.nome}.`);
-                carregar();
+                carregar(true);
               });
               const retomar = e.estado === "pausada" ? h("button", { class: "btn-pequeno destaque", type: "button" }, "Retomar") : null;
               retomar?.addEventListener("click", async () => {
                 retomar.disabled = true;
                 await pedir({ tipo: "retomarFluxo", conversa: e.conversa });
-                carregar();
+                carregar(true);
               });
               const detalhe = [e.fluxo, e.passo, e.estado === "esperando" || e.estado === "aguardando" ? (e.acordarEm ? `falta ${falta(e.acordarEm)}` : "") : ""].filter(Boolean).join(" · ");
               return h(
@@ -170,7 +183,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                 chave(f.titulo, f.ativo, async (v) => {
                   const r = await pedir({ tipo: "ligarFluxo", id: f.id, ativo: v });
                   if (!r.ok) avisar(r.erro, true);
-                  carregar();
+                  carregar(true);
                 }),
               )
             : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie no app, em WhatsApp, Fluxos.")]),
@@ -199,7 +212,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
       h(
         "section",
         { class: "grupo" },
-        cabecaDoGrupo("Histórico", botaoTexto("Atualizar", () => carregar())),
+        cabecaDoGrupo("Histórico", botaoTexto("Atualizar", () => carregar(true))),
         h(
           "div",
           { class: "cartao" },
@@ -211,7 +224,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                   encerrar.disabled = true;
                   const r = await pedir({ tipo: "encerrarExecucao", id: x.id });
                   if (!r.ok) avisar(r.erro, true);
-                  carregar();
+                  carregar(true);
                 });
                 return h(
                   "div",
@@ -234,7 +247,14 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
         ),
       ),
     );
+    const scrollY = window.scrollY;
+    const ativo = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
+    const focoIndice = ativo ? [...el.querySelectorAll<HTMLElement>("input, button")].indexOf(ativo) : -1;
     el.replaceChildren(...blocos);
+    if (focoIndice >= 0) {
+      el.querySelectorAll<HTMLElement>("input, button")[focoIndice]?.focus({ preventScroll: true });
+    }
+    window.scrollTo(0, scrollY);
   }
 
   return {
