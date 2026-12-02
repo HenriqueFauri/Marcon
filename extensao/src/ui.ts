@@ -146,31 +146,67 @@ export async function comBotao<T>(botao: HTMLButtonElement, ocupado: string, faz
 }
 
 // Telas empilhadas dentro de uma aba: a lista fica guardada (com a busca e a rolagem) enquanto o
-// editor está aberto; Voltar tira o editor e mostra a lista de novo.
+// editor está aberto; Voltar tira o editor e devolve a lista no mesmo ponto.
 export function pilhaDeTelas(base: HTMLElement) {
-  const telas: HTMLElement[] = [];
+  const telas: { el: HTMLElement; scrollY: number }[] = [];
   return {
     abrir(tela: HTMLElement) {
-      (telas.at(-1) ?? base).hidden = true;
-      telas.push(tela);
+      const scrollY = window.scrollY;
+      (telas.at(-1)?.el ?? base).hidden = true;
+      telas.push({ el: tela, scrollY });
       base.parentElement?.append(tela);
       tela.querySelector<HTMLElement>("input, textarea")?.focus();
       window.scrollTo(0, 0);
     },
     fechar() {
-      telas.pop()?.remove();
-      (telas.at(-1) ?? base).hidden = false;
+      const saiu = telas.pop();
+      saiu?.el.remove();
+      (telas.at(-1)?.el ?? base).hidden = false;
+      if (saiu) window.scrollTo(0, saiu.scrollY);
     },
     // troca a tela de cima (ex.: depois de criar, abre o editor do que foi criado)
     trocar(tela: HTMLElement) {
-      telas.pop()?.remove();
-      telas.push(tela);
+      const topo = telas.at(-1);
+      if (!topo) return this.abrir(tela);
+      topo.el.remove();
+      topo.el = tela;
       base.parentElement?.append(tela);
+      window.scrollTo(0, 0);
     },
     fecharTodas() {
-      while (telas.length) telas.pop()?.remove();
+      const primeiro = telas[0];
+      while (telas.length) telas.pop()?.el.remove();
       base.hidden = false;
+      if (primeiro) window.scrollTo(0, primeiro.scrollY);
     },
     aberta: () => telas.length > 0,
   };
+}
+
+// Menu flutuante ancorado a um botão: fecha ao clicar fora ou apertar Esc (cliques dentro ficam abertos)
+export function menuFlutuante(botao: HTMLButtonElement, menu: HTMLElement) {
+  function fechar() {
+    menu.hidden = true;
+    botao.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", fora);
+    document.removeEventListener("keydown", tecla);
+  }
+  const fora = (e: Event) => {
+    const alvo = e.target as Node | null;
+    if (alvo && (menu.contains(alvo) || botao.contains(alvo))) return;
+    fechar();
+  };
+  const tecla = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    fechar();
+    botao.focus();
+  };
+  botao.addEventListener("click", () => {
+    if (!menu.hidden) return fechar();
+    menu.hidden = false;
+    botao.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", fora);
+    document.addEventListener("keydown", tecla);
+  });
+  return { fechar };
 }

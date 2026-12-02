@@ -134,7 +134,13 @@ function linhaApagar(rotulo: string, fazer: () => void) {
 // ---------------------------------------------------------------------------------------------
 // Resposta pronta
 
-export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta | null, ctx: Contexto & { voltar: () => void }) {
+const SEM_ARQUIVOS_BIBLIOTECA = "Nenhum arquivo na biblioteca. Use Adicionar, na lista de itens.";
+
+export function editorResposta(
+  conta: RespostasDaConta,
+  resposta: RespostaPronta | null,
+  ctx: Contexto & { voltar: () => void; criada?: (nova: RespostaPronta) => void },
+) {
   const titulo = h("input", { class: "campo", type: "text", maxlength: String(LIMITE_TITULO), placeholder: "Ex.: Pix, Entrega, Saudação", "aria-label": "Título" });
   titulo.value = resposta?.titulo ?? "";
   const atalho = h("input", { class: "campo campo-atalho", type: "text", maxlength: String(LIMITE_ATALHO + 1), placeholder: "pix", autocapitalize: "none", spellcheck: "false", "aria-label": "Atalho" });
@@ -144,15 +150,39 @@ export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta
   const texto = caixaDeTexto(resposta?.texto ?? "", LIMITE_TEXTO, "Oi! Aqui é da {negocio}. Como posso te ajudar?", () => vista.atualizar(texto.caixa.value));
   vista.atualizar(texto.caixa.value);
 
-  const acoes = botoesSalvar(async () => {
-    await comBotao(acoes.botao, "Salvando...", async () => {
-      const r = await pedir<{ id: string }>({ tipo: "salvarResposta", id: resposta?.id, titulo: titulo.value, texto: texto.caixa.value, atalho: atalho.value });
-      if (!deuCerto(r, ctx)) return;
-      avisar(resposta ? "Mensagem salva." : "Mensagem criada.");
-      await ctx.mudou();
+  const salvar = async (ligarArquivos: boolean) => {
+    const r = await pedir<{ id: string }>({ tipo: "salvarResposta", id: resposta?.id, titulo: titulo.value, texto: texto.caixa.value, atalho: atalho.value });
+    if (!deuCerto(r, ctx) || !r.ok) return;
+    avisar(resposta ? "Mensagem salva." : ligarArquivos ? "Mensagem criada. Agora escolha os arquivos." : "Mensagem criada.");
+    await ctx.mudou();
+    if (ligarArquivos && ctx.criada) {
+      ctx.criada({
+        id: r.dados.id,
+        titulo: titulo.value.trim(),
+        texto: texto.caixa.value,
+        atalho: atalho.value.trim() || null,
+        ordem: 0,
+      });
+    } else {
       ctx.voltar();
-    });
-  }, ctx.voltar);
+    }
+  };
+
+  const acoes = botoesSalvar(() => comBotao(acoes.botao, "Salvando...", () => salvar(false)), ctx.voltar);
+
+  let arquivosNova: HTMLElement;
+  if ((conta.arquivos ?? []).length > 0) {
+    const ligar = linhaNova("Salvar e ligar arquivos", () => comBotao(ligar, "Salvando...", () => salvar(true)));
+    arquivosNova = h(
+      "section",
+      { class: "grupo" },
+      h("h2", { class: "grupo-titulo" }, "Arquivos junto"),
+      h("div", { class: "cartao" }, ligar),
+      h("p", { class: "grupo-rodape" }, "Fotos, vídeos, documentos ou áudios que vão junto desta mensagem."),
+    );
+  } else {
+    arquivosNova = grupoSoTexto("Arquivos junto", SEM_ARQUIVOS_BIBLIOTECA);
+  }
 
   const el = h(
     "div",
@@ -172,7 +202,7 @@ export function editorResposta(conta: RespostasDaConta, resposta: RespostaPronta
       texto.chips,
     ),
     vista.el,
-    resposta ? arquivosDaResposta(conta, resposta, ctx) : grupoSoTexto("Arquivos junto", "Depois de salvar, ligue aqui fotos, vídeos, documentos ou áudios a esta mensagem."),
+    resposta ? arquivosDaResposta(conta, resposta, ctx) : arquivosNova,
     acoes.el,
     resposta
       ? linhaApagar("Apagar mensagem", async () => {
@@ -247,7 +277,7 @@ function arquivosDaResposta(conta: RespostasDaConta, resposta: RespostaPronta, c
           return h("div", { class: "linha-item" }, h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, ROTULO_TIPO[m.tipo])), tirar);
         }),
         livres.length > 0 ? h("div", { class: "linha-item" }, escolha, ligarB) : null,
-        ligadas.length === 0 && livres.length === 0 ? h("p", { class: "linha detalhe" }, "A biblioteca está vazia. Adicione arquivos na aba Mídia.") : null,
+        ligadas.length === 0 && livres.length === 0 ? h("p", { class: "linha detalhe" }, SEM_ARQUIVOS_BIBLIOTECA) : null,
       ),
       h("p", { class: "grupo-rodape" }, "Aparecem junto da resposta, com Anexar. O áudio vai como mensagem de voz."),
     );
@@ -293,7 +323,7 @@ export function editorSequencia(
       const r = await pedir({ tipo: "salvarSequencia", id: seq.id, titulo: nome.value });
       if (!deuCerto(r, ctx)) return;
       avisar("Nome salvo.");
-      seq.titulo = nome.value.trim().replace(/s+/g, " ");
+      seq.titulo = nome.value.trim().replace(/\s+/g, " ");
       const h1 = salvarNome.closest(".secao")?.querySelector(".titulo-editor");
       if (h1) h1.textContent = seq.titulo;
       await ctx.mudou();
@@ -452,7 +482,7 @@ export function editorPasso(conta: RespostasDaConta, seq: Sequencia, passo: Pass
       { class: "grupo" },
       h("h2", { class: "grupo-titulo" }, "Arquivo"),
       h("div", { class: "cartao formulario" }, campoComRotulo("Arquivo", escolhaArquivo)),
-      h("p", { class: "grupo-rodape" }, arquivos.length === 0 ? "A biblioteca está vazia. Adicione arquivos na aba Mídia." : "Opcional. Com texto e arquivo, o texto entra primeiro."),
+      h("p", { class: "grupo-rodape" }, arquivos.length === 0 ? SEM_ARQUIVOS_BIBLIOTECA : "Opcional. Com texto e arquivo, o texto entra primeiro."),
     ),
     acoes.el,
     passo
