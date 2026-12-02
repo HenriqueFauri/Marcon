@@ -6,6 +6,7 @@ export interface VariacaoBusca {
   id: string;
   nome: string;
   preco: number;
+  custo?: number;
   estoque: number;
   sku: string | null;
 }
@@ -17,6 +18,7 @@ export interface ProdutoBusca {
   sku: string | null;
   codigoBarras: string | null;
   preco: number;
+  custo?: number;
   estoque: number;
   naVitrine: boolean;
   // false quando não deu para conferir a vitrine agora (rede ou banco): sem link, sem afirmar nada

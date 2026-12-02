@@ -544,6 +544,17 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "fecharPainel":
       if (remetente.tab?.id) chrome.tabs.sendMessage(remetente.tab.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 }).catch(() => {});
       return { ok: true, dados: null };
+    case "recolherPainel":
+      if (remetente.tab?.id) {
+        chrome.tabs
+          .sendMessage(
+            remetente.tab.id,
+            { tipo: "recolherPainel", recolhido: p.recolhido === true, altura: typeof p.altura === "number" ? p.altura : undefined } satisfies PedidoAba,
+            { frameId: 0 },
+          )
+          .catch(() => {});
+      }
+      return { ok: true, dados: null };
     default:
       return { ok: false, erro: "Pedido desconhecido." };
   }

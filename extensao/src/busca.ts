@@ -12,14 +12,15 @@ interface LinhaProduto {
   sku: string | null;
   codigo_barras: string | null;
   preco_varejo: number | string;
+  custo: number | string | null;
   estoque_atual: number;
   tem_variacoes: boolean;
   na_vitrine: boolean;
-  produto_variacoes: { id: string; nome_combinacao: string; preco_venda: number | string | null; estoque: number; sku: string | null; created_at: string }[];
+  produto_variacoes: { id: string; nome_combinacao: string; preco_venda: number | string | null; custo: number | string | null; estoque: number; sku: string | null; created_at: string }[];
 }
 
 const CAMPOS =
-  "id, nome, marca, sku, codigo_barras, preco_varejo, estoque_atual, tem_variacoes, na_vitrine, produto_variacoes(id, nome_combinacao, preco_venda, estoque, sku, created_at)";
+  "id, nome, marca, sku, codigo_barras, preco_varejo, custo, estoque_atual, tem_variacoes, na_vitrine, produto_variacoes(id, nome_combinacao, preco_venda, custo, estoque, sku, created_at)";
 
 // Produtos com link que vale: os que a própria vitrine pública devolve (vitrine ativa, plano pago
 // ou teste, produto na vitrine e ativo). Guardado por 2 minutos para não pesar a cada tecla.
@@ -107,6 +108,7 @@ async function montar(db: SupabaseClient, linhas: LinhaProduto[], baseLoja: stri
 
   const dados: ProdutoBusca[] = linhas.map((l) => {
     const preco = Number(l.preco_varejo) || 0;
+    const custo = Number(l.custo) || 0;
     const variacoes = l.tem_variacoes
       ? [...(l.produto_variacoes ?? [])]
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -114,6 +116,7 @@ async function montar(db: SupabaseClient, linhas: LinhaProduto[], baseLoja: stri
             id: v.id,
             nome: v.nome_combinacao,
             preco: v.preco_venda === null || v.preco_venda === "" ? preco : Number(v.preco_venda),
+            custo: v.custo === null || v.custo === "" ? custo : Number(v.custo),
             estoque: v.estoque,
             sku: v.sku,
           }))
@@ -125,6 +128,7 @@ async function montar(db: SupabaseClient, linhas: LinhaProduto[], baseLoja: stri
       sku: l.sku,
       codigoBarras: l.codigo_barras,
       preco,
+      custo,
       estoque: l.estoque_atual,
       naVitrine: l.na_vitrine,
       vitrineConferida: vitrine.conferida,

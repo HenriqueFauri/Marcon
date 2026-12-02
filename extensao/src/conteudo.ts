@@ -93,6 +93,29 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
     alternarPainel();
     responder({ ok: true });
   }
+  if (pedido.tipo === "recolherPainel") {
+    const caixa = document.getElementById(ID_PAINEL);
+    if (caixa) {
+      if (pedido.recolhido) {
+        const altura = Math.max(240, Math.min(window.innerHeight - 24, pedido.altura ?? 320));
+        caixa.style.width = "52px";
+        caixa.style.height = `${altura}px`;
+        caixa.style.top = "50%";
+        caixa.style.transform = "translateY(-50%)";
+        caixa.style.borderRadius = "26px 0 0 26px";
+        caixa.style.overflow = "hidden";
+      } else {
+        caixa.style.width = "380px";
+        caixa.style.height = "100vh";
+        caixa.style.top = "0";
+        caixa.style.transform = "";
+        caixa.style.borderRadius = "";
+        caixa.style.overflow = "";
+      }
+    }
+    responder({ ok: true });
+    return false;
+  }
   return false;
 });
 

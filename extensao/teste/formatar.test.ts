@@ -87,3 +87,21 @@ test("termo seguro tira sintaxe do filtro e curingas", () => {
   assert.equal(termoSeguro("7891234567890"), "7891234567890");
   assert.equal(termoSeguro("x".repeat(100)).length, 60);
 });
+
+test("custo não vaza na mensagem do produto nem da variação", () => {
+  const semCusto = formatarMensagem(produto());
+  const comCusto = formatarMensagem(produto({ custo: 19.75 }));
+  assert.equal(comCusto, semCusto);
+  assert.doesNotMatch(comCusto, /19,75/);
+
+  const varSemCusto = formatarMensagem(comVariacoes, "v1");
+  const varComCusto = formatarMensagem(
+    produto({
+      custo: 12.34,
+      variacoes: comVariacoes.variacoes.map((v) => ({ ...v, custo: 15.67 })),
+    }),
+    "v1",
+  );
+  assert.equal(varComCusto, varSemCusto);
+  assert.doesNotMatch(varComCusto, /15,67|12,34/);
+});

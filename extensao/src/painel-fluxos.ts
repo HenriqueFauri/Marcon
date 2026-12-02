@@ -118,6 +118,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
     geral.classList.toggle("ligado", d.ligado);
 
     const blocos: HTMLElement[] = [
+      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Fluxos"))),
       h(
         "section",
         { class: "grupo" },
