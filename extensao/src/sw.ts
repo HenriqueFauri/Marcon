@@ -92,8 +92,8 @@ async function sessaoAtual(): Promise<Sessao | null> {
 
 function traduzirErro(msg: string | undefined): string {
   const m = (msg ?? "").toLowerCase();
-  if (m.includes("invalid login")) return "E-mail ou senha não conferem.";
-  if (m.includes("email not confirmed")) return "Confirme o e-mail antes de entrar.";
+  if (m.includes("invalid login")) return "Email ou senha não conferem.";
+  if (m.includes("email not confirmed")) return "Confirme o email antes de entrar.";
   if (m.includes("rate") || m.includes("too many")) return "Muitas tentativas. Espere um pouco e tente de novo.";
   if (m.includes("fetch") || m.includes("network")) return "Sem conexão com o Marcon. Confira a internet.";
   return "Não deu para entrar. Tente de novo.";
