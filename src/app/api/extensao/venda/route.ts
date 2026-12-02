@@ -98,18 +98,22 @@ async function registrar(supabase: SupabaseClient, user: User, venda: VendaRapid
   if (venda.formaPagamentoId && !forma?.data) return { ok: false as const, erro: "Forma de pagamento não encontrada. Atualize o painel." };
 
   const clienteNome = (cliente?.data?.nome as string | undefined) ?? venda.clienteNome;
-  const canalNome = (canal?.data?.nome as string | undefined) ?? null;
-  const formaNome = (forma?.data?.nome as string | undefined) ?? null;
-  // data no fuso do negócio (Brasil), calculada aqui: não depende do relógio de quem chama
-  const data = hojeISO();
+  const canalNome = (canal?.data?.nome as string | undefined) ?? venda.canalNome ?? null;
+  const formaNome = (forma?.data?.nome as string | undefined) ?? venda.formaNome ?? null;
+  // data no fuso do negócio (Brasil), calculada quando não veio na venda: não depende do relógio de quem chama
+  const data = venda.data ?? hojeISO();
 
   const { data: res, error } = await supabase.rpc("registrar_venda_unica", {
     p_chave: venda.chave,
     p_cliente_id: venda.clienteId,
     p_cliente_nome: clienteNome,
     p_itens: venda.itens,
-    p_desconto: 0,
-    p_tipo_pagamento: "a_vista",
+    p_desconto: venda.desconto ?? 0,
+    p_outros_gastos: venda.outrosGastos ?? 0,
+    p_tipo_pagamento: venda.tipoPagamento ?? "a_vista",
+    p_numero_parcelas: venda.numeroParcelas ?? 1,
+    p_primeiro_vencimento: venda.primeiroVencimento ?? null,
+    ...((venda.entrada ?? 0) > 0 ? { p_entrada: venda.entrada } : {}),
     p_forma_pagamento: formaNome,
     p_canal: canalNome,
     p_data: data,

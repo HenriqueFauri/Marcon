@@ -8,17 +8,27 @@ import type { RespostasDaConta } from "./respostas-db.ts";
 import {
   assinaturaDaVenda,
   canalPadrao,
+  CANAIS_SUGERIDOS,
+  emCentavos,
   filtrarClientes,
+  FORMAS_SUGERIDAS,
+  hojeBrasilISO,
   lerPreco,
+  mascaraDinheiro,
+  MAX_PARCELAS,
   MAX_QUANTIDADE,
   semAcento,
   soDigitos,
+  somarMeses,
+  sugestoesExtras,
   totalDaVenda,
+  validarVendaRapida,
   type ClienteBusca,
   type DadosDaVenda,
   type ItemVendaRapida,
   type Opcao,
   type RespostaVenda,
+  type TipoPagamento,
   type VendaFeita,
   type VendaRapida,
 } from "./venda.ts";
@@ -27,7 +37,7 @@ import { ACEITA, FORMATOS, ROTULO_TIPO, conferirArquivo, detalheDaMidia, formata
 import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
 import { icone, type NomeIcone } from "./icones.ts";
-import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, criarAviso, grupo, h, menuFlutuante, pilhaDeTelas } from "./ui.ts";
+import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, comBotao, confirmarApagar, criarAviso, grupo, h, menuFlutuante, pilhaDeTelas, segmentado } from "./ui.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
 import { editorMidia, editorNovaSequencia, editorPasso, editorResposta, editorSequencia, type Contexto } from "./editores.ts";
 import { comprimirImagem } from "../../src/lib/imagem.ts";
@@ -75,22 +85,18 @@ function botaoFechar() {
   return embutido ? h("button", { class: "fechar", type: "button", "aria-label": "Fechar painel", on: { click: () => pedir({ tipo: "fecharPainel" }) } }, icone("fechar")) : null;
 }
 
-// A conta num lugar só: o topo (quadrado com a inicial, nome do negócio e nome do dono; o e-mail só
-// quando a conta não tem nome) abre um menu com o e-mail, Seu plano, Gerenciar (a área WhatsApp do
-// app, no ambiente desta extensão), Ajustes e Sair. O e-mail aparece uma vez só: no topo ou no menu.
-function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () => void) {
-  const inicial = h("div", { class: "marca-inicial", "aria-hidden": "true" }, "M");
-  const negocio = h("p", { class: "marca-negocio" }, "Marcon");
-  const dono = h("p", { class: "marca-dono" }, email);
+// A conta num lugar só, ancorada no pé da faixa de ícones: inicial do negócio abre o menu com
+// nome do negócio e do dono, email (uma vez), Seu plano, Claro e Escuro, Gerenciar, Ajustes e Sair.
+function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () => void, aoAbrirMenu?: () => void) {
   const botao = h(
     "button",
-    { class: "conta-botao", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Conta" },
-    inicial,
-    h("div", { class: "marca-textos" }, negocio, dono),
-    icone("abaixo", 16),
+    { class: "trilho-btn conta-inicial", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Conta", title: "Conta" },
+    "M",
   );
-
-  const emailNoMenu = h("p", { class: "menu-email", hidden: "" }, email);
+  const negocio = h("p", { class: "marca-negocio" }, "Marcon");
+  const dono = h("p", { class: "marca-dono", hidden: "" }, "");
+  const cabeca = h("div", { class: "menu-cabeca" }, negocio, dono);
+  const emailNoMenu = h("p", { class: "menu-email" }, email);
   const selo = h("span", { class: "selo-plano" }, "...");
   const plano = h("a", { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, h("span", {}, "Seu plano"), selo);
   const botaoTema = (valor: "light" | "dark", rotulo: string) => {
@@ -111,8 +117,13 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () =
   );
   const ajustes = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("ajustes"), "Ajustes"));
   const sair = h("button", { class: "menu-linha sair", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("sair"), "Sair"));
-  const menu = h("div", { class: "menu-conta", role: "menu", "aria-label": "Conta", hidden: "" }, emailNoMenu, plano, temaLinha, gerenciar, ajustes, sair);
+  const menu = h("div", { class: "menu-conta no-pe", role: "menu", "aria-label": "Conta", hidden: "" }, cabeca, emailNoMenu, plano, temaLinha, gerenciar, ajustes, sair);
 
+  if (aoAbrirMenu) {
+    botao.addEventListener("click", () => {
+      if (menu.hidden) aoAbrirMenu();
+    });
+  }
   const { fechar } = menuFlutuante(botao, menu);
   gerenciar.addEventListener("click", () => fechar());
   ajustes.addEventListener("click", () => {
@@ -125,20 +136,20 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () =
     await aoSair();
   });
 
-  const el = h("header", { class: "topo com-menu" }, botao, seloAmbiente(), botaoFechar(), menu);
   return {
-    el,
+    botao,
+    menu,
+    fechar,
     mostrar(conta: DadosConta | null) {
       if (!conta) {
         plano.remove();
         return;
       }
       negocio.textContent = conta.nomeNegocio;
-      inicial.textContent = conta.nomeNegocio.trim().charAt(0).toUpperCase() || "G";
-      // mesmos fallbacks do app: sem nome, o nome do dono é o e-mail; aí o e-mail fica só no topo
+      botao.textContent = conta.nomeNegocio.trim().charAt(0).toUpperCase() || "M";
       const temNome = Boolean(conta.nome) && conta.nome !== conta.email;
-      dono.textContent = temNome ? conta.nome : conta.email || email;
-      emailNoMenu.hidden = !temNome;
+      dono.hidden = !temNome;
+      dono.textContent = temNome ? conta.nome : "";
       emailNoMenu.textContent = conta.email || email;
       if (!conta.plano) plano.remove();
       else {
@@ -153,6 +164,7 @@ function contaNoTopo(email: string, aoSair: () => Promise<void>, aoAjustes: () =
 // Entrar
 
 function telaEntrar(erroInicial?: string) {
+  document.body.classList.remove("com-trilho", "recolhido");
   const email = h("input", { class: "campo", type: "email", placeholder: "Email", autocomplete: "username", "aria-label": "Email" });
   const senha = h("input", { class: "campo", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
   const erro = h("p", { class: "erro-campo", role: "alert" }, erroInicial ?? "");
@@ -225,12 +237,12 @@ function rotuloEstoque(qtd: number) {
 
 function acoes(p: ProdutoBusca, variacaoId?: string) {
   const alvo = variacaoId ? `${p.nome} ${p.variacoes.find((v) => v.id === variacaoId)?.nome ?? ""}`.trim() : p.nome;
-  return inserirCopiar(() => formatarMensagem(p, variacaoId), alvo, !variacaoId);
+  return inserirCopiar(() => formatarMensagem(p, variacaoId), alvo);
 }
 
 // Inserir (coloca na caixa do WhatsApp, sem enviar) e Copiar (plano B)
-function inserirCopiar(texto: () => string, alvo: string, destaque = true) {
-  const inserir = h("button", { class: destaque ? "btn-pequeno destaque" : "btn-pequeno neutro", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
+function inserirCopiar(texto: () => string, alvo: string) {
+  const inserir = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
   inserir.addEventListener("click", async () => {
     inserir.disabled = true;
     await inserirNaConversa(texto(), perderSessao);
@@ -304,42 +316,60 @@ function itemProduto(p: ProdutoBusca) {
     preco = menor === Math.max(...precos) ? formatarPreco(menor) : `A partir de ${formatarPreco(menor)}`;
   }
 
-  const variacoes =
-    p.variacoes.length > 0
-      ? h(
+  let variacoesEl: HTMLElement | null = null;
+  let abrirVariacoes: HTMLButtonElement | null = null;
+  if (p.variacoes.length > 0) {
+    const listaVars = h(
+      "div",
+      { class: "variacoes", hidden: "" },
+      ...p.variacoes.map((v) =>
+        h(
           "div",
-          { class: "variacoes" },
-          ...p.variacoes.map((v) =>
-            h(
-              "div",
-              { class: "variacao" },
-              h(
-                "div",
-                { class: "info" },
-                h("span", { class: "nome" }, v.nome),
-                h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
-              ),
-              acoes(p, v.id),
-            ),
+          { class: "variacao" },
+          h(
+            "div",
+            { class: "info" },
+            h("span", { class: "nome" }, v.nome),
+            h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
           ),
-        )
-      : null;
+          acoes(p, v.id),
+        ),
+      ),
+    );
+    abrirVariacoes = h(
+      "button",
+      { class: "abrir-variacoes", type: "button", "aria-expanded": "false" },
+      h("span", {}, `${p.variacoes.length} ${p.variacoes.length === 1 ? "opção" : "opções"}`),
+      icone("abaixo", 16),
+    );
+    abrirVariacoes.addEventListener("click", () => {
+      const abrir = listaVars.hidden;
+      listaVars.hidden = !abrir;
+      abrirVariacoes!.setAttribute("aria-expanded", String(abrir));
+    });
+    variacoesEl = listaVars;
+  }
 
   return h(
     "div",
     { class: "produto" },
-    capa(p),
     h(
       "div",
-      { class: "info" },
-      h("span", { class: "nome" }, p.nome),
-      marcaSku ? h("span", { class: "detalhe" }, marcaSku) : null,
-      h("span", { class: "preco" }, preco),
-      h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
-      acoes(p),
-      fotosDoItem(p),
-      variacoes,
+      { class: "item-topo" },
+      capa(p),
+      h(
+        "div",
+        { class: "info" },
+        h("span", { class: "nome" }, p.nome),
+        marcaSku ? h("span", { class: "detalhe" }, marcaSku) : null,
+        h("span", { class: "preco" }, preco),
+        h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
+      ),
     ),
+    acoes(p),
+    fotosDoItem(p),
+    abrirVariacoes,
+    variacoesEl,
   );
 }
 
@@ -358,7 +388,7 @@ let tocando: { seqId: string; pos: Posicao } | null = null;
 // "Anexar PDF" vira "anexar PDF" (só a primeira letra)
 const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
-function blocoSequencias(aoPerderSessao: (erro: string) => void) {
+function blocoSequencias(aoPerderSessao: (erro: string) => void, aoMudarAberta?: (aberta: boolean) => void) {
   const el = h("div", { class: "grupo", hidden: "" });
   let conta: RespostasDaConta | null = null;
   let ocupado = false;
@@ -462,6 +492,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void) {
       ? `${r.pulados === 1 ? "1 passo vazio ficou de fora" : `${r.pulados} passos vazios ficaram de fora`}. Cada clique põe um passo na conversa. Quem envia é você.`
       : "Cada clique põe um passo na conversa. Quem envia é você.";
     el.hidden = false;
+    aoMudarAberta?.(true);
     el.replaceChildren(
       h("h2", { class: "grupo-titulo" }, `${r.titulo} · ${rotuloProgresso(r, pos)}`),
       h("div", { class: "cartao tocador", role: "group", "aria-label": `Sequência ${r.titulo}` }, ...corpo),
@@ -489,6 +520,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void) {
       }
     }
     lista();
+    aoMudarAberta?.(false);
   }
 
   return {
@@ -633,7 +665,10 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   function abrirMidia(m: MidiaPainel) {
     pilha.abrir(editorMidia(m, miniaturaMidia(m), { ...ctx, voltar }));
   }
-  const sequencias = blocoSequencias(aoPerderSessao);
+  const botaoAdicionar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-expanded": "false", "aria-haspopup": "menu" }, icone("mais", 14), "Adicionar");
+  const sequencias = blocoSequencias(aoPerderSessao, (aberta) => {
+    botaoAdicionar.className = aberta ? "btn-pequeno neutro" : "btn-pequeno destaque";
+  });
 
   // ---- Adicionar: mensagem, arquivo do computador (as mesmas regras do app), gravar áudio, sequência
   const entrada = h("input", { type: "file", accept: ACEITA, hidden: "", "aria-label": "Escolher arquivo" });
@@ -646,7 +681,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     gravacao.hidden = true;
   });
   const gravacao = h("section", { class: "grupo", hidden: "" }, cabecaDoGrupo("Gravar áudio", fecharGravacao), h("div", { class: "cartao" }, grav.el));
-  const botaoAdicionar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-expanded": "false", "aria-haspopup": "menu" }, icone("mais", 14), "Adicionar");
   const menuAdicionar: HTMLDivElement = h("div", { class: "menu-conta a-direita", role: "menu", "aria-label": "Adicionar", hidden: "" });
   const { fechar: fecharMenu } = menuFlutuante(botaoAdicionar, menuAdicionar);
   const linhaMenu = (rotulo: string, nome: NomeIcone, fazer: () => void): HTMLButtonElement =>
@@ -758,34 +792,38 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     return h(
       "div",
       { class: "item" },
-      iconeDoItem("mensagem"),
       h(
         "div",
-        { class: "info" },
-        h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
-        h("span", { class: "previa" }, texto() || "Nada"),
-        botoes,
-        ...(conta?.midias ?? [])
-          .filter((m) => m.resposta_id === r.id)
-          .map((m) => {
-            const voz = m.tipo === "audio";
-            const rotulo = voz ? rotuloAudio() : "Anexar";
-            const b = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
-            if (voz) marcarBotaoDeAudio(b);
-            b.addEventListener("click", () =>
-              voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
-            );
-            return h("div", { class: "anexo-ligado" }, h("span", { class: "detalhe" }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`), b);
-          }),
+        { class: "item-topo" },
+        iconeDoItem("mensagem"),
+        h(
+          "div",
+          { class: "info" },
+          h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
+          h("span", { class: "previa" }, texto() || "Nada"),
+        ),
+        coracao("mensagem", r),
       ),
-      coracao("mensagem", r),
+      botoes,
+      ...(conta?.midias ?? [])
+        .filter((m) => m.resposta_id === r.id)
+        .map((m) => {
+          const voz = m.tipo === "audio";
+          const rotulo = voz ? rotuloAudio() : "Anexar";
+          const b = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
+          if (voz) marcarBotaoDeAudio(b);
+          b.addEventListener("click", () =>
+            voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
+          );
+          return h("div", { class: "anexo-ligado" }, h("span", { class: "detalhe" }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`), b);
+        }),
     );
   }
 
   function linhaArquivo(m: MidiaPainel) {
     const voz = m.tipo === "audio";
     const rotulo = voz ? rotuloAudio() : "Anexar";
-    const acao = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
+    const acao = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
     if (voz) marcarBotaoDeAudio(acao);
     acao.addEventListener("click", () =>
       voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
@@ -797,15 +835,20 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     return h(
       "div",
       { class: "item" },
-      miniaturaMidia(m),
-      h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, detalheDaMidia(m)), h("div", { class: "acoes" }, acao, ouvirBotao, editar)),
-      coracao("midia", m),
+      h(
+        "div",
+        { class: "item-topo" },
+        miniaturaMidia(m),
+        h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, detalheDaMidia(m))),
+        coracao("midia", m),
+      ),
+      h("div", { class: "acoes" }, acao, ouvirBotao, editar),
     );
   }
 
   function linhaSequencia(s: Sequencia) {
     const n = sequencias.passosDe(s.id);
-    const comecar = h("button", { class: "btn-pequeno destaque", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
+    const comecar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
     if (n === 0) comecar.disabled = true;
     comecar.addEventListener("click", () => {
       sequencias.comecar(s.id);
@@ -816,9 +859,14 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     return h(
       "div",
       { class: "item" },
-      iconeDoItem("sequencia"),
-      h("div", { class: "info" }, h("span", { class: "nome" }, s.titulo), h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`), h("div", { class: "acoes" }, comecar, editar)),
-      coracao("sequencia", s),
+      h(
+        "div",
+        { class: "item-topo" },
+        iconeDoItem("sequencia"),
+        h("div", { class: "info" }, h("span", { class: "nome" }, s.titulo), h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`)),
+        coracao("sequencia", s),
+      ),
+      h("div", { class: "acoes" }, comecar, editar),
     );
   }
 
@@ -900,8 +948,14 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   const principal = h(
     "div",
     { class: "secao" },
-    h("div", { class: "linha-busca" }, h("div", { class: "busca" }, iconeLupa(), campo), botaoAdicionar, menuAdicionar),
-    h("div", { class: "grupo" }, filtros, h("div", { class: "cartao" }, soFav), entrada),
+    h(
+      "div",
+      { class: "topo-secao" },
+      h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Itens"), botaoAdicionar, menuAdicionar),
+      h("div", { class: "busca" }, iconeLupa(), campo),
+      filtros,
+    ),
+    h("div", { class: "grupo" }, h("div", { class: "cartao" }, soFav), entrada),
     gravacao,
     sequencias.el,
     lista,
@@ -924,16 +978,18 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Vender: venda rápida à vista (produto, quantidade, preço, pagamento, canal, cliente opcional).
-// Cada tentativa leva uma chave (uuid). Repetir a mesma venda (rede caiu, clique de novo) manda a
-// mesma chave e o banco devolve a venda que já entrou em vez de criar outra. Mudou qualquer coisa
-// na venda: chave nova. Prazo, parcelas, desconto e encomenda ficam no app.
+// Vender: espelho de "Nova venda" do app (lista inicial, variações recolhidas, carrinho com
+// máscara de centavos, À vista / A prazo, Forma/Canal com sugestões, Desconto, Outros gastos, Data,
+// lucro estimado e chave idempotente).
 
 interface ItemCarrinho {
   chave: string; // produto ou produto:variação
   produtoId: string;
   variacaoId: string | null;
   nome: string;
+  rotulo: string | null;
+  foto: string | null;
+  custo: number;
   estoque: number;
   quantidade: number;
   preco: string; // como está no campo ("49,90")
@@ -958,7 +1014,7 @@ function vendaDaConta(email: string) {
 }
 
 function precoNoCampo(valor: number) {
-  return (Math.round(valor * 100) / 100).toFixed(2).replace(".", ",");
+  return (Math.round(valor * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function secaoVender(aoPerderSessao: (erro: string) => void) {
@@ -967,51 +1023,202 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   let carregando: Promise<void> | null = null;
   let enviando = false;
 
-  // busca de produto (a mesma da aba Produtos)
-  const campoBusca = h("input", { type: "search", placeholder: "Adicionar produto", "aria-label": "Buscar produto para vender", autocomplete: "off" });
-  const achados = h("div", { class: "grupo" });
-  const itensEl = h("section", { class: "grupo" });
-  const forma = h("select", { class: "seletor", "aria-label": "Forma de pagamento" });
-  const canal = h("select", { class: "seletor", "aria-label": "Canal" });
+  // Estado dos campos de pagamento e resumo
+  let tipoPagamento: TipoPagamento = "a_vista";
+  let formaEscolhida = false;
   let canalEscolhido = false;
-  canal.addEventListener("change", () => (canalEscolhido = true));
+  let vencimentoEditado = false;
+
+  // Lista inicial de produtos (página 0, mostra 8 e soma 20 a cada "Mostrar mais produtos")
+  let catalogo: ProdutoBusca[] = [];
+  let paginaCatalogo = 0;
+  let temMaisCatalogo = false;
+  let visiveisCatalogo = 8;
+  let carregandoProdutos = false;
+  const abertasVars = new Set<string>();
+
+  const campoBusca = h("input", { type: "search", placeholder: "Buscar produto, marca ou SKU", "aria-label": "Buscar produto para vender", autocomplete: "off" });
+  const listaProdutosEl = h("div", { class: "grupo" });
+  const itensEl = h("section", { class: "grupo" });
+
+  // SelectOuTexto: cadastrados + sugestões ainda não cobertas + "Outro (digitar)"
+  function criarSelectOuTexto(rotulo: string, placeholderOutro: string, sugestoesLista: readonly string[], aoMudar: () => void) {
+    const sel = h("select", { class: "seletor", "aria-label": rotulo });
+    const outroInput = h("input", { class: "campo campo-pequeno", type: "text", placeholder: placeholderOutro, "aria-label": `${rotulo} (digitar)`, maxlength: "60", hidden: "" });
+    let opcoesAtuais: Opcao[] = [];
+
+    function popular(opcoes: Opcao[], valorInicial?: { id?: string | null; sug?: string | null }) {
+      opcoesAtuais = opcoes;
+      const extras = sugestoesExtras(opcoes, sugestoesLista);
+      const antes = sel.value;
+      sel.replaceChildren(
+        h("option", { value: "" }, "Escolher"),
+        ...opcoes.map((o) => h("option", { value: o.id }, o.nome)),
+        ...extras.map((n) => h("option", { value: `sug:${n}` }, n)),
+        h("option", { value: "__outro" }, "Outro (digitar)"),
+      );
+      if (valorInicial?.id && opcoes.some((o) => o.id === valorInicial.id)) sel.value = valorInicial.id;
+      else if (valorInicial?.sug && extras.includes(valorInicial.sug)) sel.value = `sug:${valorInicial.sug}`;
+      else if (valorInicial) sel.value = "";
+      else if ([...sel.options].some((o) => o.value === antes)) sel.value = antes;
+      outroInput.hidden = sel.value !== "__outro";
+    }
+
+    sel.addEventListener("change", () => {
+      outroInput.hidden = sel.value !== "__outro";
+      if (!outroInput.hidden) outroInput.focus();
+      aoMudar();
+    });
+    outroInput.addEventListener("input", aoMudar);
+
+    function ler(): { id: string | null; nome: string | null } {
+      if (sel.value === "__outro") return { id: null, nome: outroInput.value.replace(/\s+/g, " ").trim() || null };
+      if (sel.value.startsWith("sug:")) return { id: null, nome: sel.value.slice(4) };
+      if (sel.value && opcoesAtuais.some((o) => o.id === sel.value)) return { id: sel.value, nome: null };
+      return { id: null, nome: null };
+    }
+
+    function resetar() {
+      sel.value = "";
+      outroInput.value = "";
+      outroInput.hidden = true;
+    }
+
+    const linha = h("div", {}, h("label", { class: "linha-seletor" }, h("span", {}, rotulo), sel), h("div", { class: "linha", hidden: "" }, outroInput));
+    const wrapOutro = linha.lastElementChild as HTMLElement;
+    const atualizarVisibilidadeOutro = () => (wrapOutro.hidden = sel.value !== "__outro");
+    sel.addEventListener("change", atualizarVisibilidadeOutro);
+
+    return {
+      linha,
+      sel,
+      popular(opcoes: Opcao[], valorInicial?: { id?: string | null; sug?: string | null }) {
+        popular(opcoes, valorInicial);
+        atualizarVisibilidadeOutro();
+      },
+      ler,
+      resetar() {
+        resetar();
+        atualizarVisibilidadeOutro();
+      },
+    };
+  }
+
+  const forma = criarSelectOuTexto("Forma", "Como o cliente pagou", FORMAS_SUGERIDAS, () => {
+    formaEscolhida = true;
+    atualizarResumo();
+  });
+  const canal = criarSelectOuTexto("Canal", "Onde você vendeu", CANAIS_SUGERIDOS, () => {
+    canalEscolhido = true;
+    atualizarResumo();
+  });
+
   window.addEventListener("marcon-destino", (ev) => {
     const onde = (ev as CustomEvent<string | null>).detail;
     if (!dados || canalEscolhido || !onde || carrinho.length > 0) return;
-    const sugerido = canalPadrao(dados.canais, onde === "facebook" ? "facebook" : "whatsapp");
-    if (sugerido) canal.value = sugerido.id;
+    const isFb = onde === "facebook";
+    const sugerido = canalPadrao(dados.canais, isFb ? "facebook" : "whatsapp");
+    canal.popular(dados.canais, sugerido ? { id: sugerido.id } : { sug: isFb ? "Facebook Marketplace" : "WhatsApp" });
   });
+
+  // Campos À prazo
+  const entradaInput = h("input", { class: "seletor", type: "text", inputmode: "numeric", placeholder: "0,00", "aria-label": "Entrada (R$)" });
+  entradaInput.addEventListener("input", () => {
+    entradaInput.value = mascaraDinheiro(entradaInput.value);
+    atualizarResumo();
+  });
+  const parcelasInput = h("input", { class: "seletor", type: "number", min: "1", max: String(MAX_PARCELAS), step: "1", inputmode: "numeric", value: "2", "aria-label": "Parcelas" });
+  parcelasInput.addEventListener("input", atualizarResumo);
+  const vencimentoInput = h("input", { class: "seletor", type: "date", "aria-label": "Primeiro vencimento" });
+  vencimentoInput.value = somarMeses(hojeBrasilISO(), 1);
+  vencimentoInput.addEventListener("input", () => {
+    vencimentoEditado = true;
+    atualizarResumo();
+  });
+  const blocoPrazo = h(
+    "div",
+    { class: "grupo", hidden: "" },
+    h(
+      "div",
+      { class: "cartao" },
+      h("label", { class: "linha-seletor" }, h("span", {}, "Entrada (R$)"), entradaInput),
+      h("label", { class: "linha-seletor" }, h("span", {}, "Parcelas"), parcelasInput),
+      h("label", { class: "linha-seletor" }, h("span", {}, "Primeiro vencimento"), vencimentoInput),
+    ),
+    h("p", { class: "grupo-rodape" }, "Entra no caixa hoje. O que sobrar vira as parcelas."),
+  );
+
+  // Desconto, Outros gastos, Data da venda
+  const descontoInput = h("input", { class: "seletor", type: "text", inputmode: "numeric", placeholder: "0,00", "aria-label": "Desconto (R$)" });
+  descontoInput.addEventListener("input", () => {
+    descontoInput.value = mascaraDinheiro(descontoInput.value);
+    atualizarResumo();
+  });
+  const outrosGastosInput = h("input", { class: "seletor", type: "text", inputmode: "numeric", placeholder: "0,00", "aria-label": "Outros gastos (R$)" });
+  outrosGastosInput.addEventListener("input", () => {
+    outrosGastosInput.value = mascaraDinheiro(outrosGastosInput.value);
+    atualizarResumo();
+  });
+  const dataInput = h("input", { class: "seletor", type: "date", max: hojeBrasilISO(), "aria-label": "Data da venda" });
+  dataInput.addEventListener("input", () => {
+    if (!vencimentoEditado) vencimentoInput.value = somarMeses(dataInput.value || hojeBrasilISO(), 1);
+    atualizarResumo();
+  });
+
+  // Cliente
   const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
   const sugestoes = h("div", {});
   const clienteRodape = h("p", { class: "grupo-rodape" }, "Opcional. Sem cadastro, o nome vai só nesta venda.");
-  const totalEl = h("span", { class: "total" }, formatarPreco(0));
-  const resumoEl = h("span", { class: "detalhe" }, "Nenhum item");
-  const erroEl = h("p", { class: "erro-campo", role: "alert" });
-  const confirmar = h("button", { class: "btn btn-principal", type: "button" }, "Confirmar venda");
 
-  // ---- busca
+  // Topo e Resumo
+  const topoTituloEl = h("span", { class: "detalhe" }, "Total · 0 itens");
+  const totalEl = h("span", { class: "total" }, formatarPreco(0));
+  const pilulaLucroEl = h("span", { class: "pilula-lucro", hidden: "" }, "");
+  const resumoGrupoEl = h("section", { class: "grupo" });
+  const erroEl = h("p", { class: "erro-campo", role: "alert" });
+  const confirmar = h("button", { class: "btn btn-principal", type: "button" }, "Registrar venda · R$ 0,00");
+
+  // ---- busca e catálogo de produtos
   let ultimo = 0;
   let timer: number | undefined;
+  let resultadosBusca: ProdutoBusca[] | null = null;
+
+  async function carregarCatalogo(pagina: number) {
+    if (carregandoProdutos) return;
+    carregandoProdutos = true;
+    if (pagina === 0 && catalogo.length === 0) listaProdutosEl.replaceChildren(h("p", { class: "vazio" }, "Carregando..."));
+    const r = await pedir<{ produtos: ProdutoBusca[]; temMais: boolean }>({ tipo: "listarProdutos", pagina });
+    carregandoProdutos = false;
+    if (!r.ok) {
+      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
+      if (pagina === 0) listaProdutosEl.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
+      else avisar(r.erro, true);
+      return;
+    }
+    catalogo = pagina === 0 ? r.dados.produtos : [...catalogo, ...r.dados.produtos];
+    paginaCatalogo = pagina;
+    temMaisCatalogo = r.dados.temMais;
+    desenharProdutos();
+  }
+
   async function buscar() {
     const termo = campoBusca.value.trim();
     const n = ++ultimo;
-    if (termo.length < 2) return achados.replaceChildren();
+    if (termo.length < 2) {
+      resultadosBusca = null;
+      desenharProdutos();
+      return;
+    }
     const r = await pedir<ProdutoBusca[]>({ tipo: "buscar", termo });
     if (n !== ultimo) return;
     if (!r.ok) {
       if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-      return achados.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
+      return listaProdutosEl.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
     }
-    if (r.dados.length === 0) {
-      return achados.replaceChildren(h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada encontrado"), "Tente outra palavra, o SKU ou o código de barras.")));
-    }
-    const linhas: Node[] = [];
-    for (const p of r.dados) {
-      if (p.variacoes.length === 0) linhas.push(linhaAchado(p.nome, p.preco, p.estoque, () => adicionar(p)));
-      else for (const v of p.variacoes) linhas.push(linhaAchado(`${p.nome} (${v.nome})`, v.preco, v.estoque, () => adicionar(p, v.id)));
-    }
-    achados.replaceChildren(h("div", { class: "cartao" }, ...linhas));
+    resultadosBusca = r.dados;
+    desenharProdutos();
   }
+
   campoBusca.addEventListener("input", () => {
     clearTimeout(timer);
     timer = window.setTimeout(buscar, 250);
@@ -1023,17 +1230,112 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     }
   });
 
-  function linhaAchado(nome: string, preco: number, estoque: number, acao: () => void) {
-    return h(
-      "div",
-      { class: "linha-item" },
-      h("div", { class: "info" }, h("span", { class: "nome" }, nome), h("span", { class: "detalhe" }, `${formatarPreco(preco)} · `, rotuloEstoque(estoque))),
-      h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Adicionar ${nome}`, on: { click: acao } }, "Adicionar"),
+  function qtdNoCarrinho(chave: string): number {
+    return carrinho.find((i) => i.chave === chave)?.quantidade ?? 0;
+  }
+
+  function desenharProdutos() {
+    const lista = resultadosBusca ?? catalogo.slice(0, visiveisCatalogo);
+    if (resultadosBusca === null && catalogo.length === 0) {
+      if (carregandoProdutos) return;
+      listaProdutosEl.replaceChildren(
+        h(
+          "div",
+          { class: "cartao" },
+          h(
+            "div",
+            { class: "vazio" },
+            h("strong", {}, "Nenhum produto ainda"),
+            "Cadastre no Marcon e eles aparecem aqui.",
+            h("div", { style: "padding-top:12px" }, h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/produtos/novo`, target: "_blank", rel: "noopener" }, "Cadastrar produto")),
+          ),
+        ),
+      );
+      return;
+    }
+    if (resultadosBusca !== null && resultadosBusca.length === 0) {
+      listaProdutosEl.replaceChildren(
+        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada encontrado"), "Tente outra palavra, o SKU ou o código de barras.")),
+      );
+      return;
+    }
+
+    const linhas: Node[] = [];
+    for (const p of lista) {
+      const totalEst = estoqueTotal(p);
+      const miniatura = p.capa
+        ? h("img", { class: "capa", src: p.capa, alt: "", loading: "lazy" })
+        : h("div", { class: "capa vazia", "aria-hidden": "true" }, (p.nome.trim()[0] ?? "?").toUpperCase());
+
+      if (p.variacoes.length === 0) {
+        const zerado = p.estoque <= 0;
+        const noCarr = qtdNoCarrinho(p.id);
+        const btn = h(
+          "button",
+          { class: `linha-item linha-produto-vender${zerado ? " zerado" : ""}`, type: "button", ...(zerado ? { disabled: "" } : {}) },
+          miniatura,
+          h("div", { class: "info" }, h("span", { class: "nome" }, p.nome), h("span", { class: "detalhe" }, `${formatarPreco(p.preco)} · `, rotuloEstoque(p.estoque))),
+          noCarr > 0 ? h("span", { class: "selo-plano tom-positive" }, String(noCarr)) : icone("mais", 18),
+        );
+        if (!zerado) btn.addEventListener("click", () => adicionar(p));
+        linhas.push(btn);
+      } else {
+        const aberta = abertasVars.has(p.id);
+        const precos = p.variacoes.map((v) => v.preco);
+        const menor = Math.min(...precos);
+        const faixa = menor === Math.max(...precos) ? formatarPreco(menor) : `A partir de ${formatarPreco(menor)}`;
+        const btnPai = h(
+          "button",
+          { class: `linha-item linha-produto-vender${totalEst <= 0 ? " zerado" : ""}`, type: "button", "aria-expanded": String(aberta) },
+          miniatura,
+          h("div", { class: "info" }, h("span", { class: "nome" }, p.nome), h("span", { class: "detalhe" }, `${faixa} · ${p.variacoes.length} ${p.variacoes.length === 1 ? "opção" : "opções"}`)),
+          icone(aberta ? "acima" : "abaixo", 16),
+        );
+        btnPai.addEventListener("click", () => {
+          if (abertasVars.has(p.id)) abertasVars.delete(p.id);
+          else abertasVars.add(p.id);
+          desenharProdutos();
+        });
+        linhas.push(btnPai);
+        if (aberta) {
+          for (const v of p.variacoes) {
+            const zerado = v.estoque <= 0;
+            const noCarr = qtdNoCarrinho(`${p.id}:${v.id}`);
+            const btnVar = h(
+              "button",
+              { class: `linha-item linha-produto-vender variacao-vender${zerado ? " zerado" : ""}`, type: "button", ...(zerado ? { disabled: "" } : {}) },
+              h("div", { class: "info" }, h("span", { class: "nome" }, v.nome), h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque))),
+              noCarr > 0 ? h("span", { class: "selo-plano tom-positive" }, String(noCarr)) : icone("mais", 18),
+            );
+            if (!zerado) btnVar.addEventListener("click", () => adicionar(p, v.id));
+            linhas.push(btnVar);
+          }
+        }
+      }
+    }
+
+    const temMaisVisivel = resultadosBusca === null && (visiveisCatalogo < catalogo.length || temMaisCatalogo);
+    const mais = temMaisVisivel ? h("button", { class: "btn btn-secundario", type: "button" }, "Mostrar mais produtos") : null;
+    mais?.addEventListener("click", async () => {
+      visiveisCatalogo += 20;
+      if (visiveisCatalogo > catalogo.length && temMaisCatalogo) {
+        mais.disabled = true;
+        mais.textContent = "Carregando...";
+        await carregarCatalogo(paginaCatalogo + 1);
+      } else {
+        desenharProdutos();
+      }
+    });
+
+    listaProdutosEl.replaceChildren(
+      h("div", { class: "cartao" }, ...linhas),
+      ...(mais ? [mais] : []),
     );
   }
 
   function adicionar(p: ProdutoBusca, variacaoId?: string) {
     const v = variacaoId ? p.variacoes.find((x) => x.id === variacaoId) : undefined;
+    if ((v ? v.estoque : p.estoque) <= 0) return;
     const chave = v ? `${p.id}:${v.id}` : p.id;
     const existente = carrinho.find((i) => i.chave === chave);
     if (existente) existente.quantidade += 1;
@@ -1042,27 +1344,29 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         chave,
         produtoId: p.id,
         variacaoId: v?.id ?? null,
-        nome: v ? `${p.nome} (${v.nome})` : p.nome,
+        nome: p.nome,
+        rotulo: v?.nome ?? null,
+        foto: p.capa,
+        custo: v ? (v.custo ?? p.custo ?? 0) : (p.custo ?? 0),
         estoque: v ? v.estoque : p.estoque,
         quantidade: 1,
         preco: precoNoCampo(v ? v.preco : p.preco),
       });
-    campoBusca.value = "";
-    achados.replaceChildren();
+    desenharProdutos();
     desenharItens();
-    avisar("Item adicionado.");
   }
 
-  // ---- itens
+  // ---- itens no carrinho
   function desenharItens() {
+    const titulo = carrinho.length === 0 ? "Carrinho" : carrinho.length === 1 ? "Carrinho · 1 item" : `Carrinho · ${carrinho.length} itens`;
     if (carrinho.length === 0) {
       itensEl.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, "Itens"),
-        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nenhum item"), "Busque o produto acima e toque em Adicionar.")),
+        h("h2", { class: "grupo-titulo" }, titulo),
+        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Carrinho vazio"), "Toque num produto acima para adicionar.")),
       );
     } else {
       itensEl.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, carrinho.length === 1 ? "1 item" : `${carrinho.length} itens`),
+        h("h2", { class: "grupo-titulo" }, titulo),
         h("div", { class: "cartao" }, ...carrinho.map(linhaCarrinho)),
       );
     }
@@ -1072,10 +1376,11 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function linhaCarrinho(item: ItemCarrinho) {
     const qtd = h("input", { class: "qtd", type: "number", min: "1", step: "1", inputmode: "numeric", "aria-label": `Quantidade de ${item.nome}` });
     qtd.value = String(item.quantidade);
-    const preco = h("input", { class: "preco-campo", type: "text", inputmode: "decimal", "aria-label": `Preço de ${item.nome}` });
+    const preco = h("input", { class: "preco-campo", type: "text", inputmode: "numeric", "aria-label": `Preço de ${item.nome}` });
     preco.value = item.preco;
     const aviso = h("span", { class: "detalhe" });
     const subtotal = h("span", { class: "subtotal" });
+    const btnMenos = h("button", { type: "button", "aria-label": item.quantidade <= 1 ? `Tirar ${item.nome}` : `Diminuir ${item.nome}` }, icone(item.quantidade <= 1 ? "lixo" : "menos", 16));
 
     function refletir() {
       const p = lerPreco(item.preco);
@@ -1084,71 +1389,100 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       if (item.quantidade > item.estoque) {
         aviso.replaceChildren(h("span", { class: "estado-aviso" }, item.estoque <= 0 ? "Zerado" : `Só ${item.estoque} em estoque`));
       } else aviso.replaceChildren(rotuloEstoque(item.estoque));
+      btnMenos.setAttribute("aria-label", item.quantidade <= 1 ? `Tirar ${item.nome}` : `Diminuir ${item.nome}`);
+      btnMenos.replaceChildren(icone(item.quantidade <= 1 ? "lixo" : "menos", 16));
       atualizarResumo();
     }
     const mudarQtd = (n: number) => {
-      item.quantidade = Math.max(1, Math.min(MAX_QUANTIDADE, Math.trunc(n) || 1));
+      if (n < 1) {
+        carrinho.splice(carrinho.indexOf(item), 1);
+        desenharProdutos();
+        desenharItens();
+        return;
+      }
+      item.quantidade = Math.min(MAX_QUANTIDADE, Math.trunc(n) || 1);
       qtd.value = String(item.quantidade);
+      desenharProdutos();
       refletir();
     };
+    btnMenos.addEventListener("click", () => mudarQtd(item.quantidade - 1));
     qtd.addEventListener("change", () => mudarQtd(Number(qtd.value)));
     preco.addEventListener("input", () => {
-      item.preco = preco.value;
+      const mascarado = mascaraDinheiro(preco.value);
+      preco.value = item.preco = mascarado || "0,00";
       refletir();
     });
-    preco.addEventListener("blur", () => {
-      const p = lerPreco(item.preco);
-      if (Number.isFinite(p)) preco.value = item.preco = precoNoCampo(p);
-    });
     refletir();
+
+    const miniatura = item.foto
+      ? h("img", { class: "capa", src: item.foto, alt: "", loading: "lazy" })
+      : h("div", { class: "capa vazia", "aria-hidden": "true" }, (item.nome.trim()[0] ?? "?").toUpperCase());
 
     return h(
       "div",
       { class: "item-venda" },
-      h("div", { class: "info" }, h("span", { class: "nome" }, item.nome), aviso),
+      h(
+        "div",
+        { class: "item-topo" },
+        miniatura,
+        h("div", { class: "info" }, h("span", { class: "nome" }, item.rotulo ? `${item.nome} (${item.rotulo})` : item.nome), aviso),
+      ),
       h(
         "div",
         { class: "controles" },
         h(
           "div",
           { class: "passo" },
-          h("button", { type: "button", "aria-label": `Diminuir ${item.nome}`, on: { click: () => mudarQtd(item.quantidade - 1) } }, "−"),
+          btnMenos,
           qtd,
-          h("button", { type: "button", "aria-label": `Aumentar ${item.nome}`, on: { click: () => mudarQtd(item.quantidade + 1) } }, "+"),
+          h("button", { type: "button", "aria-label": `Aumentar ${item.nome}`, on: { click: () => mudarQtd(item.quantidade + 1) } }, icone("mais", 16)),
         ),
-        h("label", { class: "preco-rotulo" }, "R$", preco),
+        h("label", { class: "preco-rotulo" }, "R$", preco, icone("lapis", 14)),
         subtotal,
-      ),
-      h(
-        "button",
-        {
-          class: "texto-perigo pequeno",
-          type: "button",
-          "aria-label": `Tirar ${item.nome}`,
-          on: {
-            click: () => {
-              carrinho.splice(carrinho.indexOf(item), 1);
-              desenharItens();
-            },
-          },
-        },
-        "Tirar",
       ),
     );
   }
 
-  // ---- cliente (opcional): cadastrado pelo nome ou telefone, ou só o nome livre
+  // ---- cliente
   campoCliente.value = clienteDaVenda.texto;
   campoCliente.addEventListener("input", () => {
     clienteDaVenda.escolhido = null;
     clienteDaVenda.texto = campoCliente.value;
     desenharSugestoes();
+    atualizarResumo();
   });
+  function atualizarRodapeCliente() {
+    if (clienteDaVenda.escolhido) {
+      clienteRodape.textContent = clienteDaVenda.escolhido.telefone ? `Cliente cadastrado · ${clienteDaVenda.escolhido.telefone}` : "Cliente cadastrado";
+      return;
+    }
+    const termo = campoCliente.value;
+    const lista = dados ? filtrarClientes(dados.clientes, termo, 5) : [];
+    const soNumero = soDigitos(termo).length > 0 && !/\p{L}/u.test(termo);
+    if (tipoPagamento === "a_prazo") {
+      clienteRodape.textContent = !termo.trim()
+        ? "Obrigatório na venda a prazo."
+        : soNumero && lista.length === 0
+          ? "Nenhum cliente com esse telefone. Digite o nome."
+          : lista.length > 0
+            ? "Toque no cliente ou siga com o nome digitado."
+            : "Obrigatório na venda a prazo.";
+      return;
+    }
+    clienteRodape.textContent = !termo.trim()
+      ? "Opcional. Sem cadastro, o nome vai só nesta venda."
+      : soNumero && lista.length === 0
+        ? "Nenhum cliente com esse telefone. Digite o nome para vender avulsa."
+        : lista.length > 0
+          ? "Toque no cliente ou siga com o nome digitado (avulsa)."
+          : "Sem cadastro: o nome vai só nesta venda.";
+  }
+
   function desenharSugestoes() {
     const termo = campoCliente.value;
     if (clienteDaVenda.escolhido) {
       sugestoes.replaceChildren();
-      clienteRodape.textContent = clienteDaVenda.escolhido.telefone ? `Cliente cadastrado · ${clienteDaVenda.escolhido.telefone}` : "Cliente cadastrado";
+      atualizarRodapeCliente();
       return;
     }
     const lista = dados ? filtrarClientes(dados.clientes, termo, 5) : [];
@@ -1164,6 +1498,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
                 clienteDaVenda.escolhido = c;
                 campoCliente.value = clienteDaVenda.texto = c.nome;
                 desenharSugestoes();
+                atualizarResumo();
               },
             },
           },
@@ -1172,14 +1507,12 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         ),
       ),
     );
-    const soNumero = soDigitos(termo).length > 0 && !/\p{L}/u.test(termo);
-    clienteRodape.textContent = !termo.trim()
-      ? "Opcional. Sem cadastro, o nome vai só nesta venda."
-      : soNumero && lista.length === 0
-        ? "Nenhum cliente com esse telefone. Digite o nome para vender avulsa."
-        : lista.length > 0
-          ? "Toque no cliente ou siga com o nome digitado (avulsa)."
-          : "Sem cadastro: o nome vai só nesta venda.";
+    atualizarRodapeCliente();
+  }
+
+  function lerCampoDinheiro(input: HTMLInputElement): number {
+    const p = lerPreco(input.value || "0");
+    return Number.isFinite(p) ? p : 0;
   }
 
   function montarVenda(): Omit<VendaRapida, "chave"> | string {
@@ -1193,31 +1526,111 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const falta = carrinho.find((i) => i.quantidade > i.estoque);
     if (falta) {
       return falta.estoque <= 0
-        ? `${falta.nome} está zerado. Tire o item ou venda como encomenda pelo app.`
-        : `Só ${falta.estoque} de ${falta.nome} em estoque. Ajuste a quantidade ou venda como encomenda pelo app.`;
+        ? `${falta.nome} está zerado.`
+        : `Só ${falta.estoque} de ${falta.nome} em estoque. Ajuste a quantidade.`;
     }
+    const f = forma.ler();
+    const c = canal.ler();
     const nomeLivre = campoCliente.value.replace(/\s+/g, " ").trim();
+    const desconto = lerCampoDinheiro(descontoInput);
+    const outrosGastos = lerCampoDinheiro(outrosGastosInput);
+    const entrada = tipoPagamento === "a_prazo" ? lerCampoDinheiro(entradaInput) : 0;
+    const numeroParcelas = tipoPagamento === "a_prazo" ? Number(parcelasInput.value) || 0 : 1;
+    const primeiroVencimento = tipoPagamento === "a_prazo" ? vencimentoInput.value || null : null;
+    const data = dataInput.value || null;
     return {
       itens,
-      formaPagamentoId: forma.value || null,
-      canalId: canal.value || null,
+      formaPagamentoId: f.id,
+      formaNome: f.nome,
+      canalId: c.id,
+      canalNome: c.nome,
       clienteId: clienteDaVenda.escolhido?.id ?? null,
       clienteNome: clienteDaVenda.escolhido ? clienteDaVenda.escolhido.nome : /\p{L}/u.test(nomeLivre) ? nomeLivre : null,
+      desconto,
+      outrosGastos,
+      tipoPagamento,
+      numeroParcelas,
+      primeiroVencimento,
+      entrada,
+      data,
     };
   }
 
   function atualizarResumo() {
-    const itens = carrinho.map((i) => ({ quantidade: i.quantidade, preco_unitario: lerPreco(i.preco) }));
+    const itens = carrinho.map((i) => ({ quantidade: i.quantidade, preco_unitario: lerPreco(i.preco), custo: i.custo }));
     const validos = itens.every((i) => Number.isFinite(i.preco_unitario));
-    const total = validos ? totalDaVenda(itens) : 0;
+    const subtotalCent = validos ? Math.round(totalDaVenda(itens) * 100) : 0;
+    const descontoCent = emCentavos(lerCampoDinheiro(descontoInput));
+    const gastosCent = emCentavos(lerCampoDinheiro(outrosGastosInput));
+    const totalCent = Math.max(0, subtotalCent - descontoCent);
+    const custoCent = itens.reduce((s, i) => s + i.quantidade * emCentavos(i.custo), 0);
+    const lucroCent = totalCent - custoCent - gastosCent;
+    const total = totalCent / 100;
     const unidades = carrinho.reduce((s, i) => s + i.quantidade, 0);
+
+    topoTituloEl.textContent = unidades === 1 ? "Total · 1 item" : `Total · ${unidades} itens`;
     totalEl.textContent = validos ? formatarPreco(total) : "Confira os preços";
-    resumoEl.textContent = carrinho.length === 0 ? "Nenhum item" : `${unidades === 1 ? "1 unidade" : `${unidades} unidades`} · À vista`;
+
+    if (carrinho.length > 0 && validos) {
+      pilulaLucroEl.hidden = false;
+      pilulaLucroEl.className = lucroCent < 0 ? "pilula-lucro prejuizo" : "pilula-lucro";
+      pilulaLucroEl.textContent = lucroCent < 0 ? `Prejuízo de ${formatarPreco(Math.abs(lucroCent) / 100)}` : `Lucro de ${formatarPreco(lucroCent / 100)}`;
+    } else {
+      pilulaLucroEl.hidden = true;
+    }
+
+    const linhasResumo: HTMLElement[] = [
+      h("div", { class: "linha-resumo" }, h("span", { class: "detalhe" }, "Subtotal"), h("span", {}, formatarPreco(subtotalCent / 100))),
+    ];
+    if (descontoCent > 0) {
+      linhasResumo.push(h("div", { class: "linha-resumo" }, h("span", { class: "detalhe" }, "Desconto"), h("span", {}, formatarPreco(descontoCent / 100))));
+    }
+    if (gastosCent > 0) {
+      linhasResumo.push(h("div", { class: "linha-resumo" }, h("span", { class: "detalhe" }, "Outros gastos"), h("span", {}, formatarPreco(gastosCent / 100))));
+    }
+    linhasResumo.push(
+      h("div", { class: "linha-resumo destaque" }, h("span", {}, "Total"), h("span", {}, formatarPreco(total))),
+      h(
+        "div",
+        { class: "linha-resumo" },
+        h("span", { class: "detalhe" }, lucroCent < 0 ? "Prejuízo estimado" : "Lucro estimado"),
+        h("span", { class: lucroCent < 0 ? "erro-campo" : "estado-positivo" }, formatarPreco(Math.abs(lucroCent) / 100)),
+      ),
+    );
+    if (tipoPagamento === "a_prazo" && carrinho.length > 0 && validos) {
+      const entCent = emCentavos(lerCampoDinheiro(entradaInput));
+      const nParc = Math.max(1, Math.min(MAX_PARCELAS, Math.trunc(Number(parcelasInput.value)) || 1));
+      const restanteCent = Math.max(0, totalCent - entCent);
+      const parcTexto = `${nParc}x de ${formatarPreco(restanteCent / 100 / nParc)}`;
+      const detalhePrazo = entCent > 0 ? `Entrada de ${formatarPreco(entCent / 100)} hoje. ${parcTexto}` : parcTexto;
+      linhasResumo.push(h("div", { class: "linha-resumo" }, h("span", { class: "detalhe" }, "Parcelas"), h("span", {}, detalhePrazo)));
+    }
+    resumoGrupoEl.replaceChildren(h("h2", { class: "grupo-titulo" }, "Resumo"), h("div", { class: "cartao" }, ...linhasResumo));
+
     if (!enviando) {
       confirmar.disabled = carrinho.length === 0 || !validos;
-      confirmar.textContent = carrinho.length && validos ? `Confirmar venda · ${formatarPreco(total)}` : "Confirmar venda";
+      confirmar.textContent = carrinho.length && validos ? `Registrar venda · ${formatarPreco(total)}` : "Registrar venda · R$ 0,00";
     }
     erroEl.textContent = "";
+  }
+
+  function resetarFormularioVenda() {
+    limparVenda();
+    tipoPagamento = "a_vista";
+    formaEscolhida = false;
+    canalEscolhido = false;
+    vencimentoEditado = false;
+    campoCliente.value = "";
+    descontoInput.value = "";
+    outrosGastosInput.value = "";
+    entradaInput.value = "";
+    parcelasInput.value = "2";
+    dataInput.value = "";
+    vencimentoInput.value = somarMeses(hojeBrasilISO(), 1);
+    forma.resetar();
+    canal.resetar();
+    campoBusca.value = "";
+    resultadosBusca = null;
   }
 
   confirmar.addEventListener("click", async () => {
@@ -1229,16 +1642,26 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     }
     const assinatura = assinaturaDaVenda(venda);
     if (!tentativa || tentativa.assinatura !== assinatura) tentativa = { chave: crypto.randomUUID(), assinatura };
+    const validada = validarVendaRapida({ ...venda, chave: tentativa.chave });
+    if (!validada.ok) {
+      erroEl.textContent = validada.erro;
+      return;
+    }
+
+    const zerados = carrinho.filter((i) => emCentavos(lerPreco(i.preco)) === 0);
+    if (zerados.length > 0) {
+      const texto = zerados.length === 1 ? `${zerados[0].nome} está com preço zerado.` : `${zerados.length} itens estão com preço zerado.`;
+      if (!(await confirmarApagar("Registrar com preço R$ 0,00?", texto, "Registrar assim mesmo", false))) return;
+    }
+
     enviando = true;
     confirmar.disabled = true;
     confirmar.textContent = "Registrando...";
     erroEl.textContent = "";
-    const r = (await pedir<VendaFeita>({ tipo: "vender", venda: { ...venda, chave: tentativa.chave } })) as RespostaVenda;
+    const r = (await pedir<VendaFeita>({ tipo: "vender", venda: validada.dados })) as RespostaVenda;
     enviando = false;
     if (r.ok) {
-      limparVenda();
-      canalEscolhido = false;
-      campoCliente.value = "";
+      resetarFormularioVenda();
       telaFeita(r.dados);
       return;
     }
@@ -1251,6 +1674,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function telaFeita(v: VendaFeita) {
     const recibo = `${BASE_LOJA}/r/${v.reciboToken}`;
     el.replaceChildren(
+      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Vender"))),
       grupo(
         null,
         h(
@@ -1288,12 +1712,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     );
   }
 
-  // ---- montagem
-  function opcoes(sel: HTMLSelectElement, lista: Opcao[], vazio: string, escolhido: string | null) {
-    sel.replaceChildren(h("option", { value: "" }, vazio), ...lista.map((o) => h("option", { value: o.id }, o.nome)));
-    sel.value = escolhido && lista.some((o) => o.id === escolhido) ? escolhido : "";
-  }
-
   async function carregar() {
     const r = await pedir<DadosDaVenda>({ tipo: "dadosVenda" });
     if (!r.ok) {
@@ -1301,42 +1719,72 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       avisar(r.erro, true);
       return;
     }
-    const formaAntes = forma.value || null;
-    const canalAntes = canal.value || null;
     const primeira = dados === null;
     dados = r.dados;
     const pix = dados.formas.find((f) => semAcento(f.nome).trim() === "pix");
-    opcoes(forma, dados.formas, "Não informar", primeira ? (pix?.id ?? null) : formaAntes);
+    forma.popular(dados.formas, primeira || !formaEscolhida ? (pix ? { id: pix.id } : { sug: "Pix" }) : undefined);
     const noFacebook = (await pedir<string | null>({ tipo: "destino" }).then((d) => (d.ok ? d.dados : null))) === "facebook";
-    // enquanto o dono não escolher, o canal acompanha a conversa à vista
-    const sugerido = canalPadrao(dados.canais, noFacebook ? "facebook" : "whatsapp")?.id ?? null;
-    opcoes(canal, dados.canais, "Não informar", primeira || !canalEscolhido ? sugerido : canalAntes);
+    const sugerido = canalPadrao(dados.canais, noFacebook ? "facebook" : "whatsapp");
+    canal.popular(dados.canais, primeira || !canalEscolhido ? (sugerido ? { id: sugerido.id } : { sug: noFacebook ? "Facebook Marketplace" : "WhatsApp" }) : undefined);
     desenharSugestoes();
-  }
-
-  function linhaSeletor(rotulo: string, sel: HTMLSelectElement) {
-    return h("label", { class: "linha-seletor" }, h("span", {}, rotulo), sel);
   }
 
   function montar() {
     erroEl.textContent = "";
+    const tipoSeg = segmentado<TipoPagamento>(
+      "Tipo de pagamento",
+      [
+        { valor: "a_vista", rotulo: "À vista" },
+        { valor: "a_prazo", rotulo: "A prazo" },
+      ],
+      tipoPagamento,
+      (v) => {
+        tipoPagamento = v;
+        blocoPrazo.hidden = v !== "a_prazo";
+        atualizarRodapeCliente();
+        atualizarResumo();
+      },
+    );
+    blocoPrazo.hidden = tipoPagamento !== "a_prazo";
+
     el.replaceChildren(
-      h("div", { class: "busca" }, iconeLupa(), campoBusca),
-      achados,
+      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Vender"))),
+      h("div", { class: "resumo" }, topoTituloEl, totalEl, pilulaLucroEl),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Produtos"), h("div", { class: "busca" }, iconeLupa(), campoBusca), listaProdutosEl),
       itensEl,
-      grupo("Pagamento", h("div", {}, linhaSeletor("Forma", forma), linhaSeletor("Canal", canal)), "À vista. Prazo, parcelas e desconto, só no app."),
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Cliente"), h("div", { class: "cartao" }, campoCliente, sugestoes), clienteRodape),
-      h("div", { class: "grupo" }, h("div", { class: "resumo" }, h("span", { class: "detalhe" }, "Total"), totalEl, resumoEl), confirmar, erroEl),
+      h(
+        "section",
+        { class: "grupo" },
+        h("h2", { class: "grupo-titulo" }, "Pagamento"),
+        tipoSeg,
+        blocoPrazo,
+        h("div", { class: "cartao" }, forma.linha, canal.linha, h("label", { class: "linha-seletor" }, h("span", {}, "Desconto (R$)"), descontoInput)),
+        h(
+          "div",
+          { class: "cartao" },
+          h("label", { class: "linha-seletor" }, h("span", {}, "Outros gastos (R$)"), outrosGastosInput),
+          h("label", { class: "linha-seletor" }, h("span", {}, "Data da venda"), dataInput),
+        ),
+        h("p", { class: "grupo-rodape" }, "Motoboy, embalagem, taxa. Sai do seu lucro e do caixa. O total do cliente não muda."),
+      ),
+      resumoGrupoEl,
+      h("div", { class: "rodape-venda" }, erroEl, confirmar),
     );
     desenharItens();
+    desenharProdutos();
     carregando = carregar().finally(() => (carregando = null));
+    if (catalogo.length === 0) void carregarCatalogo(0);
   }
 
   return {
     el,
     abrir: () => {
       if (!el.firstChild) montar();
-      else if (!carregando && !enviando && el.contains(campoBusca)) carregando = carregar().finally(() => (carregando = null));
+      else if (!carregando && !enviando && el.contains(campoBusca)) {
+        carregando = carregar().finally(() => (carregando = null));
+        if (catalogo.length === 0) void carregarCatalogo(0);
+      }
       if (el.contains(campoBusca)) campoBusca.focus();
     },
   };
@@ -1639,7 +2087,12 @@ function telaPrincipal(sessao: Sessao) {
     telaEntrar();
   }
 
-  const produtos = h("div", { class: "secao" }, h("div", { class: "busca" }, lupa, campo), resultados);
+  const produtos = h(
+    "div",
+    { class: "secao" },
+    h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("div", { class: "cabeca-secao-titulo" }, h("h1", { class: "titulo-editor" }, "Produtos"), seloAmbiente())), h("div", { class: "busca" }, lupa, campo)),
+    resultados,
+  );
   const sairDaSessao = (erro: string) => {
     itens.parar();
     telaEntrar(erro);
@@ -1652,17 +2105,78 @@ function telaPrincipal(sessao: Sessao) {
   const fluxos = secaoFluxos(sairDaSessao);
   fluxos.el.hidden = true;
 
-  // controle segmentado: Produtos, Itens, Vender ou Fluxos (a escolha vale enquanto o painel está aberto)
+  // Faixa de ícones à direita (52 px): Produtos, Itens, Vender, Fluxos, Conta e Recolher
   type Aba = "produtos" | "itens" | "vender" | "fluxos";
-  const botaoAba = (rotulo: string, aba: Aba) =>
-    h("button", { type: "button", role: "tab", "aria-selected": "false", on: { click: () => mostrar(aba) } }, rotulo);
+  let abaAtual: Aba = "produtos";
+  let recolhido = false;
+  let ajustesAbertos: HTMLElement | null = null;
+  let scrollAjustes = 0;
+
+  function setRecolhido(novo: boolean) {
+    if (!embutido) return;
+    recolhido = novo;
+    document.body.classList.toggle("recolhido", novo);
+    recolherBtn.title = novo ? "Abrir" : "Recolher";
+    recolherBtn.setAttribute("aria-label", novo ? "Abrir" : "Recolher");
+    void pedir({ tipo: "recolherPainel", recolhido: novo, altura: 308 });
+  }
+
+  function fecharAjustes(restaurarScroll = false) {
+    if (!ajustesAbertos) return;
+    ajustesAbertos.remove();
+    ajustesAbertos = null;
+    if (restaurarScroll) window.scrollTo(0, scrollAjustes);
+  }
+
+  const botaoAba = (rotulo: string, nomeIcone: NomeIcone, aba: Aba) =>
+    h(
+      "button",
+      {
+        class: "trilho-btn",
+        type: "button",
+        role: "tab",
+        "aria-selected": "false",
+        "aria-label": rotulo,
+        title: rotulo,
+        on: {
+          click: () => {
+            if (ajustesAbertos) {
+              fecharAjustes(false);
+              mostrar(aba);
+              return;
+            }
+            if (embutido && !recolhido && abaAtual === aba) {
+              setRecolhido(true);
+              return;
+            }
+            if (embutido && recolhido) setRecolhido(false);
+            else if (!embutido && abaAtual === aba) return;
+            mostrar(aba);
+          },
+        },
+      },
+      icone(nomeIcone, 20),
+    );
+
   const abas: Record<Aba, HTMLButtonElement> = {
-    produtos: botaoAba("Produtos", "produtos"),
-    itens: botaoAba("Itens", "itens"),
-    vender: botaoAba("Vender", "vender"),
-    fluxos: botaoAba("Fluxos", "fluxos"),
+    produtos: botaoAba("Produtos", "caixa", "produtos"),
+    itens: botaoAba("Itens", "lista", "itens"),
+    vender: botaoAba("Vender", "carrinho", "vender"),
+    fluxos: botaoAba("Fluxos", "fluxo", "fluxos"),
   };
+  const listaAbas = [abas.produtos, abas.itens, abas.vender, abas.fluxos];
+  const trilhoAbas = h("div", { class: "trilho-abas", role: "tablist", "aria-orientation": "vertical", "aria-label": "Seções" }, ...listaAbas);
+  trilhoAbas.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const i = listaAbas.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const prox = listaAbas[(i + (e.key === "ArrowDown" ? 1 : -1) + listaAbas.length) % listaAbas.length];
+    prox.focus();
+  });
+
   function mostrar(aba: Aba) {
+    abaAtual = aba;
     produtos.hidden = aba !== "produtos";
     itens.el.hidden = aba !== "itens";
     vender.el.hidden = aba !== "vender";
@@ -1670,7 +2184,7 @@ function telaPrincipal(sessao: Sessao) {
     if (aba === "fluxos") fluxos.abrir();
     else fluxos.fechar();
     for (const [nome, botao] of Object.entries(abas)) botao.setAttribute("aria-selected", String(nome === aba));
-    sessionStorage.setItem("marcon_aba", aba);
+    chrome.storage?.local?.set({ marcon_aba: aba }).catch(() => {});
     if (aba === "itens") {
       if (!itens.carregou()) itens.carregar();
       itens.focar();
@@ -1682,43 +2196,77 @@ function telaPrincipal(sessao: Sessao) {
     if (itens.carregou() && document.body.contains(itens.el)) itens.carregar();
   };
 
-  // Ajustes: no lugar da tela, com "‹ Voltar"; fecha e volta para onde estava
-  const barraAbas = h("div", { class: "abas", role: "tablist", "aria-label": "O que fazer" }, abas.produtos, abas.itens, abas.vender, abas.fluxos);
-  let ajustesAbertos: HTMLElement | null = null;
   function abrirAjustes() {
     if (ajustesAbertos) return;
-    const scrollAntes = window.scrollY;
-    const escondidos = [barraAbas, produtos, itens.el, vender.el, fluxos.el].filter((x) => !x.hidden);
-    for (const x of escondidos) x.hidden = true;
+    scrollAjustes = window.scrollY;
+    produtos.hidden = true;
+    itens.el.hidden = true;
+    vender.el.hidden = true;
+    fluxos.el.hidden = true;
+    fluxos.fechar();
+    for (const botao of Object.values(abas)) botao.setAttribute("aria-selected", "false");
     ajustesAbertos = telaAjustes(() => {
-      ajustesAbertos?.remove();
-      ajustesAbertos = null;
-      for (const x of escondidos) x.hidden = false;
-      window.scrollTo(0, scrollAntes);
+      fecharAjustes(true);
+      mostrar(abaAtual);
     });
     avisoEl.before(ajustesAbertos);
     window.scrollTo(0, 0);
   }
 
-  // a conta num lugar só, no topo; sem rodapé, o espaço vai para o conteúdo
-  const conta = contaNoTopo(sessao.email, sair, abrirAjustes);
+  const recolherBtn = h(
+    "button",
+    {
+      class: "trilho-btn recolher",
+      type: "button",
+      "aria-label": "Recolher",
+      title: "Recolher",
+      on: {
+        click: async () => {
+          if (embutido) {
+            setRecolhido(!recolhido);
+            return;
+          }
+          if (carrinho.length > 0) {
+            const ok = await confirmarApagar("Fechar com venda aberta?", "Os itens desta venda saem do carrinho.", "Fechar", false);
+            if (!ok) return;
+          }
+          window.close();
+        },
+      },
+    },
+    icone("voltar", 20),
+  );
+
+  const conta = contaNaFaixa(sessao.email, sair, abrirAjustes, () => {
+    if (embutido && recolhido) setRecolhido(false);
+  });
+  const trilho = h("nav", { class: "trilho-nav", "aria-label": "Navegação" }, trilhoAbas, h("div", { class: "trilho-pe" }, conta.botao, recolherBtn));
+
+  document.body.classList.add("com-trilho");
   app.replaceChildren(
-    conta.el,
-    barraAbas,
+    trilho,
+    conta.menu,
     produtos,
     itens.el,
     vender.el,
     fluxos.el,
     avisoEl,
   );
-  const salva = sessionStorage.getItem("marcon_aba");
-  // quem usava Respostas ou Mídia volta para Itens, a lista que juntou as duas
-  mostrar(salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : salva === "fluxos" ? "fluxos" : "produtos");
+  const abaInicial = (salva: unknown): Aba =>
+    salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : salva === "fluxos" ? "fluxos" : "produtos";
+  mostrar("produtos");
+  chrome.storage?.local
+    ?.get("marcon_aba")
+    .then((d) => {
+      const salva = abaInicial(d?.marcon_aba);
+      if (salva !== "produtos") mostrar(salva);
+    })
+    .catch(() => {});
   buscar(); // busca vazia: já abre com a lista de produtos
 
   // nome do negócio, do dono e o plano chegam depois; o painel já está usável
   pedir<DadosConta>({ tipo: "conta" }).then((r) => {
-    if (!document.body.contains(conta.el)) return;
+    if (!document.body.contains(trilho)) return;
     conta.mostrar(r.ok ? r.dados : null);
   });
 }

@@ -23,6 +23,7 @@ export type Pedido =
   | { tipo: "dadosVenda" }
   | { tipo: "vender"; venda: VendaRapida }
   | { tipo: "fecharPainel" }
+  | { tipo: "recolherPainel"; recolhido: boolean; altura?: number }
   // parte 3: fotos do produto e biblioteca de mídia. Anexar só abre a prévia do WhatsApp.
   | { tipo: "fotosProduto"; produtoId: string }
   | { tipo: "anexarFoto"; path: string; nome: string; alvo: Alvo }
@@ -113,6 +114,7 @@ export type PedidoAba =
   | { tipo: "caixaTemTexto" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }
   | { tipo: "alternarPainel" }
+  | { tipo: "recolherPainel"; recolhido: boolean; altura?: number }
   | { tipo: "fluxosEstado" }
   | { tipo: "pararFluxo"; conversa: string }
   | { tipo: "retomarFluxo"; conversa: string }

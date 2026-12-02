@@ -11,41 +11,44 @@ import { FORMATOS, conferirArquivo, conferirTituloMidia, tituloDoArquivo } from 
 
 const produtos: ProdutoBusca[] = [
   {
-    id: "p1",
+    id: "00000000-0000-4000-8000-000000000001",
     nome: "Torneira Gourmet Flexível Preta com Bica Alta e Filtro",
     marca: "Lorenzetti",
     sku: "TG01",
     codigoBarras: "7890000000001",
     preco: 49,
+    custo: 22,
     estoque: 2,
     naVitrine: true,
     capa: null,
     variacoes: [],
-    link: "https://marcon-staging.vercel.app/loja/loja-de-teste?p=p1",
+    link: "https://marcon-staging.vercel.app/loja/loja-de-teste?p=00000000-0000-4000-8000-000000000001",
   },
   {
-    id: "p2",
+    id: "00000000-0000-4000-8000-000000000002",
     nome: "Relógio Tomi",
     marca: null,
     sku: null,
     codigoBarras: null,
     preco: 119,
+    custo: 55,
     estoque: 0,
     naVitrine: true,
     capa: null,
     variacoes: [
-      { id: "v1", nome: "Preto", preco: 119, estoque: 0, sku: null },
-      { id: "v2", nome: "Prata", preco: 129, estoque: 1, sku: null },
+      { id: "00000000-0000-4000-8000-000000000011", nome: "Preto", preco: 119, custo: 55, estoque: 0, sku: null },
+      { id: "00000000-0000-4000-8000-000000000012", nome: "Prata", preco: 129, custo: 60, estoque: 1, sku: null },
     ],
-    link: "https://marcon-staging.vercel.app/loja/loja-de-teste?p=p2",
+    link: "https://marcon-staging.vercel.app/loja/loja-de-teste?p=00000000-0000-4000-8000-000000000002",
   },
   {
-    id: "p3",
+    id: "00000000-0000-4000-8000-000000000003",
     nome: "Garrafa Térmica 500ml",
     marca: "Termolar",
     sku: "GT500",
     codigoBarras: null,
     preco: 39.9,
+    custo: 18,
     estoque: 0,
     naVitrine: false,
     capa: null,
@@ -317,11 +320,18 @@ function responder(p: Pedido): unknown {
       return {
         ok: true,
         dados: {
-          formas: [{ id: "f1", nome: "Dinheiro" }, { id: "f2", nome: "Pix" }, { id: "f3", nome: "Cartão" }],
-          canais: [{ id: "c1", nome: "Instagram" }, { id: "c2", nome: "WhatsApp" }],
+          formas: [
+            { id: "00000000-0000-4000-8000-000000000021", nome: "Dinheiro" },
+            { id: "00000000-0000-4000-8000-000000000022", nome: "Pix" },
+            { id: "00000000-0000-4000-8000-000000000023", nome: "Cartão" },
+          ],
+          canais: [
+            { id: "00000000-0000-4000-8000-000000000031", nome: "Instagram" },
+            { id: "00000000-0000-4000-8000-000000000032", nome: "WhatsApp" },
+          ],
           clientes: [
-            { id: "k1", nome: "João da Silva", telefone: "(11) 98765-4321" },
-            { id: "k2", nome: "Maria Souza", telefone: null },
+            { id: "00000000-0000-4000-8000-000000000041", nome: "João da Silva", telefone: "(11) 98765-4321" },
+            { id: "00000000-0000-4000-8000-000000000042", nome: "Maria Souza", telefone: null },
           ],
         },
       };
@@ -373,7 +383,17 @@ function responder(p: Pedido): unknown {
       return { ok: true, dados: { email: "teste@usemarcon.com", nomeNegocio: "Marcon Utilidades", nome: location.search.includes("semnome") ? "teste@usemarcon.com" : "Henrique Alves", plano: { texto: "Teste: 12 dias", tom: "info" } } };
     case "listarProdutos": {
       // 35 produtos falsos: a primeira página traz 30 e o Mostrar mais traz o resto
-      const todos = [...produtos, ...Array.from({ length: 32 }, (_, i) => ({ ...produtos[2], id: "x" + i, nome: "Produto " + String(i + 1).padStart(2, "0"), capa: null, capaPath: null, totalFotos: 0 }))];
+      const todos = [
+        ...produtos,
+        ...Array.from({ length: 32 }, (_, i) => ({
+          ...produtos[2],
+          id: `00000000-0000-4000-8000-${String(i + 200).padStart(12, "0")}`,
+          nome: "Produto " + String(i + 1).padStart(2, "0"),
+          capa: null,
+          capaPath: null,
+          totalFotos: 0,
+        })),
+      ];
       const de = p.pagina * 30;
       return { ok: true, dados: { produtos: semProdutos ? [] : todos.slice(de, de + 30), temMais: !semProdutos && todos.length > de + 30 } };
     }

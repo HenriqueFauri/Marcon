@@ -3,13 +3,19 @@ import assert from "node:assert/strict";
 import {
   assinaturaDaVenda,
   canalPadrao,
+  CANAIS_SUGERIDOS,
   emCentavos,
   erroDaVenda,
   filtrarClientes,
+  FORMAS_SUGERIDAS,
   lerPreco,
+  mascaraDinheiro,
   soDigitos,
+  somarMeses,
+  sugestoesExtras,
   totalDaVenda,
   validarVendaRapida,
+  type TipoPagamento,
 } from "../src/venda.ts";
 
 const U = "3f2b1c4d-0000-4000-8000-000000000001";
@@ -19,9 +25,18 @@ const base = () => ({
   chave: U,
   itens: [{ produto_id: P, variacao_id: null as string | null, quantidade: 2, preco_unitario: 49.9 }],
   formaPagamentoId: null as string | null,
+  formaNome: null as string | null,
   canalId: null as string | null,
+  canalNome: null as string | null,
   clienteId: null as string | null,
   clienteNome: null as string | null,
+  desconto: 0,
+  outrosGastos: 0,
+  tipoPagamento: "a_vista" as TipoPagamento,
+  numeroParcelas: 1,
+  primeiroVencimento: null as string | null,
+  entrada: 0,
+  data: null as string | null,
 });
 
 test("lerPreco aceita vírgula, ponto e milhar", () => {
@@ -69,10 +84,17 @@ test("assinatura muda quando a venda muda e não muda à toa", () => {
   const a = assinaturaDaVenda(v);
   assert.equal(a, assinaturaDaVenda({ ...v, clienteNome: "  " }));
   assert.equal(a, assinaturaDaVenda({ ...v, itens: [{ ...v.itens[0], preco_unitario: 49.900000001 }] }));
+  assert.equal(a, assinaturaDaVenda({ ...v, numeroParcelas: 3, entrada: 10, primeiroVencimento: "2027-01-01" }));
   assert.notEqual(a, assinaturaDaVenda({ ...v, itens: [{ ...v.itens[0], quantidade: 3 }] }));
   assert.notEqual(a, assinaturaDaVenda({ ...v, itens: [{ ...v.itens[0], preco_unitario: 50 }] }));
   assert.notEqual(a, assinaturaDaVenda({ ...v, canalId: U }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, formaNome: "Pix" }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, canalNome: "WhatsApp" }));
   assert.notEqual(a, assinaturaDaVenda({ ...v, clienteNome: "Ana" }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, desconto: 5 }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, outrosGastos: 2 }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, data: "2026-12-01" }));
+  assert.notEqual(a, assinaturaDaVenda({ ...v, tipoPagamento: "a_prazo", numeroParcelas: 2 }));
 });
 
 test("validação aceita a venda certa", () => {
@@ -115,10 +137,83 @@ test("validação recusa o que não é venda rápida", () => {
   for (const r of ruins) assert.equal(validarVendaRapida(r).ok, false, JSON.stringify(r)?.slice(0, 80));
 });
 
-test("validação ignora campo extra (desconto, prazo, dono)", () => {
-  const r = validarVendaRapida({ ...base(), desconto: 999, tipoPagamento: "a_prazo", owner_id: P, encomenda: true });
+test("validação ignora campo extra (dono, encomenda) e aplica padrões da 0.7.0", () => {
+  const r = validarVendaRapida({
+    chave: U,
+    itens: base().itens,
+    formaPagamentoId: null,
+    canalId: null,
+    clienteId: null,
+    clienteNome: null,
+    owner_id: P,
+    encomenda: true,
+  });
   assert.ok(r.ok);
-  if (r.ok) assert.deepEqual(Object.keys(r.dados).sort(), ["canalId", "chave", "clienteId", "clienteNome", "formaPagamentoId", "itens"]);
+  if (r.ok) {
+    assert.deepEqual(Object.keys(r.dados).sort(), [
+      "canalId",
+      "canalNome",
+      "chave",
+      "clienteId",
+      "clienteNome",
+      "data",
+      "desconto",
+      "entrada",
+      "formaNome",
+      "formaPagamentoId",
+      "itens",
+      "numeroParcelas",
+      "outrosGastos",
+      "primeiroVencimento",
+      "tipoPagamento",
+    ]);
+    assert.equal(r.dados.tipoPagamento, "a_vista");
+    assert.equal(r.dados.numeroParcelas, 1);
+    assert.equal(r.dados.desconto, 0);
+  }
+});
+
+test("validação de prazo, desconto, gastos, entrada e data", () => {
+  const ok = validarVendaRapida(
+    {
+      ...base(),
+      clienteNome: "Ana",
+      formaNome: "Pix",
+      canalNome: "WhatsApp",
+      desconto: 10,
+      outrosGastos: 5,
+      tipoPagamento: "a_prazo",
+      numeroParcelas: 2,
+      entrada: 20,
+      primeiroVencimento: "2027-01-02",
+      data: "2026-12-02",
+    },
+    "2026-12-02",
+  );
+  assert.ok(ok.ok);
+
+  const ruins: unknown[] = [
+    { ...base(), desconto: 100 },
+    { ...base(), clienteNome: "Ana", tipoPagamento: "a_prazo", entrada: 99.8 },
+    { ...base(), tipoPagamento: "a_prazo", clienteNome: null, clienteId: null },
+    { ...base(), clienteNome: "Ana", tipoPagamento: "a_prazo", numeroParcelas: 0 },
+    { ...base(), clienteNome: "Ana", tipoPagamento: "a_prazo", numeroParcelas: 61 },
+    { ...base(), clienteNome: "Ana", tipoPagamento: "a_prazo", primeiroVencimento: "2026-02-30" },
+    { ...base(), data: "2026-12-03" },
+    { ...base(), formaNome: "a".repeat(61) },
+    { ...base(), canalNome: "a".repeat(61) },
+  ];
+  for (const r of ruins) assert.equal(validarVendaRapida(r, "2026-12-02").ok, false, JSON.stringify(r)?.slice(0, 80));
+});
+
+test("helpers compartilhados: mascaraDinheiro, somarMeses e sugestoesExtras", () => {
+  assert.equal(mascaraDinheiro("1"), "0,01");
+  assert.equal(mascaraDinheiro("1250"), "12,50");
+  assert.equal(mascaraDinheiro("000"), "");
+  assert.equal(somarMeses("2026-01-31", 1), "2026-02-28");
+  assert.equal(somarMeses("2026-12-15", 1), "2027-01-15");
+  assert.ok(!sugestoesExtras([{ nome: "Marketplace" }], CANAIS_SUGERIDOS).includes("Facebook Marketplace"));
+  assert.ok(!sugestoesExtras([{ nome: "pix" }], FORMAS_SUGERIDAS).includes("Pix"));
 });
 
 test("erros claros de estoque, limite e sessão", () => {

@@ -1,7 +1,8 @@
 // Venda rápida (extensão do WhatsApp Web, parte 5). Regras puras, sem import: usadas pela rota
-// /api/extensao/venda (que valida de novo tudo que chega) e pela extensão (extensao/src/venda.ts).
-// Decisões do dono: produto, quantidade, preço editável, forma de pagamento, canal e cliente
-// opcional. Sempre à vista, sem desconto. Prazo, parcelas, entrada e encomenda ficam no app.
+// /api/extensao/venda (que valida de novo tudo que chega), pelo app (venda-form.tsx) e pela
+// extensão (extensao/src/venda.ts). Encomenda fica no app.
+
+export type TipoPagamento = "a_vista" | "a_prazo";
 
 export interface ItemVendaRapida {
   produto_id: string;
@@ -14,15 +15,65 @@ export interface VendaRapida {
   chave: string; // uuid por tentativa: repetir a mesma chave devolve a mesma venda
   itens: ItemVendaRapida[];
   formaPagamentoId: string | null;
+  formaNome?: string | null;
   canalId: string | null;
+  canalNome?: string | null;
   clienteId: string | null;
   clienteNome: string | null; // nome livre, quando não escolheu um cliente cadastrado
+  desconto?: number;
+  outrosGastos?: number;
+  tipoPagamento?: TipoPagamento;
+  numeroParcelas?: number;
+  primeiroVencimento?: string | null;
+  entrada?: number;
+  data?: string | null;
 }
 
 export const MAX_ITENS = 50;
 export const MAX_QUANTIDADE = 100000;
 export const MAX_PRECO = 10000000;
 export const MAX_NOME_CLIENTE = 120;
+export const MAX_NOME_OPCAO = 60;
+export const MAX_PARCELAS = 60;
+
+// O que aparece na lista enquanto a pessoa ainda não cadastrou os próprios (Configurações).
+export const FORMAS_SUGERIDAS = ["Pix", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"];
+export const CANAIS_SUGERIDOS = ["Facebook Marketplace", "OLX", "WhatsApp", "Instagram", "Mercado Livre", "Vitrine"];
+
+// "Marketplace" cadastrado já cobre a sugestão "Facebook Marketplace" (e vice-versa).
+export function sugestoesExtras(opcoes: { nome: string }[], sugestoes: readonly string[]): string[] {
+  const cadastrados = new Set(opcoes.map((o) => o.nome.trim().toLowerCase()));
+  return sugestoes.filter((n) => {
+    const x = n.toLowerCase();
+    return ![...cadastrados].some((c) => c === x || c.includes(x) || x.includes(c));
+  });
+}
+
+// Campo de dinheiro: só dígitos, que entram como centavos (1 → 0,01; 12 → 0,12; 125 → 1,25).
+export function mascaraDinheiro(digitado: string): string {
+  const digitos = digitado.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
+  return digitos ? (Number(digitos) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+}
+
+export function somarMeses(dataISO: string, meses: number): string {
+  const [a, m, d] = dataISO.split("-").map(Number);
+  const alvo = new Date(a, m - 1 + meses, 1);
+  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(d, ultimoDia));
+  return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, "0")}-${String(alvo.getDate()).padStart(2, "0")}`;
+}
+
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+export function ehDataReal(s: string): boolean {
+  if (!DATA_RE.test(s)) return false;
+  const [a, m, d] = s.split("-").map(Number);
+  const dt = new Date(a, m - 1, d);
+  return dt.getFullYear() === a && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function hojeBrasilISO(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -95,16 +146,25 @@ export function assinaturaDaVenda(v: Omit<VendaRapida, "chave">): string {
   return JSON.stringify([
     v.itens.map((i) => [i.produto_id, i.variacao_id, i.quantidade, emCentavos(i.preco_unitario)]),
     v.formaPagamentoId,
+    v.formaNome?.trim() || null,
     v.canalId,
+    v.canalNome?.trim() || null,
     v.clienteId,
     v.clienteNome?.trim() || null,
+    emCentavos(v.desconto ?? 0),
+    emCentavos(v.outrosGastos ?? 0),
+    v.tipoPagamento ?? "a_vista",
+    v.tipoPagamento === "a_prazo" ? (v.numeroParcelas ?? 1) : 1,
+    v.tipoPagamento === "a_prazo" ? (v.primeiroVencimento ?? null) : null,
+    v.tipoPagamento === "a_prazo" ? emCentavos(v.entrada ?? 0) : 0,
+    v.data ?? null,
   ]);
 }
 
 export type Validacao<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
 // Confere tudo que chega do navegador. Nada de campo extra: só o que a venda rápida usa.
-export function validarVendaRapida(bruto: unknown): Validacao<VendaRapida> {
+export function validarVendaRapida(bruto: unknown, hoje = hojeBrasilISO()): Validacao<VendaRapida> {
   if (!bruto || typeof bruto !== "object") return { ok: false, erro: "Pedido inválido." };
   const b = bruto as Record<string, unknown>;
   if (!ehUuid(b.chave)) return { ok: false, erro: "Pedido inválido." };
@@ -141,14 +201,98 @@ export function validarVendaRapida(bruto: unknown): Validacao<VendaRapida> {
   const cliente = idOuNull(b.clienteId);
   if (forma === false || canal === false || cliente === false) return { ok: false, erro: "Pedido inválido." };
 
-  let clienteNome: string | null = null;
-  if (b.clienteNome !== null && b.clienteNome !== undefined) {
-    if (typeof b.clienteNome !== "string") return { ok: false, erro: "Confira o nome do cliente." };
-    clienteNome = b.clienteNome.replace(/\s+/g, " ").trim() || null;
-    if (clienteNome && clienteNome.length > MAX_NOME_CLIENTE) return { ok: false, erro: "Nome do cliente muito longo." };
+  const textoCurto = (v: unknown, max: number, erroTipo: string, erroTam: string): Validacao<string | null> => {
+    if (v === null || v === undefined) return { ok: true, dados: null };
+    if (typeof v !== "string") return { ok: false, erro: erroTipo };
+    const limpo = v.replace(/\s+/g, " ").trim() || null;
+    if (limpo && limpo.length > max) return { ok: false, erro: erroTam };
+    return { ok: true, dados: limpo };
+  };
+
+  const cNome = textoCurto(b.clienteNome, MAX_NOME_CLIENTE, "Confira o nome do cliente.", "Nome do cliente muito longo.");
+  if (!cNome.ok) return cNome;
+  const fNome = textoCurto(b.formaNome, MAX_NOME_OPCAO, "Confira a forma de pagamento.", "Nome da forma de pagamento muito longo.");
+  if (!fNome.ok) return fNome;
+  const canNome = textoCurto(b.canalNome, MAX_NOME_OPCAO, "Confira o canal de venda.", "Nome do canal muito longo.");
+  if (!canNome.ok) return canNome;
+
+  const valorNaoNeg = (v: unknown, erro: string): Validacao<number> => {
+    if (v === undefined || v === null) return { ok: true, dados: 0 };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > MAX_PRECO) return { ok: false, erro };
+    return { ok: true, dados: emCentavos(v) / 100 };
+  };
+
+  const desc = valorNaoNeg(b.desconto, "Confira o desconto.");
+  if (!desc.ok) return desc;
+  const gastos = valorNaoNeg(b.outrosGastos, "Confira os outros gastos.");
+  if (!gastos.ok) return gastos;
+
+  const subtotalCent = Math.round(totalDaVenda(itens) * 100);
+  const descCent = emCentavos(desc.dados);
+  if (descCent > subtotalCent) return { ok: false, erro: "O desconto é maior que o total da venda." };
+  const totalCent = subtotalCent - descCent;
+
+  let tipoPagamento: TipoPagamento = "a_vista";
+  if (b.tipoPagamento !== undefined && b.tipoPagamento !== null) {
+    if (b.tipoPagamento !== "a_vista" && b.tipoPagamento !== "a_prazo") return { ok: false, erro: "Confira a forma de pagamento." };
+    tipoPagamento = b.tipoPagamento;
   }
 
-  return { ok: true, dados: { chave: b.chave, itens, formaPagamentoId: forma, canalId: canal, clienteId: cliente, clienteNome } };
+  let numeroParcelas = 1;
+  let entrada = 0;
+  let primeiroVencimento: string | null = null;
+  if (tipoPagamento === "a_prazo") {
+    if (!cliente && !cNome.dados) {
+      return { ok: false, erro: "Informe o cliente: venda a prazo precisa saber de quem cobrar." };
+    }
+    if (b.numeroParcelas !== undefined && b.numeroParcelas !== null) {
+      if (typeof b.numeroParcelas !== "number" || !Number.isInteger(b.numeroParcelas) || b.numeroParcelas < 1 || b.numeroParcelas > MAX_PARCELAS) {
+        return { ok: false, erro: `Parcelas: de 1 a ${MAX_PARCELAS}.` };
+      }
+      numeroParcelas = b.numeroParcelas;
+    }
+    const ent = valorNaoNeg(b.entrada, "Confira a entrada.");
+    if (!ent.ok) return ent;
+    entrada = ent.dados;
+    if (entrada > 0 && emCentavos(entrada) >= totalCent) {
+      return { ok: false, erro: "A entrada precisa ser menor que o total. Se pagou tudo, escolha À vista." };
+    }
+    if (b.primeiroVencimento !== undefined && b.primeiroVencimento !== null && b.primeiroVencimento !== "") {
+      if (typeof b.primeiroVencimento !== "string" || !ehDataReal(b.primeiroVencimento)) {
+        return { ok: false, erro: "Confira o primeiro vencimento." };
+      }
+      primeiroVencimento = b.primeiroVencimento;
+    }
+  }
+
+  let data: string | null = null;
+  if (b.data !== undefined && b.data !== null && b.data !== "") {
+    if (typeof b.data !== "string" || !ehDataReal(b.data) || b.data > hoje) {
+      return { ok: false, erro: "Confira a data da venda." };
+    }
+    data = b.data;
+  }
+
+  return {
+    ok: true,
+    dados: {
+      chave: b.chave,
+      itens,
+      formaPagamentoId: forma,
+      formaNome: fNome.dados,
+      canalId: canal,
+      canalNome: canNome.dados,
+      clienteId: cliente,
+      clienteNome: cNome.dados,
+      desconto: desc.dados,
+      outrosGastos: gastos.dados,
+      tipoPagamento,
+      numeroParcelas,
+      primeiroVencimento,
+      entrada,
+      data,
+    },
+  };
 }
 
 // Erros do banco em texto claro para o painel. As mensagens das funções já vêm em português.
