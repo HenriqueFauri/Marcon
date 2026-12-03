@@ -8,10 +8,11 @@ import { IconDuplicar, IconEllipsis, IconFluxo } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { EmptyState, Field, PageHeader, btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import { LIMITE_FLUXOS, LIMITE_TITULO_FLUXO, estadoDoInterruptor, lerGrafo, normalizarTexto, resumoDoIniciar, validarGrafo } from "@/lib/fluxos";
+import { AbasZap } from "../abas";
 import { apagarFluxo, criarFluxo, duplicarFluxo, favoritarFluxo, ligarFluxo } from "./actions";
-import { BarraDaLista, BotaoFavorito, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
+import { BarraDaLista, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
 
 export interface FluxoDaLista {
   id: string;
@@ -82,7 +83,7 @@ function AcoesDoFluxo({ fluxo, fechar, favorito, alternarFavorito }: { fluxo: Fl
             alternarFavorito();
             fechar();
           }}
-          className={`${btnSecondary} w-full sm:hidden`}
+          className={`${btnSecondary} w-full`}
         >
           {favorito ? "Tirar dos favoritos" : "Pôr nos favoritos"}
         </button>
@@ -148,8 +149,14 @@ function NovoFluxo({ fechar }: { fechar: () => void }) {
   );
 }
 
-function quando(iso: string) {
-  return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+const DIA_BR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+
+function quando(iso: string, agora: number) {
+  const data = new Date(iso);
+  if (DIA_BR.format(data) === DIA_BR.format(new Date(agora))) {
+    return `às ${data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}`;
+  }
+  return data.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 }
 
 export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; atualizadoEm: string }[]; agora: number }) {
@@ -163,6 +170,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
   const cheio = fluxos.length >= LIMITE_FLUXOS;
 
   const favorito = (f: FluxoDaLista) => favLocal[f.id] ?? f.favorito;
+  const temFavorito = fluxos.some((f) => favorito(f));
   const termo = normalizarTexto(busca);
   const visiveis = fluxos.filter((f) => (!soFavoritos || favorito(f)) && (!termo || normalizarTexto(f.titulo).includes(termo)));
 
@@ -198,18 +206,18 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
     <Grupo
       titulo="Na extensão"
       semPadding
-      rodape="O liga e desliga geral fica no painel da extensão, aba Fluxos. Sem ele ligado, nenhum fluxo responde. A extensão informa de 10 em 10 minutos com o WhatsApp Web aberto."
+      rodape="O liga e desliga geral fica no painel da extensão, em Fluxos."
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="text-[17px] text-ink">Fluxos ligados</span>
         <span className={`text-right text-[15px] ${estadoExt.tipo === "sim" ? "font-medium text-positive" : "text-ink-muted"}`}>
           {estadoExt.tipo === "sim"
-            ? `Sim, informado ${quando(estadoExt.desde!)}`
+            ? `Sim, ${quando(estadoExt.desde!, agora)}`
             : estadoExt.tipo === "nao"
-              ? `Não, informado ${quando(estadoExt.desde!)}`
+              ? `Não, ${quando(estadoExt.desde!, agora)}`
               : estadoExt.desde
-                ? `Não sei (último: ${estadoExt.ultimo ? "Sim" : "Não"}, ${quando(estadoExt.desde)})`
-                : "Não sei"}
+                ? `Sem notícia recente (último: ${estadoExt.ultimo ? "Sim" : "Não"}, ${quando(estadoExt.desde, agora)})`
+                : "Sem notícia recente"}
         </span>
       </div>
     </Grupo>
@@ -217,8 +225,10 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
 
   if (fluxos.length === 0) {
     return (
-      <>
+      <div className="flex flex-col gap-7">
         {modal}
+        <PageHeader title="WhatsApp" />
+        <AbasZap />
         <EmptyState
           ilustracao={
             <Quadro tom="bg-brand text-on-brand">
@@ -233,25 +243,28 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
             </button>
           }
         />
-      </>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-7">
       {modal}
-      {naExtensao}
+      <PageHeader title="WhatsApp" action={adicionar} />
+      <AbasZap />
       <div className="flex flex-col gap-3">
-        <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar fluxo" acao={adicionar} />
-        <Segmentado
-          rotulo="Mostrar"
-          valor={soFavoritos ? "favoritos" : "todos"}
-          opcoes={[
-            { valor: "todos", label: "Todos" },
-            { valor: "favoritos", label: "Favoritos" },
-          ]}
-          onMudar={(v) => setSoFavoritos(v === "favoritos")}
-        />
+        <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar fluxo" />
+        {(temFavorito || soFavoritos) && (
+          <Segmentado
+            rotulo="Mostrar"
+            valor={soFavoritos ? "favoritos" : "todos"}
+            opcoes={[
+              { valor: "todos", label: "Todos" },
+              { valor: "favoritos", label: "Favoritos" },
+            ]}
+            onMudar={(v) => setSoFavoritos(v === "favoritos")}
+          />
+        )}
       </div>
       {visiveis.length === 0 ? (
         <EmptyState title="Nada encontrado" description={soFavoritos ? (termo ? "Nenhum fluxo favorito com esse nome." : "Toque no coração de um fluxo para ele aparecer aqui.") : "Nenhum fluxo com esse nome."} />
@@ -290,9 +303,6 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
                 onAbrir={() => router.push(`/zap/fluxos/${f.id}`)}
                 fim={
                   <>
-                    <span className="hidden sm:flex">
-                      <BotaoFavorito ligado={favorito(f)} nome={f.titulo} onMudar={() => alternarFavorito(f)} />
-                    </span>
                     <button type="button" onClick={() => setAcoesDe(f)} aria-label={`Mais ações de ${f.titulo}`} title="Favorito, duplicar ou apagar" className={`${btnIcon} h-11 w-11 shrink-0`}>
                       <IconEllipsis width={20} height={20} />
                     </button>
@@ -304,6 +314,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
           })}
         </Grupo>
       )}
+      {naExtensao}
     </div>
   );
 }

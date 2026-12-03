@@ -523,6 +523,47 @@ export async function salvarPassoComItem(
   }
 }
 
+// Passo com texto próprio (Z10): ao editar o texto, grava texto, zera resposta_id e mantém midia_id.
+export async function salvarPassoComTexto(sequenciaId: string, textoBruto: string, passoId?: string): Promise<ActionResult> {
+  try {
+    if (!ehUuid(sequenciaId)) return { ok: false, error: "Sequência não encontrada." };
+    if (passoId && !ehUuid(passoId)) return { ok: false, error: "Passo não encontrado." };
+    const conferido = conferirPasso({ fonte: "escrever", texto: textoBruto, respostaId: "", midiaId: "" });
+    if (!conferido.ok) return { ok: false, error: conferido.erro };
+    const { supabase, user } = await usuario();
+    if (!user) return SEM_SESSAO;
+
+    if (passoId) {
+      const { data, error } = await supabase
+        .from("sequencia_passos")
+        .update({ texto: conferido.dados.texto, resposta_id: null })
+        .eq("id", passoId)
+        .eq("sequencia_id", sequenciaId)
+        .select("id");
+      if (error) return falha(error);
+      if (!data || data.length === 0) return { ok: false, error: "Passo não encontrado." };
+      atualizar();
+      return ok("Passo salvo.");
+    }
+
+    const { data: ultimo } = await supabase
+      .from("sequencia_passos")
+      .select("ordem")
+      .eq("sequencia_id", sequenciaId)
+      .order("ordem", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const { error } = await supabase
+      .from("sequencia_passos")
+      .insert({ ...conferido.dados, sequencia_id: sequenciaId, owner_id: user.id, ordem: proximaOrdem(ultimo?.ordem as number | undefined) });
+    if (error) return falha(error);
+    atualizar();
+    return ok("Passo adicionado.");
+  } catch (e) {
+    return falha(e);
+  }
+}
+
 export async function apagarPasso(id: string): Promise<ActionResult> {
   try {
     if (!ehUuid(id)) return { ok: false, error: "Passo não encontrado." };

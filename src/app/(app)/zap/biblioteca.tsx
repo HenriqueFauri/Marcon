@@ -8,7 +8,7 @@ import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useToast } from "@/components/toaster";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { EmptyState, Field, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import { comprimirImagem } from "@/lib/imagem";
 import { mensagemDeErro } from "@/lib/action";
 import { createClient } from "@/lib/supabase/client";
@@ -38,12 +38,14 @@ import { apagarMidia, descartarEnvio, duplicarMidia, linkDaMidia, registrarMidia
 import { BarraDaLista, LinhaItem, Quadro, RodapeDoEditor, plural, useEditorNaUrl, useFavoritos } from "./pecas";
 
 export type Secao = "audios" | "fotos" | "documentos";
+export type SecaoArquivo = Secao | "todos";
 
 const CONFIG: Record<
   Secao,
-  { tipos: TipoMidia[]; aceita: string; um: string; varios: string; novo: string; vazio: string; frase: string; busca: string }
+  { titulo: string; tipos: TipoMidia[]; aceita: string; um: string; varios: string; novo: string; vazio: string; frase: string; busca: string }
 > = {
   audios: {
+    titulo: "Áudios",
     tipos: ["audio"],
     aceita: ACEITA_AUDIO,
     um: "áudio",
@@ -54,6 +56,7 @@ const CONFIG: Record<
     busca: "Buscar áudio",
   },
   fotos: {
+    titulo: "Fotos e vídeos",
     tipos: ["imagem", "video"],
     aceita: ACEITA_IMAGEM_VIDEO,
     um: "arquivo",
@@ -64,6 +67,7 @@ const CONFIG: Record<
     busca: "Buscar foto ou vídeo",
   },
   documentos: {
+    titulo: "Documentos",
     tipos: ["documento"],
     aceita: ACEITA_DOCUMENTO,
     um: "documento",
@@ -73,6 +77,12 @@ const CONFIG: Record<
     frase: "PDF, Word, Excel, PowerPoint, CSV ou TXT. Na extensão, abre a prévia do WhatsApp com o nome que você der.",
     busca: "Buscar documento",
   },
+};
+
+const CONFIG_TODOS = {
+  tipos: ["imagem", "video", "audio", "documento"] as TipoMidia[],
+  aceita: `${ACEITA_AUDIO},${ACEITA_IMAGEM_VIDEO},${ACEITA_DOCUMENTO}`,
+  frase: `Foto, documento ou áudio até ${formatarTamanho(LIMITE_ARQUIVO)}. Vídeo MP4 até ${formatarTamanho(LIMITE_VIDEO)}.`,
 };
 
 const RODAPE_EXTENSAO: Record<Secao, string> = {
@@ -154,11 +164,17 @@ export function Icone({ midia, url, tamanho = 44 }: { midia: Pick<Midia, "tipo" 
 export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta, respostas, inicial }: Props) {
   const cfg = CONFIG[secao];
   const [busca, setBusca] = useState("");
+  const [sujo, setSujo] = useState(false);
   const editor = useEditorNaUrl<Midia | "novo">(inicial);
   const fav = useFavoritos("midia", midias);
   const cheio = usados >= LIMITE_CONTA || arquivosNaConta >= LIMITE_ARQUIVOS;
   const visiveis = filtrarMidias(midias, busca);
   const titulos = new Map(respostas.map((r) => [r.id, r.titulo]));
+
+  const fechar = () => {
+    setSujo(false);
+    editor.fechar();
+  };
 
   const adicionar = (rotulo: string) => (
     <button type="button" onClick={() => editor.abrir("novo")} disabled={cheio} className={btnPrimary} title={cheio ? "A biblioteca está cheia" : undefined}>
@@ -169,19 +185,21 @@ export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta,
   const modal = (
     <Modal
       open={editor.aberto !== null}
-      onClose={editor.fechar}
+      onClose={fechar}
       title={editor.aberto === "novo" ? cfg.novo : `Editar ${editor.aberto ? ROTULO_TIPO[editor.aberto.tipo].toLowerCase() : ""}`}
       size="lg"
       folha
+      confirmarFechar={sujo}
     >
-      {editor.aberto === "novo" && <NovoArquivo secao={secao} fechar={editor.fechar} />}
-      {editor.aberto && editor.aberto !== "novo" && <Editor key={editor.aberto.id} midia={editor.aberto} respostas={respostas} fechar={editor.fechar} />}
+      {editor.aberto === "novo" && <NovoArquivo secao={secao} fechar={fechar} onSujo={setSujo} />}
+      {editor.aberto && editor.aberto !== "novo" && <EditorArquivo key={editor.aberto.id} midia={editor.aberto} respostas={respostas} fechar={fechar} onSujo={setSujo} />}
     </Modal>
   );
 
   if (midias.length === 0) {
     return (
       <>
+        <PageHeader back={{ href: "/zap", label: "WhatsApp" }} title={cfg.titulo} />
         {modal}
         <EmptyState
           ilustracao={<Icone midia={{ tipo: cfg.tipos[0], titulo: "" }} />}
@@ -197,30 +215,33 @@ export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta,
   const rodape = `${formatarTamanho(usados)} de ${formatarTamanho(LIMITE_CONTA)} usados na conta. ${RODAPE_EXTENSAO[secao]}`;
 
   return (
-    <div className="flex flex-col gap-7">
-      {modal}
-      <BarraDaLista busca={busca} onBusca={setBusca} placeholder={cfg.busca} acao={adicionar("Adicionar")} />
-      {visiveis.length === 0 ? (
-        <EmptyState title="Nada encontrado" description={`Nenhum ${cfg.um} com esse nome.`} />
-      ) : (
-        <Grupo titulo={plural(visiveis.length, cfg.um, cfg.varios)} semPadding rodape={cheio ? ERRO_BIBLIOTECA_CHEIA : rodape}>
-          {visiveis.map((m) => {
-            const ligada = m.resposta_id ? titulos.get(m.resposta_id) : null;
-            return (
-              <LinhaItem
-                key={m.id}
-                icone={<Icone midia={m} url={miniaturas[m.path]} />}
-                titulo={m.titulo}
-                detalhe={`${detalheDaMidia(m)}${ligada ? ` · ${ligada}` : ""}`}
-                favorito={fav.favorito(m.id)}
-                onFavorito={() => fav.alternar(m.id)}
-                onAbrir={() => editor.abrir(m)}
-              />
-            );
-          })}
-        </Grupo>
-      )}
-    </div>
+    <>
+      <PageHeader back={{ href: "/zap", label: "WhatsApp" }} title={cfg.titulo} action={adicionar("Adicionar")} />
+      <div className="flex flex-col gap-7">
+        {modal}
+        <BarraDaLista busca={busca} onBusca={setBusca} placeholder={cfg.busca} />
+        {visiveis.length === 0 ? (
+          <EmptyState title="Nada encontrado" description={`Nenhum ${cfg.um} com esse nome.`} />
+        ) : (
+          <Grupo titulo={plural(visiveis.length, cfg.um, cfg.varios)} semPadding rodape={cheio ? ERRO_BIBLIOTECA_CHEIA : rodape}>
+            {visiveis.map((m) => {
+              const ligada = m.resposta_id ? titulos.get(m.resposta_id) : null;
+              return (
+                <LinhaItem
+                  key={m.id}
+                  icone={<Icone midia={m} url={miniaturas[m.path]} />}
+                  titulo={m.titulo}
+                  detalhe={`${detalheDaMidia(m)}${ligada ? ` · ${ligada}` : ""}`}
+                  favorito={fav.favorito(m.id)}
+                  onFavorito={() => fav.alternar(m.id)}
+                  onAbrir={() => editor.abrir(m)}
+                />
+              );
+            })}
+          </Grupo>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -242,15 +263,20 @@ function Previa({ tipo, url, nome, tamanho }: { tipo: TipoMidia; url: string | n
   );
 }
 
-function NovoArquivo({ secao, fechar }: { secao: Secao; fechar: () => void }) {
-  const cfg = CONFIG[secao];
+export function NovoArquivo({ secao, fechar, onSujo }: { secao: SecaoArquivo; fechar: () => void; onSujo?: (sujo: boolean) => void }) {
+  const cfg = secao === "todos" ? CONFIG_TODOS : CONFIG[secao];
   const router = useRouter();
   const toast = useToast();
   const campo = useRef<HTMLInputElement>(null);
   const [arquivo, setArquivo] = useState<{ file: File; ext: string; url: string; duracao: number | null } | null>(null);
   const [titulo, setTitulo] = useState("");
+  const [favorito, setFavorito] = useState(false);
   const [preparando, setPreparando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    onSujo?.(arquivo !== null || titulo.trim() !== "" || favorito);
+  }, [arquivo, titulo, favorito, onSujo]);
 
   // a prévia usa um link local do arquivo; sai da memória ao trocar ou fechar
   useEffect(() => () => {
@@ -368,9 +394,9 @@ function NovoArquivo({ secao, fechar }: { secao: Secao; fechar: () => void }) {
         <Field label="Nome">
           <input name="titulo" required autoFocus maxLength={LIMITE_TITULO_MIDIA} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={inputClass} />
         </Field>
-        <Interruptor name="favorito" padrao={false} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+        <Interruptor name="favorito" padrao={false} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
       </Grupo>
-      <RodapeDoEditor salvando={enviando} onCancelar={fechar} />
+      <RodapeDoEditor salvando={enviando} />
     </form>
   );
 }
@@ -378,12 +404,18 @@ function NovoArquivo({ secao, fechar }: { secao: Secao; fechar: () => void }) {
 // ---------------------------------------------------------------------------------------------
 // Editar: prévia, nome, mensagem ligada, favorito, duplicar e apagar.
 
-function Editor({ midia, respostas, fechar }: { midia: Midia; respostas: { id: string; titulo: string }[]; fechar: () => void }) {
+export function EditorArquivo({ midia, respostas, fechar, onSujo }: { midia: Midia; respostas: { id: string; titulo: string }[]; fechar: () => void; onSujo?: (sujo: boolean) => void }) {
   const router = useRouter();
   const salvar = useAction();
   const duplicar = useAction();
   const [titulo, setTitulo] = useState(midia.titulo);
+  const [respostaId, setRespostaId] = useState(midia.resposta_id ?? "");
+  const [favorito, setFavorito] = useState(!!midia.favorito);
   const [link, setLink] = useState<{ url: string | null; carregando: boolean }>({ url: null, carregando: true });
+
+  useEffect(() => {
+    onSujo?.(titulo !== midia.titulo || respostaId !== (midia.resposta_id ?? "") || favorito !== !!midia.favorito);
+  }, [titulo, respostaId, favorito, midia.titulo, midia.resposta_id, midia.favorito, onSujo]);
 
   useEffect(() => {
     let vivo = true;
@@ -416,7 +448,7 @@ function Editor({ midia, respostas, fechar }: { midia: Midia; respostas: { id: s
         </Field>
         {respostas.length > 0 && (
           <Field label="Mensagem junto" hint="Opcional. Na extensão, o arquivo aparece junto da mensagem.">
-            <select name="resposta_id" defaultValue={midia.resposta_id ?? ""} className={inputClass}>
+            <select name="resposta_id" value={respostaId} onChange={(e) => setRespostaId(e.target.value)} className={inputClass}>
               <option value="">Nenhuma</option>
               {respostas.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -426,11 +458,10 @@ function Editor({ midia, respostas, fechar }: { midia: Midia; respostas: { id: s
             </select>
           </Field>
         )}
-        <Interruptor name="favorito" padrao={!!midia.favorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+        <Interruptor name="favorito" padrao={!!midia.favorito} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
       </Grupo>
       <RodapeDoEditor
         salvando={salvar.isPending}
-        onCancelar={fechar}
         duplicar={{
           pendente: duplicar.isPending,
           onDuplicar: () =>

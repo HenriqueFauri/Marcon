@@ -30,32 +30,15 @@ export type Pedido =
   | { tipo: "midias" }
   | { tipo: "anexarMidia"; id: string; alvo: Alvo }
   | { tipo: "urlMidia"; id: string }
-  | { tipo: "salvarGravacao"; base64: string; ext: string; titulo: string; duracao: number }
-  | { tipo: "abrirMicrofone" }
   // áudio de voz: o painel converte para OGG/Opus e manda depois de confirmar a conversa aberta
   | { tipo: "arquivoMidia"; id: string }
   | { tipo: "conversaAberta" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }
   // aba Mídia: produtos com foto (lista inicial ou busca)
   | { tipo: "produtosComFoto"; termo: string }
-  // topo e rodapé (como a barra lateral do app), lista de produtos ao abrir e renomear áudio
+  // topo e rodapé (como a barra lateral do app) e lista de produtos ao abrir
   | { tipo: "conta" }
   | { tipo: "listarProdutos"; pagina: number }
-  | { tipo: "renomearMidia"; id: string; titulo: string }
-  // criar, editar, apagar e ordenar no próprio painel (mesmas regras do app)
-  | { tipo: "salvarResposta"; id?: string; titulo: string; texto: string; atalho: string }
-  | { tipo: "apagarResposta"; id: string }
-  | { tipo: "reordenarRespostas"; ids: string[] }
-  | { tipo: "subirMidia"; base64: string; nome: string; mime: string; duracao: number | null }
-  | { tipo: "salvarMidia"; id: string; titulo: string; respostaId: string | null }
-  | { tipo: "ligarMidia"; id: string; respostaId: string | null }
-  | { tipo: "apagarMidia"; id: string }
-  | { tipo: "salvarSequencia"; id?: string; titulo: string }
-  | { tipo: "apagarSequencia"; id: string }
-  | { tipo: "reordenarSequencias"; ids: string[] }
-  | { tipo: "salvarPasso"; id?: string; sequenciaId: string; fonte: string; texto: string; respostaId: string; midiaId: string }
-  | { tipo: "apagarPasso"; id: string }
-  | { tipo: "reordenarPassos"; sequenciaId: string; ids: string[] }
   // área WhatsApp (0077): coração no painel e barra de favoritos acima da caixa do WhatsApp
   | { tipo: "favoritar"; qual: "mensagem" | "midia" | "sequencia"; id: string; favorito: boolean }
   | { tipo: "favoritos" }

@@ -1,109 +1,58 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Grupo, LinhaInfo, LinhaLink } from "@/components/ajustes";
-import { IconDocumento, IconFluxo, IconFoto, IconList, IconMensagem, IconOnda } from "@/components/icons";
-import { LIMITE_ENVIOS_DIA, LIMITE_FLUXOS } from "@/lib/fluxos";
-import { lerUsoWhatsapp, totalDeArquivos } from "@/lib/itens-whatsapp";
-import { LIMITE_ARQUIVO, LIMITE_ARQUIVOS, LIMITE_CONTA, LIMITE_VIDEO, formatarTamanho } from "@/lib/midias";
-import { LIMITE_RESPOSTAS } from "@/lib/respostas";
-import { LIMITE_PASSOS, LIMITE_SEQUENCIAS } from "@/lib/sequencias";
+import { enderecoDoApp } from "@/lib/indicacao-servidor";
+import { lerUsoWhatsapp } from "@/lib/itens-whatsapp";
+import { BUCKET_MIDIAS, type Midia } from "@/lib/midias";
+import { dadosDaConta } from "@/lib/respostas-servidor";
+import { ItensZap } from "./itens-zap";
+import type { Mensagem } from "./mensagens/mensagens";
 
 export const metadata: Metadata = { title: "WhatsApp" };
 
-function plural(n: number, um: string, varios: string) {
-  return n === 1 ? `1 ${um}` : `${n} ${varios}`;
-}
+const CAMPOS_MIDIA = "id, tipo, titulo, nome_arquivo, path, mime, tamanho, duracao, origem, resposta_id, favorito, created_at";
 
-// Visão geral: as seções (no celular é a única entrada para elas) e o uso da conta com os limites.
+// /zap: tela de Itens (mensagens, arquivos e sequências agrupados por tipo, com busca única).
 export default async function ZapPage() {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("uso_whatsapp");
-  const uso = lerUsoWhatsapp(data);
-  const arquivos = totalDeArquivos(uso);
-  const fotosVideos = uso.imagens + uso.videos;
-  const porcento = Math.min(100, Math.round((uso.bytes / LIMITE_CONTA) * 100));
-  const tom = porcento >= 90 ? "bg-danger" : porcento >= 70 ? "bg-warning" : "bg-positive";
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
-  return (
-    <div className="flex flex-col gap-7">
-      <Grupo semPadding rodape="Na extensão do WhatsApp Web, o coração põe o item na barra de favoritos, acima da caixa de mensagem. Fora os fluxos ligados, quem envia é sempre você.">
-        <LinhaLink
-          href="/zap/mensagens"
-          icone={<IconMensagem className="h-[17px] w-[17px]" />}
-          tom="bg-tile-warning text-on-tile-warning"
-          rotulo="Mensagens"
-          detalhe={uso.mensagens ? String(uso.mensagens) : "Criar"}
-        />
-        <LinhaLink
-          href="/zap/audios"
-          icone={<IconOnda className="h-[17px] w-[17px]" />}
-          tom="bg-tile-positive text-on-tile-positive"
-          rotulo="Áudios"
-          detalhe={uso.audios ? String(uso.audios) : "Adicionar"}
-        />
-        <LinhaLink
-          href="/zap/fotos"
-          icone={<IconFoto className="h-[17px] w-[17px]" />}
-          tom="bg-tile-danger text-on-tile-danger"
-          rotulo="Fotos e vídeos"
-          detalhe={fotosVideos ? String(fotosVideos) : "Adicionar"}
-        />
-        <LinhaLink
-          href="/zap/documentos"
-          icone={<IconDocumento className="h-[17px] w-[17px]" />}
-          tom="bg-fill-strong text-ink"
-          rotulo="Documentos"
-          detalhe={uso.documentos ? String(uso.documentos) : "Adicionar"}
-        />
-        <LinhaLink
-          href="/zap/sequencias"
-          icone={<IconList className="h-[17px] w-[17px]" />}
-          tom="bg-brand text-on-brand"
-          rotulo="Sequências"
-          detalhe={uso.sequencias ? String(uso.sequencias) : "Criar"}
-        />
-        <LinhaLink
-          href="/zap/fluxos"
-          icone={<IconFluxo className="h-[17px] w-[17px]" />}
-          tom="bg-brand text-on-brand"
-          rotulo="Fluxos"
-          detalhe={uso.fluxos ? String(uso.fluxos) : "Criar"}
-        />
-      </Grupo>
+  const [{ data: usoBruto }, { data: mensagensBruto }, { data: midiasBruto }, { data: seqsBruto }, { data: passosBruto }, dados] = await Promise.all([
+    supabase.rpc("uso_whatsapp"),
+    supabase.from("respostas_prontas").select("id, titulo, texto, atalho, ordem, favorito").order("ordem").order("created_at"),
+    supabase.from("midias").select(CAMPOS_MIDIA).order("created_at", { ascending: false }),
+    supabase.from("sequencias").select("id, titulo, ordem, favorito").order("ordem").order("created_at"),
+    supabase.from("sequencia_passos").select("sequencia_id"),
+    enderecoDoApp().then((base) => dadosDaConta(supabase, user, base)),
+  ]);
 
-      <Grupo
-        titulo="Uso da conta"
-        semPadding
-        rodape={`Por arquivo: até ${formatarTamanho(LIMITE_ARQUIVO)} (vídeo até ${formatarTamanho(LIMITE_VIDEO)}). Até ${LIMITE_PASSOS} passos por sequência.`}
-      >
-        <div className="flex flex-col gap-2 px-4 py-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[17px] text-ink">Espaço</span>
-            <span className="text-[15px] tabular-nums text-ink-muted">
-              {uso.bytes > 0 ? formatarTamanho(uso.bytes) : "Nada"} de {formatarTamanho(LIMITE_CONTA)}
-            </span>
-          </div>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-fill"
-            role="progressbar"
-            aria-label="Espaço usado"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={porcento}
-          >
-            <div className={`h-full rounded-full ${tom}`} style={{ width: `${Math.max(porcento, uso.bytes > 0 ? 2 : 0)}%` }} />
-          </div>
-        </div>
-        <LinhaInfo rotulo="Mensagens" valor={`${uso.mensagens} de ${LIMITE_RESPOSTAS}`} />
-        <LinhaInfo rotulo="Arquivos" valor={`${arquivos} de ${LIMITE_ARQUIVOS}`} />
-        <LinhaInfo rotulo="Sequências" valor={`${uso.sequencias} de ${LIMITE_SEQUENCIAS}`} />
-        <LinhaInfo rotulo="Fluxos" valor={`${uso.fluxos} de ${LIMITE_FLUXOS}`} />
-        <LinhaInfo rotulo="Automáticas hoje" valor={`${uso.envios_hoje} de ${LIMITE_ENVIOS_DIA}`} />
-        <LinhaInfo
-          rotulo="Nos arquivos"
-          valor={arquivos === 0 ? "Nada" : [plural(uso.audios, "áudio", "áudios"), plural(uso.imagens, "foto", "fotos"), plural(uso.videos, "vídeo", "vídeos"), plural(uso.documentos, "documento", "documentos")].filter((t) => !t.startsWith("0 ")).join(", ")}
-        />
-      </Grupo>
-    </div>
-  );
+  const uso = lerUsoWhatsapp(usoBruto);
+  const mensagens = (mensagensBruto ?? []) as Mensagem[];
+  const midias = ((midiasBruto ?? []) as Midia[]).map((m) => ({ ...m, tamanho: Number(m.tamanho) }));
+
+  const contagemPassos = new Map<string, number>();
+  for (const p of (passosBruto ?? []) as { sequencia_id: string }[]) {
+    contagemPassos.set(p.sequencia_id, (contagemPassos.get(p.sequencia_id) ?? 0) + 1);
+  }
+  const sequencias = ((seqsBruto ?? []) as { id: string; titulo: string; ordem: number; favorito: boolean }[]).map((s) => ({
+    ...s,
+    passos: contagemPassos.get(s.id) ?? 0,
+  }));
+
+  // assina só as miniaturas das 4 primeiras fotos/vídeos à vista (risco 7)
+  const fotosVisiveis = midias
+    .filter((m) => m.tipo === "imagem" || m.tipo === "video")
+    .slice(0, 4)
+    .filter((m) => m.tipo === "imagem")
+    .map((m) => m.path);
+  const miniaturas: Record<string, string> = {};
+  if (fotosVisiveis.length > 0) {
+    const { data: assinadas } = await supabase.storage.from(BUCKET_MIDIAS).createSignedUrls(fotosVisiveis, 3600);
+    for (const a of assinadas ?? []) if (a.path && a.signedUrl) miniaturas[a.path] = a.signedUrl;
+  }
+
+  return <ItensZap uso={uso} mensagens={mensagens} midias={midias} sequencias={sequencias} miniaturas={miniaturas} dados={dados} />;
 }

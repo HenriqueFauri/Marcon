@@ -17,30 +17,13 @@ import type { DadosDaConta } from "./respostas.ts";
 import { mensagemDeFalha, type ResultadoInsercao } from "./inserir.ts";
 import { mensagemDeFalhaAnexo, type ResultadoAnexo } from "./anexar.ts";
 import {
-  apagarMidia,
   arquivoDaFoto,
   arquivoDaMidia,
   fotosDoProduto,
-  ligarMidia,
   listarMidias,
-  renomearMidia,
-  salvarGravacao,
-  salvarMidia,
-  subirMidia,
   urlDaMidia,
 } from "./midias-db.ts";
-import {
-  apagarPasso,
-  apagarResposta,
-  apagarSequencia,
-  marcarFavorito,
-  reordenarPassos,
-  reordenarRespostas,
-  reordenarSequencias,
-  salvarPasso,
-  salvarResposta,
-  salvarSequencia,
-} from "./gestao-db.ts";
+import { marcarFavorito } from "./gestao-db.ts";
 import { mensagemDeFalhaVoz, type Conversa, type RespostaPagina } from "./voz.ts";
 import type { ArquivoAnexo } from "./base64.ts";
 import { escolherAba, RECUSAS, URL_FACEBOOK, type Destino } from "./destino.ts";
@@ -454,55 +437,8 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return dadosDaConta(supabase);
     case "listarProdutos":
       return listarProdutos(supabase, Number(p.pagina) || 0, BASE_LOJA);
-    case "renomearMidia":
-      return renomearMidia(supabase, String(p.id ?? ""), String(p.titulo ?? ""));
     case "produtosComFoto":
       return produtosComFoto(supabase, String(p.termo ?? ""), BASE_LOJA);
-    case "salvarGravacao":
-      return salvarGravacao(supabase, {
-        base64: String(p.base64 ?? ""),
-        ext: String(p.ext ?? ""),
-        titulo: String(p.titulo ?? ""),
-        duracao: Number(p.duracao) || 0,
-      });
-    case "salvarResposta":
-      return salvarResposta(supabase, { id: p.id || undefined, titulo: String(p.titulo ?? ""), texto: String(p.texto ?? ""), atalho: String(p.atalho ?? "") });
-    case "apagarResposta":
-      return apagarResposta(supabase, String(p.id ?? ""));
-    case "reordenarRespostas":
-      return reordenarRespostas(supabase, p.ids);
-    case "subirMidia":
-      return subirMidia(supabase, {
-        base64: String(p.base64 ?? ""),
-        nome: String(p.nome ?? ""),
-        mime: String(p.mime ?? ""),
-        duracao: p.duracao == null ? null : Number(p.duracao),
-      });
-    case "salvarMidia":
-      return salvarMidia(supabase, String(p.id ?? ""), String(p.titulo ?? ""), p.respostaId ? String(p.respostaId) : null);
-    case "ligarMidia":
-      return ligarMidia(supabase, String(p.id ?? ""), p.respostaId ? String(p.respostaId) : null);
-    case "apagarMidia":
-      return apagarMidia(supabase, String(p.id ?? ""));
-    case "salvarSequencia":
-      return salvarSequencia(supabase, { id: p.id || undefined, titulo: String(p.titulo ?? "") });
-    case "apagarSequencia":
-      return apagarSequencia(supabase, String(p.id ?? ""));
-    case "reordenarSequencias":
-      return reordenarSequencias(supabase, p.ids);
-    case "salvarPasso":
-      return salvarPasso(supabase, {
-        id: p.id || undefined,
-        sequenciaId: String(p.sequenciaId ?? ""),
-        fonte: String(p.fonte ?? ""),
-        texto: String(p.texto ?? ""),
-        respostaId: String(p.respostaId ?? ""),
-        midiaId: String(p.midiaId ?? ""),
-      });
-    case "apagarPasso":
-      return apagarPasso(supabase, String(p.id ?? ""));
-    case "reordenarPassos":
-      return reordenarPassos(supabase, String(p.sequenciaId ?? ""), p.ids);
     case "alvo":
       return { ok: true, dados: await alvoDoClique(remetente) };
     case "destino": {
@@ -538,9 +474,6 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return { ok: true, dados: await pedirAoMotor({ tipo: "recarregarFluxos" }) };
     case "encerrarExecucao":
       return atualizarExecucao(supabase, String(p.id ?? ""), { estado: "interrompida", no: null, passo: "Encerrado no painel", motivo: "Encerrado por você no painel." });
-    case "abrirMicrofone":
-      await chrome.tabs.create({ url: chrome.runtime.getURL("microfone.html") });
-      return { ok: true, dados: null };
     case "fecharPainel":
       if (remetente.tab?.id) chrome.tabs.sendMessage(remetente.tab.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 }).catch(() => {});
       return { ok: true, dados: null };

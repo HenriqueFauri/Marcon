@@ -1,7 +1,6 @@
 "use client";
 
 import "@xyflow/react/dist/style.css";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -23,11 +22,11 @@ import {
 } from "@xyflow/react";
 import { Grupo, Interruptor } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
-import { IconChevronLeft, IconDuplicar, IconPlus } from "@/components/icons";
+import { IconDuplicar, IconPlus } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { Badge, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { Badge, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import {
   LIMITE_NOS,
   LIMITE_TITULO_FLUXO,
@@ -168,6 +167,7 @@ function Editor({
   }
   const [mudou, setMudou] = useState(false);
   const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [folhaAberta, setFolhaAberta] = useState(false);
   const [adicionando, setAdicionando] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition, fitView } = useReactFlow();
@@ -224,6 +224,7 @@ function Editor({
     setNodes((atual) => atual.filter((n) => n.id !== id || n.data.no.tipo === "iniciar"));
     setEdges((atual) => atual.filter((e) => e.source !== id && e.target !== id));
     setEscolhido(null);
+    setFolhaAberta(false);
     setMudou(true);
   }
 
@@ -266,10 +267,10 @@ function Editor({
     setTimeout(() => void fitView({ nodes: [{ id: no.id }], duration: 300, maxZoom: 1 }), 60);
   }
 
-  // no celular o formulário fica embaixo do canvas: leva a tela até ele
+  // no celular o passo abre em folha modal
   function mostrarPainel() {
     if (window.innerWidth >= 1024) return;
-    setTimeout(() => document.getElementById("painel-do-passo")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    setFolhaAberta(true);
   }
 
   function escolher(id: string) {
@@ -309,54 +310,79 @@ function Editor({
     [edges],
   );
 
+  const ajustesCampos = (
+    <div className="flex flex-col gap-4">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium text-ink-2">Nome</span>
+        <input
+          value={titulo}
+          maxLength={LIMITE_TITULO_FLUXO}
+          onChange={(e) => {
+            setTitulo(e.target.value);
+            setMudou(true);
+          }}
+          className={inputClass}
+        />
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium text-ink-2">Esperar antes de recomeçar com o mesmo contato (horas)</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={REINICIAR_MAX_H}
+          value={horas}
+          onChange={(e) => {
+            setHoras(e.target.value);
+            setMudou(true);
+          }}
+          className={inputClass}
+        />
+      </label>
+    </div>
+  );
+
+  const formularioDoPasso = noEscolhido && (
+    <div className="flex flex-col gap-5">
+      {(erros.get(noEscolhido.id) ?? []).map((m, i) => (
+        <p key={i} className="rounded-2xl bg-warning-tint px-3 py-2 text-[13px] text-warning">
+          {m}
+        </p>
+      ))}
+      <FormularioDoPasso key={noEscolhido.id} no={noEscolhido} catalogo={catalogo} onMudar={mudarNo} />
+      {noEscolhido.tipo !== "iniciar" && (
+        <button type="button" onClick={() => apagarNo(noEscolhido.id)} className="self-start text-[15px] text-danger hover:opacity-80">
+          Apagar passo
+        </button>
+      )}
+    </div>
+  );
+
+  const botaoSalvar = (
+    <button type="button" onClick={() => gravar()} disabled={salvar.isPending || !mudou} className={btnPrimary}>
+      <RotuloAcao pendente={salvar.isPending} ocupado="Salvando...">
+        {mudou ? "Salvar" : "Salvo"}
+      </RotuloAcao>
+    </button>
+  );
+
   return (
     <Contexto.Provider value={contexto}>
       <div className="flex flex-col gap-7">
-        <div className="flex flex-col gap-1">
-          <Link href="/zap/fluxos" className="-ml-1 inline-flex items-center gap-0.5 self-start text-[15px] font-medium text-brand-text">
-            <IconChevronLeft width={18} height={18} />
-            Fluxos
-          </Link>
-          <h1 className="truncate text-[28px] font-bold leading-tight tracking-tight text-ink">{titulo || "Fluxo"}</h1>
-        </div>
+        <PageHeader back={{ href: "/zap/fluxos", label: "Fluxos" }} title={titulo || "Fluxo"} action={botaoSalvar} />
 
-        <Grupo titulo="Fluxo">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-ink-2">Nome</span>
-            <input
-              value={titulo}
-              maxLength={LIMITE_TITULO_FLUXO}
-              onChange={(e) => {
-                setTitulo(e.target.value);
-                setMudou(true);
-              }}
-              className={inputClass}
+        <Grupo semPadding>
+          <div className="px-4 py-3">
+            <Interruptor
+              key={String(ativo)}
+              name="ativo"
+              padrao={ativo}
+              titulo="Ligado"
+              ajuda={ativo ? "Responde sozinho com os Fluxos ligados no painel da extensão." : validacao.ok ? "Desligado: não responde." : "Arrume os avisos abaixo para ligar."}
+              desabilitado={ligar.isPending || (!ativo && !validacao.ok)}
+              onMudar={mudarLigado}
             />
-          </label>
-          <Interruptor
-            key={String(ativo)}
-            name="ativo"
-            padrao={ativo}
-            titulo="Ligado"
-            ajuda={ativo ? "Responde sozinho com os Fluxos ligados no painel da extensão." : validacao.ok ? "Desligado: não responde." : "Arrume os avisos abaixo para ligar."}
-            desabilitado={ligar.isPending || (!ativo && !validacao.ok)}
-            onMudar={mudarLigado}
-          />
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-ink-2">Não recomeçar para o mesmo contato antes de (horas)</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={REINICIAR_MAX_H}
-              value={horas}
-              onChange={(e) => {
-                setHoras(e.target.value);
-                setMudou(true);
-              }}
-              className={inputClass}
-            />
-          </label>
+          </div>
         </Grupo>
 
         {!validacao.ok && (
@@ -422,36 +448,26 @@ function Editor({
             </p>
           </section>
 
-          <section id="painel-do-passo" className="flex scroll-mt-4 flex-col gap-2">
-            <h2 className="px-4 text-[13px] uppercase text-ink-muted">{noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Passo"}</h2>
+          <section id="painel-do-passo" className="hidden scroll-mt-4 flex-col gap-2 lg:flex">
+            <h2 className="px-4 text-[13px] uppercase text-ink-muted">{noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Ajustes do fluxo"}</h2>
             <div className="hairline rounded-3xl bg-surface p-4 sm:p-5">
               {noEscolhido ? (
-                <div className="flex flex-col gap-5">
-                  {(erros.get(noEscolhido.id) ?? []).map((m, i) => (
-                    <p key={i} className="rounded-2xl bg-warning-tint px-3 py-2 text-[13px] text-warning">
-                      {m}
-                    </p>
-                  ))}
-                  <FormularioDoPasso key={noEscolhido.id} no={noEscolhido} catalogo={catalogo} onMudar={mudarNo} />
-                  {noEscolhido.tipo !== "iniciar" && (
-                    <button type="button" onClick={() => apagarNo(noEscolhido.id)} className="self-start text-[15px] text-danger hover:opacity-80">
-                      Apagar passo
-                    </button>
-                  )}
-                </div>
+                formularioDoPasso
               ) : (
-                <p className="text-[15px] text-ink-muted">Toque num passo do fluxo para editar. Comece pelo Iniciar: as palavras que fazem o fluxo começar.</p>
+                <div className="flex flex-col gap-5">
+                  {ajustesCampos}
+                  <p className="text-[14px] text-ink-muted">Toque num passo do fluxo para editar. Comece pelo Iniciar: as palavras que fazem o fluxo começar.</p>
+                </div>
               )}
             </div>
           </section>
         </div>
 
+        <div className="lg:hidden">
+          <Grupo titulo="Ajustes do fluxo">{ajustesCampos}</Grupo>
+        </div>
+
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" onClick={() => gravar()} disabled={salvar.isPending || !mudou} className={`${btnPrimary} w-full sm:w-auto`}>
-            <RotuloAcao pendente={salvar.isPending} ocupado="Salvando...">
-              {mudou ? "Salvar" : "Salvo"}
-            </RotuloAcao>
-          </button>
           <button
             type="button"
             disabled={duplicar.isPending}
@@ -473,9 +489,6 @@ function Editor({
               Duplicar
             </RotuloAcao>
           </button>
-          <Link href="/zap/fluxos" className={`${btnGhost} w-full sm:w-auto`}>
-            Voltar
-          </Link>
         </div>
 
         <Grupo titulo="Últimas execuções" semPadding rodape="Cada vez que o fluxo começou numa conversa. Parar e retomar ficam no painel da extensão.">
@@ -512,6 +525,10 @@ function Editor({
           </ConfirmButton>
         </div>
       </div>
+
+      <Modal open={folhaAberta && noEscolhido !== null} onClose={() => setFolhaAberta(false)} title={noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Passo"} folha>
+        {formularioDoPasso}
+      </Modal>
 
       <Modal open={adicionando} onClose={() => setAdicionando(false)} title="Adicionar passo" folha>
         <div className="flex flex-col gap-5">

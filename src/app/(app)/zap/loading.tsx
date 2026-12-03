@@ -1,5 +1,13 @@
 import { EsqueletoLista } from "@/components/esqueleto";
+import { PageHeader } from "@/components/ui";
+import { AbasZap } from "./abas";
 
-export default function Carregando() {
-  return <EsqueletoLista comBusca={false} linhas={5} />;
+export default function ZapLoading() {
+  return (
+    <>
+      <PageHeader title="WhatsApp" />
+      <AbasZap />
+      <EsqueletoLista />
+    </>
+  );
 }

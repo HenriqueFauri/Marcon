@@ -135,7 +135,6 @@ await build({
     conteudo: join(aqui, "src", "conteudo.ts"),
     "conteudo-fb": join(aqui, "src", "conteudo-fb.ts"),
     retorno: join(aqui, "src", "retorno.ts"),
-    microfone: join(aqui, "src", "microfone.ts"),
     pagina: join(aqui, "src", "pagina.ts"),
     "config-wa": join(aqui, "src", "config-wa.ts"),
   },
@@ -147,7 +146,7 @@ await build({
   outdir: saida,
   define,
 });
-for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html", "microfone.html"]) cpSync(join(aqui, "src", f), join(saida, f));
+for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html"]) cpSync(join(aqui, "src", f), join(saida, f));
 cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
 copiarFontes(saida);
 // WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas para o áudio de voz e os fluxos (pagina.ts)

@@ -140,7 +140,7 @@ export function RodapeDoEditor({
   apagar,
 }: {
   salvando: boolean;
-  onCancelar: () => void;
+  onCancelar?: () => void;
   duplicar?: { onDuplicar: () => void; pendente: boolean };
   apagar?: { titulo: string; descricao: string; rotulo: string; sucesso: string; onConfirmar: () => Promise<ActionResult>; onFeito: () => void };
 }) {
@@ -160,9 +160,11 @@ export function RodapeDoEditor({
             </RotuloAcao>
           </button>
         )}
-        <button type="button" onClick={onCancelar} className={`${btnGhost} w-full sm:w-auto`}>
-          Cancelar
-        </button>
+        {onCancelar && (
+          <button type="button" onClick={onCancelar} className={`${btnGhost} w-full sm:w-auto`}>
+            Cancelar
+          </button>
+        )}
       </div>
       {apagar && (
         <div className="px-1">

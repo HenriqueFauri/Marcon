@@ -30,7 +30,7 @@ function alternarPainel() {
     "position:fixed",
     "top:0",
     "right:0",
-    "width:380px",
+    "width:320px",
     "max-width:100vw",
     "height:100vh",
     "z-index:2147483647",
@@ -39,8 +39,7 @@ function alternarPainel() {
   ].join(";");
   const quadro = document.createElement("iframe");
   quadro.src = chrome.runtime.getURL("painel.html?modo=embutido");
-  // microfone: gravar áudio no painel embutido (o WhatsApp pode não repassar; aí o painel avisa)
-  quadro.allow = "clipboard-write; microphone";
+  quadro.allow = "clipboard-write";
   quadro.title = "Marcon";
   quadro.style.cssText = "border:0;width:100%;height:100%;display:block";
   caixa.appendChild(quadro);
@@ -97,15 +96,15 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
     const caixa = document.getElementById(ID_PAINEL);
     if (caixa) {
       if (pedido.recolhido) {
-        const altura = Math.max(240, Math.min(window.innerHeight - 24, pedido.altura ?? 320));
-        caixa.style.width = "52px";
+        const altura = Math.max(240, Math.min(window.innerHeight - 24, pedido.altura ?? 360));
+        caixa.style.width = "60px";
         caixa.style.height = `${altura}px`;
         caixa.style.top = "50%";
         caixa.style.transform = "translateY(-50%)";
         caixa.style.borderRadius = "26px 0 0 26px";
         caixa.style.overflow = "hidden";
       } else {
-        caixa.style.width = "380px";
+        caixa.style.width = "320px";
         caixa.style.height = "100vh";
         caixa.style.top = "0";
         caixa.style.transform = "";

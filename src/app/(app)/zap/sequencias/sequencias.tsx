@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Grupo, Interruptor } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
 import { IconDuplicar, IconList, IconMensagem, IconPencil, IconPlus } from "@/components/icons";
@@ -10,13 +10,14 @@ import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { EmptyState, Field, PageHeader, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
 import { assinaturaDaOrdem, ordemVisivel, type OrdemLocal } from "@/lib/itens-whatsapp";
 import { filtrarMidias, rotuloDaMidia, type TipoMidia } from "@/lib/midias";
-import { filtrarRespostas, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
+import { VARIAVEIS, filtrarRespostas, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
 import {
   LIMITE_PASSOS,
   LIMITE_SEQUENCIAS,
+  LIMITE_TEXTO_PASSO,
   LIMITE_TITULO_SEQUENCIA,
   detalheDoPasso,
   passoVazio,
@@ -31,6 +32,7 @@ import {
   reordenarPassos,
   reordenarSequencias,
   salvarPassoComItem,
+  salvarPassoComTexto,
   salvarSequencia,
 } from "../actions";
 import { Icone } from "../biblioteca";
@@ -121,8 +123,8 @@ export function Sequencias(props: Props) {
     </Modal>
   );
 
-  const adicionar = (rotulo: string) => (
-    <button type="button" onClick={() => setNova(true)} disabled={cheio} className={btnPrimary} title={cheio ? `Limite de ${LIMITE_SEQUENCIAS} sequências` : undefined}>
+  const adicionar = (rotulo: string, classe = btnPrimary) => (
+    <button type="button" onClick={() => setNova(true)} disabled={cheio} className={classe} title={cheio ? `Limite de ${LIMITE_SEQUENCIAS} sequências` : undefined}>
       {rotulo}
     </button>
   );
@@ -130,6 +132,7 @@ export function Sequencias(props: Props) {
   if (sequencias.length === 0) {
     return (
       <>
+        <PageHeader back={{ href: "/zap", label: "WhatsApp" }} title="Sequências" />
         {modalNova}
         <EmptyState
           ilustracao={
@@ -138,7 +141,7 @@ export function Sequencias(props: Props) {
             </Quadro>
           }
           title="Nenhuma sequência ainda"
-          description="Junte mensagens, áudios, fotos e documentos na ordem do atendimento, como boas-vindas, catálogo e Pix. Na extensão, cada clique põe o próximo passo na conversa."
+          description="Junte mensagens, áudios, fotos e documentos na ordem do atendimento, como boas vindas, catálogo e Pix. Na extensão, cada clique põe o próximo passo na conversa."
           action={adicionar("Adicionar sequência")}
         />
       </>
@@ -147,7 +150,7 @@ export function Sequencias(props: Props) {
 
   const lista = (
     <div className="flex flex-col gap-5">
-      <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar sequência" acao={adicionar("Adicionar")} />
+      <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar sequência" />
       {visiveis.length === 0 ? (
         <EmptyState title="Nada encontrado" description="Nenhuma sequência com esse nome." />
       ) : (
@@ -192,29 +195,36 @@ export function Sequencias(props: Props) {
   );
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:items-start lg:gap-8">
-      {modalNova}
-      <div className={selecionada ? "hidden lg:block" : ""}>{lista}</div>
-      <div className={selecionada ? "" : "hidden lg:block"}>
-        {selecionada ? (
-          <Detalhe
-            key={`${selecionada.id}:${passos
-              .filter((p) => p.sequencia_id === selecionada.id)
-              .map((p) => `${p.id}:${p.ordem}:${p.resposta_id}:${p.midia_id}`)
-              .join(",")}`}
-            {...props}
-            sequencia={selecionada}
-            favorito={fav.favorito(selecionada.id)}
-            alternarFavorito={() => fav.alternar(selecionada.id)}
-          />
-        ) : (
-          <div className="hairline flex min-h-64 flex-col items-center justify-center gap-2 rounded-3xl bg-surface px-6 py-12 text-center">
-            <p className="text-[17px] font-semibold tracking-tight text-ink">Escolha uma sequência</p>
-            <p className="max-w-sm text-[15px] text-ink-muted">Os passos aparecem aqui, na ordem do atendimento.</p>
-          </div>
-        )}
+    <>
+      <PageHeader
+        back={{ href: "/zap", label: "WhatsApp" }}
+        title="Sequências"
+        action={adicionar("Adicionar", selecionada ? btnSecondary : btnPrimary)}
+      />
+      <div className="lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:items-start lg:gap-8">
+        {modalNova}
+        <div className={selecionada ? "hidden lg:block" : ""}>{lista}</div>
+        <div className={selecionada ? "" : "hidden lg:block"}>
+          {selecionada ? (
+            <Detalhe
+              key={`${selecionada.id}:${passos
+                .filter((p) => p.sequencia_id === selecionada.id)
+                .map((p) => `${p.id}:${p.ordem}:${p.texto ?? ""}:${p.resposta_id}:${p.midia_id}`)
+                .join(",")}`}
+              {...props}
+              sequencia={selecionada}
+              favorito={fav.favorito(selecionada.id)}
+              alternarFavorito={() => fav.alternar(selecionada.id)}
+            />
+          ) : (
+            <div className="hairline flex min-h-64 flex-col items-center justify-center gap-2 rounded-3xl bg-surface px-6 py-12 text-center">
+              <p className="text-[17px] font-semibold tracking-tight text-ink">Escolha uma sequência</p>
+              <p className="max-w-sm text-[15px] text-ink-muted">Os passos aparecem aqui, na ordem do atendimento.</p>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -288,6 +298,7 @@ function Detalhe({
   const duplicar = useAction();
   const daSequencia = todos.filter((p) => p.sequencia_id === sequencia.id).sort((a, b) => a.ordem - b.ordem);
   const [ordem, setOrdem] = useState(daSequencia);
+  const [organizandoPassos, setOrganizandoPassos] = useState(false);
   const [editandoNome, setEditandoNome] = useState(false);
   // seletor de item: para um passo novo (null) ou para trocar o item de um passo
   const [escolhendo, setEscolhendo] = useState<{ passo: PassoSequencia | null; parte: Parte } | null>(null);
@@ -366,12 +377,12 @@ function Detalhe({
         />
       ) : (
         <Grupo
-          titulo={plural(ordem.length, "passo", "passos")}
+          titulo={organizandoPassos ? "Organizar" : plural(ordem.length, "passo", "passos")}
           semPadding
           rodape={
             vazios > 0
               ? `${vazios === 1 ? "1 passo está vazio" : `${vazios} passos estão vazios`}: a mensagem ou o arquivo foi apagado, ou o texto usa um dado que a conta não tem. Na extensão, ${vazios === 1 ? "ele é pulado" : "eles são pulados"}.`
-              : "Sem tempo de espera: na extensão, cada clique seu põe o próximo passo na conversa."
+              : "Cada clique seu põe o próximo passo na conversa."
           }
         >
           {ordem.map((p, i) => {
@@ -388,22 +399,30 @@ function Detalhe({
                 titulo={tituloDoPasso(p, mensagens, arquivos)}
                 detalhe={vazio ? <span className="text-warning">Vazio: troque o item ou apague o passo</span> : detalheDoPasso(p, mensagens, arquivos)}
                 onAbrir={() => setAberto(p)}
-                fim={<Setas nome={`passo ${i + 1}`} i={i} total={ordem.length} desligado={ordemAcao.isPending} mover={mover} />}
+                fim={organizandoPassos ? <Setas nome={`passo ${i + 1}`} i={i} total={ordem.length} desligado={ordemAcao.isPending} mover={mover} /> : undefined}
               />
             );
           })}
         </Grupo>
       )}
 
-      {ordem.length > 0 &&
-        (cheio ? (
-          <p className="px-4 text-[13px] text-ink-muted">Limite de {LIMITE_PASSOS} passos por sequência.</p>
-        ) : (
-          <button type="button" onClick={() => setEscolhendo({ passo: null, parte: "tudo" })} className={`${btnPrimary} w-full sm:w-auto sm:self-start`}>
-            <IconPlus width={17} height={17} />
-            Adicionar passo
-          </button>
-        ))}
+      {ordem.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {cheio ? (
+            <p className="px-4 text-[13px] text-ink-muted">Limite de {LIMITE_PASSOS} passos por sequência.</p>
+          ) : (
+            <button type="button" onClick={() => setEscolhendo({ passo: null, parte: "tudo" })} className={`${btnPrimary} w-full sm:w-auto`}>
+              <IconPlus width={17} height={17} />
+              Adicionar passo
+            </button>
+          )}
+          {ordem.length > 1 && (
+            <button type="button" onClick={() => setOrganizandoPassos((o) => !o)} className={btnGhost}>
+              {organizandoPassos ? "Pronto" : "Organizar"}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="mt-3 px-4">
         <ConfirmButton
@@ -485,6 +504,7 @@ function VerPasso({
   const detalhe = detalheDoPasso(passo, mensagens, arquivos);
   // passo com texto e arquivo (feito antes ou no painel): troca cada metade sem perder a outra
   const temTexto = !!bruto;
+  const textoProprio = !passo.resposta_id && !!passo.texto?.trim();
   const temArquivo = !!arquivo;
   return (
     <div className="flex flex-col gap-6">
@@ -497,10 +517,19 @@ function VerPasso({
         {temTexto && temArquivo ? (
           <>
             <button type="button" onClick={() => trocar("texto")} className={`${btnPrimary} w-full sm:w-auto`}>
-              Trocar texto
+              {textoProprio ? "Editar texto" : "Trocar texto"}
             </button>
             <button type="button" onClick={() => trocar("arquivo")} className={`${btnSecondary} w-full sm:w-auto`}>
               Trocar arquivo
+            </button>
+          </>
+        ) : textoProprio ? (
+          <>
+            <button type="button" onClick={() => trocar("texto")} className={`${btnPrimary} w-full sm:w-auto`}>
+              Editar texto
+            </button>
+            <button type="button" onClick={() => trocar("tudo")} className={`${btnSecondary} w-full sm:w-auto`}>
+              Trocar item
             </button>
           </>
         ) : (
@@ -534,12 +563,13 @@ function VerPasso({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Escolher o item do passo entre os já salvos: Mensagem, Áudio, Foto ou vídeo, Documento.
+// Escolher o item do passo: Escrever, Mensagem, Áudio, Foto ou vídeo, Documento.
 
-type TipoPasso = "mensagem" | "audio" | "fotos" | "documento";
+type TipoPasso = "escrever" | "mensagem" | "audio" | "fotos" | "documento";
 type Parte = "tudo" | "texto" | "arquivo";
 
 const TIPOS_PASSO: { valor: TipoPasso; label: string; tipos?: TipoMidia[]; secao: string; vazio: string }[] = [
+  { valor: "escrever", label: "Escrever", secao: "", vazio: "" },
   { valor: "mensagem", label: "Mensagem", secao: "/zap/mensagens", vazio: "Nenhuma mensagem salva." },
   { valor: "audio", label: "Áudio", tipos: ["audio"], secao: "/zap/audios", vazio: "Nenhum áudio salvo." },
   { valor: "fotos", label: "Foto ou vídeo", tipos: ["imagem", "video"], secao: "/zap/fotos", vazio: "Nenhuma foto ou vídeo salvo." },
@@ -569,12 +599,42 @@ function Seletor({
   const { isPending, run } = useAction();
   const inicialMidia = passo?.midia_id ? arquivos.find((a) => a.id === passo.midia_id) : undefined;
   const doArquivo: TipoPasso = inicialMidia?.tipo === "audio" ? "audio" : inicialMidia?.tipo === "documento" ? "documento" : "fotos";
-  const inicial: TipoPasso = parte === "texto" ? "mensagem" : parte === "arquivo" ? doArquivo : inicialMidia && !passo?.resposta_id && !passo?.texto ? doArquivo : "mensagem";
-  // trocar só o texto: só mensagens; só o arquivo: só arquivos
-  const opcoes = TIPOS_PASSO.filter((t) => (parte === "texto" ? t.valor === "mensagem" : parte === "arquivo" ? t.valor !== "mensagem" : true));
+  const textoProprio = !passo?.resposta_id && !!passo?.texto?.trim();
+  const inicial: TipoPasso =
+    parte === "texto"
+      ? textoProprio
+        ? "escrever"
+        : "mensagem"
+      : parte === "arquivo"
+        ? doArquivo
+        : textoProprio
+          ? "escrever"
+          : inicialMidia && !passo?.resposta_id && !passo?.texto
+            ? doArquivo
+            : passo
+              ? "mensagem"
+              : "escrever";
+  // trocar só o texto: Escrever ou Mensagem; só o arquivo: só arquivos
+  const opcoes = TIPOS_PASSO.filter((t) =>
+    parte === "texto" ? t.valor === "escrever" || t.valor === "mensagem" : parte === "arquivo" ? t.valor !== "escrever" && t.valor !== "mensagem" : true,
+  );
   const [tipo, setTipo] = useState<TipoPasso>(inicial);
   const [busca, setBusca] = useState("");
+  const [textoLivre, setTextoLivre] = useState(passo?.texto ?? "");
+  const caixa = useRef<HTMLTextAreaElement>(null);
   const cfg = TIPOS_PASSO.find((t) => t.valor === tipo)!;
+
+  function inserirVariavel(chave: string) {
+    const el = caixa.current;
+    const ini = el?.selectionStart ?? textoLivre.length;
+    const fim = el?.selectionEnd ?? textoLivre.length;
+    const marca = `${ini > 0 && !/\s/.test(textoLivre[ini - 1]) ? " " : ""}{${chave}}`;
+    setTextoLivre((textoLivre.slice(0, ini) + marca + textoLivre.slice(fim)).slice(0, LIMITE_TEXTO_PASSO));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(ini + marca.length, ini + marca.length);
+    });
+  }
 
   function escolher(item: { tipo: "mensagem" | "midia"; id: string }) {
     run(() => salvarPassoComItem(sequenciaId, item, passo?.id, parte), {
@@ -585,19 +645,32 @@ function Seletor({
     });
   }
 
+  function salvarTexto(e: React.FormEvent) {
+    e.preventDefault();
+    run(() => salvarPassoComTexto(sequenciaId, textoLivre, passo?.id), {
+      onSuccess: () => {
+        fechar();
+        router.refresh();
+      },
+    });
+  }
+
   const listaMensagens = tipo === "mensagem" ? filtrarRespostas(mensagens.map((m) => ({ ...m, atalho: null })), busca) : [];
   const listaArquivos = cfg.tipos ? filtrarMidias(arquivos.filter((a) => cfg.tipos!.includes(a.tipo)).map((a) => ({ ...a, nome_arquivo: a.titulo })), busca) : [];
-  const vazio = tipo === "mensagem" ? mensagens.length === 0 : !arquivos.some((a) => cfg.tipos!.includes(a.tipo));
+  const vazio = tipo === "mensagem" ? mensagens.length === 0 : tipo === "escrever" ? false : !arquivos.some((a) => cfg.tipos!.includes(a.tipo));
   const nada = tipo === "mensagem" ? listaMensagens.length === 0 : listaArquivos.length === 0;
+  const previaTexto = preencherVariaveis(textoLivre, dados);
 
   return (
     <div className="flex flex-col gap-4">
       {opcoes.length > 1 && (
-        // como o Segmentado do app, em duas fileiras no celular para os rótulos caberem inteiros
+        // como o Segmentado do app, em 2 colunas no celular e 5 a partir de sm
         <div
           role="radiogroup"
           aria-label="Tipo do passo"
-          className={`grid gap-0.5 rounded-2xl bg-fill p-[3px] sm:rounded-full ${opcoes.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+          className={`grid gap-0.5 rounded-2xl bg-fill p-[3px] sm:rounded-full ${
+            opcoes.length === 5 ? "grid-cols-2 sm:grid-cols-5" : opcoes.length === 3 ? "grid-cols-3" : "grid-cols-2"
+          }`}
         >
           {opcoes.map((o) => (
             <button
@@ -618,7 +691,43 @@ function Seletor({
           ))}
         </div>
       )}
-      {vazio ? (
+      {tipo === "escrever" ? (
+        <form onSubmit={salvarTexto} className="flex flex-col gap-5">
+          <Grupo>
+            <Field label="Texto do passo" hint={`${textoLivre.length} de ${LIMITE_TEXTO_PASSO}`}>
+              <textarea
+                ref={caixa}
+                required
+                rows={4}
+                maxLength={LIMITE_TEXTO_PASSO}
+                value={textoLivre}
+                onChange={(e) => setTextoLivre(e.target.value)}
+                placeholder="Oi! Aqui é da {negocio}."
+                autoFocus
+                className={`${inputClass} min-h-28 resize-y leading-snug`}
+              />
+            </Field>
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Colocar no texto</p>
+              <div className="flex flex-wrap gap-1.5">
+                {VARIAVEIS.map((v) => (
+                  <button key={v.chave} type="button" onClick={() => inserirVariavel(v.chave)} className={btnSmallNeutro}>
+                    + {v.rotulo}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Grupo>
+          <Grupo titulo="Prévia">
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-ink">{previaTexto || <span className="text-ink-muted">Nada</span>}</p>
+          </Grupo>
+          <button type="submit" disabled={isPending || !textoLivre.trim()} className={`${btnPrimary} w-full sm:w-auto sm:self-start`}>
+            <RotuloAcao pendente={isPending} ocupado="Salvando...">
+              Salvar
+            </RotuloAcao>
+          </button>
+        </form>
+      ) : vazio ? (
         <p className="px-1 text-[15px] text-ink-muted">
           {cfg.vazio}{" "}
           <Link href={`${cfg.secao}?novo=1`} className="text-brand-text hover:opacity-80">
