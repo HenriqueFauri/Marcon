@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { enderecoDoApp } from "@/lib/indicacao-servidor";
+import { normalizarParcelamento } from "@/lib/vitrine";
 import { ConfiguracaoForm } from "./configuracao-form";
+import { ParcelamentoConfig } from "./parcelamento";
 import { RegioesDeFrete } from "./regioes-de-frete";
 
 export const metadata: Metadata = { title: "Vitrine | Ajustes da loja" };
@@ -18,7 +20,7 @@ export default async function VitrineConfiguracoesPage() {
     base,
   ] = await Promise.all([
     supabase.auth.getUser(),
-    supabase.from("vitrines").select("slug, ativa, whatsapp, entrega, frete_fixo").maybeSingle(),
+    supabase.from("vitrines").select("slug, ativa, whatsapp, entrega, frete_fixo, parcelamento").maybeSingle(),
     supabase.from("vitrine_regioes_frete").select("id, nome, valor").order("nome"),
     enderecoDoApp(),
   ]);
@@ -43,6 +45,7 @@ export default async function VitrineConfiguracoesPage() {
           base={base}
         />
       {vitrine && vitrine.entrega !== "retirada" && <RegioesDeFrete regioes={(regioes ?? []) as { id: string; nome: string; valor: number }[]} />}
+      {vitrine && <ParcelamentoConfig inicial={normalizarParcelamento(vitrine.parcelamento)} />}
       <p className="px-4 text-[13px] text-ink-muted">
         As formas de pagamento que o cliente escolhe no pedido são as mesmas das vendas, em{" "}
         <Link href="/configuracoes" className="font-medium text-brand-text hover:underline">

@@ -61,6 +61,9 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
 
   const unidadesVendidas = vendidos.reduce((s, v) => s + v.quantidade, 0);
   const lucroVendas = vendidos.reduce((s, v) => s + v.quantidade * (Number(v.preco_unitario) - Number(v.custo_unitario)), 0);
+  const valorCustoEstoque = Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min));
+  const valorVendaEstoque = Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo));
+  const lucroEstoque = valorVendaEstoque - valorCustoEstoque;
   const margem = Number(p.preco_varejo) > 0 ? ((Number(p.preco_varejo) - Number(p.custo_min)) / Number(p.preco_varejo)) * 100 : null;
   const situacao = situacaoEstoque(p);
   const precisaVariacao = p.tem_variacoes && variacoes.length === 0;
@@ -111,7 +114,13 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
           label="Em estoque"
           value={`${p.estoque_total} ${p.unidade_medida}`}
           tone={situacao === "sem" ? "negative" : situacao === "baixo" ? "warning" : "positive"}
-          hint={situacao === "sem" ? "Zerado" : situacao === "baixo" ? "Acabando" : p.alerta_estoque_baixo != null ? `Alerta com ${p.alerta_estoque_baixo} ou menos` : undefined}
+          hint={
+            situacao === "sem"
+              ? "Zerado"
+              : situacao === "baixo"
+                ? `Acabando · lucro est. ${formatBRL(lucroEstoque)}`
+                : `Lucro est. ${formatBRL(lucroEstoque)}`
+          }
         />
         <StatCard label="Vendidos" value={unidadesVendidas} hint={`${formatBRL(lucroVendas)} de lucro`} />
       </div>

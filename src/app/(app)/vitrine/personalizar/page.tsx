@@ -53,6 +53,13 @@ export default async function VitrinePersonalizarPage() {
         bannerTitulo: vitrine.banner_titulo ?? "",
         bannerSubtitulo: vitrine.banner_subtitulo ?? "",
         bannerBotao: vitrine.banner_botao ?? "",
+        fonte: vitrine.fonte === "serif" || vitrine.fonte === "mono" ? vitrine.fonte : "padrao",
+        estiloCartao:
+          vitrine.estilo_cartao === "quadrado" || vitrine.estilo_cartao === "suave" ? vitrine.estilo_cartao : "arredondado",
+        colunasCelular: vitrine.colunas_celular === 1 ? 1 : 2,
+        apresentacaoTitulo: vitrine.apresentacao_titulo ?? "",
+        apresentacaoTexto: vitrine.apresentacao_texto ?? "",
+        horarioAtendimento: vitrine.horario_atendimento ?? "",
       }}
       temEndereco={!!(meta.empresa_endereco as string | undefined)}
       bannerImagens={<BannerImagens imagens={imagens} habilitado />}

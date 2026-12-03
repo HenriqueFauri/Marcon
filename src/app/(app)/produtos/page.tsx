@@ -82,6 +82,12 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
     (s, p) => s + Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min)),
     0,
   );
+  const valorVendaEstoque = ativos.reduce(
+    (s, p) => s + Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo)),
+    0,
+  );
+  const lucroEstimado = valorVendaEstoque - valorEstoque;
+  const margemEstoque = valorVendaEstoque > 0 ? (lucroEstimado / valorVendaEstoque) * 100 : null;
   const contagem = {
     baixo: ativos.filter((p) => situacaoEstoque(p) === "baixo").length,
     sem: ativos.filter((p) => situacaoEstoque(p) === "sem").length,
@@ -118,8 +124,17 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
       <PageHeader title="Produtos" action={novo} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Produtos ativos" value={ativos.length} />
-        <StatCard label="Valor em estoque (custo)" value={formatBRL(valorEstoque)} />
+        <StatCard
+          label="Valor em estoque (custo)"
+          value={formatBRL(valorEstoque)}
+          hint={`${ativos.length} ${ativos.length === 1 ? "produto ativo" : "produtos ativos"}`}
+        />
+        <StatCard
+          label="Lucro estimado"
+          value={formatBRL(lucroEstimado)}
+          tone={lucroEstimado > 0 ? "positive" : lucroEstimado < 0 ? "negative" : "neutral"}
+          hint={margemEstoque !== null ? `Venda ${formatBRL(valorVendaEstoque)} · ${margemEstoque.toFixed(0)}%` : undefined}
+        />
         <StatCard
           label="Acabando"
           value={contagem.baixo}

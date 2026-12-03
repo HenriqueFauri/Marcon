@@ -90,6 +90,8 @@ export interface ProdutoComEstoque extends Produto {
   custo_max: number;
   // só existe depois da migration 0008
   valor_estoque?: number;
+  // só existe depois da migration 0069
+  valor_venda_estoque?: number;
   categorias?: { nome: string } | null;
 }
 
