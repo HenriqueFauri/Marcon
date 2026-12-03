@@ -124,7 +124,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
         "section",
         { class: "grupo" },
         h("div", { class: "cartao" }, geral),
-        h("p", { class: "grupo-rodape" }, `Hoje: ${d.historico.enviosHoje} de ${LIMITE_ENVIOS_DIA} mensagens automáticas. Se você escrever na conversa, o fluxo dela pausa. Só roda com o WhatsApp Web aberto.`),
+        h("p", { class: "grupo-rodape" }, `Hoje: ${d.historico.enviosHoje} de ${LIMITE_ENVIOS_DIA} mensagens automáticas.`),
       ),
     ];
 
@@ -189,7 +189,6 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
               )
             : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie o primeiro no Marcon. Ele aparece aqui para ligar.")]),
         ),
-        h("p", { class: "grupo-rodape" }, "Cada fluxo começa quando a mensagem do cliente bate nas condições do Iniciar. Ligar confere o fluxo antes."),
       ),
     );
 

@@ -141,7 +141,7 @@ export function Sequencias(props: Props) {
             </Quadro>
           }
           title="Nenhuma sequência ainda"
-          description="Junte mensagens, áudios, fotos e documentos na ordem do atendimento, como boas vindas, catálogo e Pix. Na extensão, cada clique põe o próximo passo na conversa."
+          description="Mensagens e arquivos na ordem do atendimento."
           action={adicionar("Adicionar sequência")}
         />
       </>
@@ -219,7 +219,6 @@ export function Sequencias(props: Props) {
           ) : (
             <div className="hairline flex min-h-64 flex-col items-center justify-center gap-2 rounded-3xl bg-surface px-6 py-12 text-center">
               <p className="text-[17px] font-semibold tracking-tight text-ink">Escolha uma sequência</p>
-              <p className="max-w-sm text-[15px] text-ink-muted">Os passos aparecem aqui, na ordem do atendimento.</p>
             </div>
           )}
         </div>
@@ -253,7 +252,7 @@ function EditorNome({ sequencia, fechar }: { sequencia: SequenciaItem | null; fe
   return (
     <form action={enviar} className="flex flex-col gap-6">
       {sequencia && <input type="hidden" name="id" value={sequencia.id} />}
-      <Grupo rodape={sequencia ? undefined : "Depois de criar, você escolhe os passos."}>
+      <Grupo>
         <Field label="Nome">
           <input
             name="titulo"
@@ -265,7 +264,7 @@ function EditorNome({ sequencia, fechar }: { sequencia: SequenciaItem | null; fe
             className={inputClass}
           />
         </Field>
-        <Interruptor name="favorito" padrao={!!sequencia?.favorito} titulo="Favorito" ajuda="Fica no topo da lista da extensão, com Só favoritos." />
+        <Interruptor name="favorito" padrao={!!sequencia?.favorito} titulo="Favorito" />
       </Grupo>
       <div className="flex flex-col gap-2 sm:flex-row">
         <button type="submit" disabled={isPending} className={`${btnPrimary} w-full sm:w-auto`}>
@@ -381,8 +380,10 @@ function Detalhe({
           semPadding
           rodape={
             vazios > 0
-              ? `${vazios === 1 ? "1 passo está vazio" : `${vazios} passos estão vazios`}: a mensagem ou o arquivo foi apagado, ou o texto usa um dado que a conta não tem. Na extensão, ${vazios === 1 ? "ele é pulado" : "eles são pulados"}.`
-              : "Cada clique seu põe o próximo passo na conversa."
+              ? vazios === 1
+                ? "1 passo vazio: será pulado."
+                : `${vazios} passos vazios: serão pulados.`
+              : undefined
           }
         >
           {ordem.map((p, i) => {

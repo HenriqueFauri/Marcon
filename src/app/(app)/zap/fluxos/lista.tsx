@@ -206,7 +206,6 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
     <Grupo
       titulo="Na extensão"
       semPadding
-      rodape="O liga e desliga geral fica no painel da extensão, em Fluxos."
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="text-[17px] text-ink">Fluxos ligados</span>
@@ -236,7 +235,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
             </Quadro>
           }
           title="Nenhum fluxo ainda"
-          description="O fluxo responde sozinho quando a mensagem do cliente bate numa palavra, com esperas entre os passos. Roda com o WhatsApp Web aberto e a extensão do Marcon."
+          description="Responde sozinho quando a mensagem bate numa palavra."
           action={
             <button type="button" onClick={() => novo.abrir(true)} className={btnPrimary}>
               Criar fluxo
@@ -272,11 +271,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
         <Grupo
           titulo={plural(visiveis.length, "fluxo", "fluxos")}
           semPadding
-          rodape={
-            cheio
-              ? `Limite de ${LIMITE_FLUXOS} fluxos. Apague um para criar outro.`
-              : "Ligado aqui e com os Fluxos ligados no painel da extensão, o fluxo responde sozinho com o WhatsApp Web aberto. Se você escrever na conversa, ele pausa."
-          }
+          rodape={cheio ? `Limite de ${LIMITE_FLUXOS} fluxos. Apague um para criar outro.` : undefined}
         >
           {visiveis.map((f) => {
             const grafo = lerGrafo(f.grafo);
