@@ -119,8 +119,9 @@ export function PersonalizacaoForm({
 
         <EscolhaDeCores cores={cores} onMudar={setCores} />
 
-        <Grupo titulo="Identidade visual" rodape="Define a tipografia, o formato dos cartões e quantos produtos aparecem por linha no celular.">
-          <Field label="Fonte da loja">
+        <Grupo titulo="Identidade visual">
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Fonte da loja</p>
             <Segmentado
               name="fonte"
               rotulo="Fonte da loja"
@@ -132,8 +133,9 @@ export function PersonalizacaoForm({
                 { valor: "mono", label: "Técnica" },
               ]}
             />
-          </Field>
-          <Field label="Cantos dos cartões">
+          </div>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Cantos dos cartões</p>
             <Segmentado
               name="estilo_cartao"
               rotulo="Cantos dos cartões"
@@ -145,8 +147,9 @@ export function PersonalizacaoForm({
                 { valor: "suave", label: "Redondo" },
               ]}
             />
-          </Field>
-          <Field label="Grade no celular">
+          </div>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Grade no celular</p>
             <Segmentado
               name="colunas_celular"
               rotulo="Colunas no celular"
@@ -157,7 +160,7 @@ export function PersonalizacaoForm({
                 { valor: "1", label: "1 coluna" },
               ]}
             />
-          </Field>
+          </div>
         </Grupo>
 
         <Grupo titulo="Topo da loja">

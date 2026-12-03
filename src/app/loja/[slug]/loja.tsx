@@ -343,7 +343,8 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   const botao = BOTAO_DA_LOJA;
   const nomeLoja = loja.nome ?? "Loja";
   const parcelamento = useMemo(() => normalizarParcelamento(loja.parcelamento), [loja.parcelamento]);
-  const maiorParcela = parcelamento.at(-1) ?? null;
+  // só 1x não é parcelamento: não anuncia
+  const maiorParcela = parcelamento.findLast((i) => i.parcelas > 1) ?? null;
   const classeFonte = loja.fonte === "serif" ? "font-serif" : loja.fonte === "mono" ? "font-mono" : "";
   const raioCartao = loja.estilo_cartao === "quadrado" ? "rounded-md" : loja.estilo_cartao === "suave" ? "rounded-3xl" : "rounded-2xl";
   const classeGrade =
@@ -590,7 +591,15 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                   : loja.entrega === "entrega"
                     ? "Somente entrega"
                     : "Somente retirada no local"}
-                {loja.entrega !== "retirada" && loja.frete_fixo !== null ? ` · Frete fixo ${rotuloDoFrete(loja.frete_fixo)}` : ""}
+                {loja.entrega === "retirada"
+                  ? ""
+                  : regioes.length > 0
+                    ? " · Frete por região"
+                    : loja.frete_fixo === null
+                      ? ""
+                      : Number(loja.frete_fixo) === 0
+                        ? " · Frete grátis"
+                        : ` · Frete fixo ${rotuloDoFrete(loja.frete_fixo)}`}
               </p>
             </div>
           </div>
@@ -824,11 +833,14 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                 <dd className="text-lg font-semibold tabular-nums">{formatBRL(total)}</dd>
               </div>
               {maiorParcela && total > 0 && (
-                <div className="flex justify-end text-xs text-ink-muted tabular-nums">
-                  {(() => {
-                    const sim = calcularParcela(total, maiorParcela);
-                    return `ou ${sim.parcelas}x de ${formatBRL(sim.valorParcela)}${sim.taxa === 0 ? " sem juros" : ` (total ${formatBRL(sim.total)})`}`;
-                  })()}
+                <div className="flex flex-col items-end text-xs text-ink-muted tabular-nums">
+                  <span>
+                    {(() => {
+                      const sim = calcularParcela(total, maiorParcela);
+                      return `ou ${sim.parcelas}x de ${formatBRL(sim.valorParcela)}${sim.taxa === 0 ? " sem juros" : ` (total ${formatBRL(sim.total)})`}`;
+                    })()}
+                  </span>
+                  <span>Simulação: combine o parcelamento no WhatsApp.</span>
                 </div>
               )}
             </dl>
@@ -1163,7 +1175,7 @@ function DetalheDoProduto({
 
   const [ampliada, setAmpliada] = useState<string | null>(null);
   const [verParcelas, setVerParcelas] = useState(false);
-  const maxParcela = parcelamento.at(-1) ?? null;
+  const maxParcela = parcelamento.findLast((i) => i.parcelas > 1) ?? null;
   const simMax = maxParcela && !produto.esgotado ? calcularParcela(preco, maxParcela) : null;
 
   function escolher(id: string) {

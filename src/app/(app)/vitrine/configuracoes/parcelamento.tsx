@@ -28,6 +28,7 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
   const [parcelasInput, setParcelasInput] = useState(() => String((inicial.at(-1)?.parcelas ?? 1) + 1));
   const [taxaInput, setTaxaInput] = useState("");
   const [erroLocal, setErroLocal] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   function adicionar(e: React.FormEvent) {
     e.preventDefault();
@@ -53,17 +54,23 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
 
   function preencherPadrao() {
     setErroLocal(null);
+    setAviso("As parcelas novas entram sem juros. Ajuste as taxas antes de salvar.");
     const existentes = new Map(lista.map((i) => [i.parcelas, i.taxa]));
     const padrao: TaxaParcela[] = [];
     for (let p = 1; p <= 12; p += 1) {
       padrao.push({ parcelas: p, taxa: existentes.get(p) ?? 0 });
     }
-    setLista(padrao);
+    setLista([...padrao, ...lista.filter((item) => item.parcelas > 12)]);
   }
 
-  function atualizarTaxa(parcelas: number, valor: string) {
-    const taxa = valor.trim() === "" ? 0 : parseTaxa(valor);
-    if (!Number.isFinite(taxa) || taxa < 0 || taxa >= 100) return;
+  function atualizarTaxa(parcelas: number, campo: HTMLInputElement, anterior: number) {
+    const taxa = campo.value.trim() === "" ? 0 : parseTaxa(campo.value);
+    if (!Number.isFinite(taxa) || taxa < 0 || taxa >= 100) {
+      campo.value = formatarTaxa(anterior);
+      setErroLocal(`A taxa de ${parcelas}x precisa ficar entre 0% e 99,99%.`);
+      return;
+    }
+    setErroLocal(null);
     setLista((atual) =>
       atual.map((item) => (item.parcelas === parcelas ? { ...item, taxa: Math.round(taxa * 100) / 100 } : item)),
     );
@@ -96,10 +103,11 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
                   <label className="flex items-center rounded-xl bg-fill px-2.5 py-1.5 text-[14px] text-ink focus-within:ring-2 focus-within:ring-brand/30">
                     <span className="sr-only">Taxa para {item.parcelas}x</span>
                     <input
+                      key={item.taxa}
                       type="text"
                       inputMode="decimal"
                       defaultValue={formatarTaxa(item.taxa)}
-                      onBlur={(e) => atualizarTaxa(item.parcelas, e.target.value)}
+                      onBlur={(e) => atualizarTaxa(item.parcelas, e.target, item.taxa)}
                       className="w-14 bg-transparent text-right tabular-nums outline-none"
                     />
                     <span className="ml-1 text-ink-muted">%</span>
@@ -153,6 +161,7 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
         </div>
 
         {erroLocal && <p className="text-[13px] text-danger">{erroLocal}</p>}
+        {aviso && <p className="text-[13px] text-ink-muted">{aviso}</p>}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button

@@ -82,11 +82,19 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
     (s, p) => s + Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min)),
     0,
   );
-  const valorVendaEstoque = ativos.reduce(
-    (s, p) => s + Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo)),
-    0,
-  );
-  const lucroEstimado = valorVendaEstoque - valorEstoque;
+  // item sem preço de venda fica fora da conta, senão o custo dele vira prejuízo
+  let valorVendaEstoque = 0;
+  let custoComPreco = 0;
+  let semPreco = 0;
+  for (const p of ativos) {
+    const venda = Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo));
+    const custo = Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min));
+    if (venda > 0) {
+      valorVendaEstoque += venda;
+      custoComPreco += custo;
+    } else if (custo > 0) semPreco += 1;
+  }
+  const lucroEstimado = valorVendaEstoque - custoComPreco;
   const margemEstoque = valorVendaEstoque > 0 ? (lucroEstimado / valorVendaEstoque) * 100 : null;
   const contagem = {
     baixo: ativos.filter((p) => situacaoEstoque(p) === "baixo").length,
@@ -133,7 +141,13 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
           label="Lucro estimado"
           value={formatBRL(lucroEstimado)}
           tone={lucroEstimado > 0 ? "positive" : lucroEstimado < 0 ? "negative" : "neutral"}
-          hint={margemEstoque !== null ? `Venda ${formatBRL(valorVendaEstoque)} · ${margemEstoque.toFixed(0)}%` : undefined}
+          hint={
+            semPreco > 0
+              ? `${semPreco} ${semPreco === 1 ? "produto sem preço ficou" : "produtos sem preço ficaram"} de fora`
+              : margemEstoque !== null
+                ? `Venda ${formatBRL(valorVendaEstoque)} · ${margemEstoque.toFixed(0)}%`
+                : undefined
+          }
         />
         <StatCard
           label="Acabando"
