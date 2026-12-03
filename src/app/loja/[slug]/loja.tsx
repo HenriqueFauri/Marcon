@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { Modal } from "@/components/modal";
-import { IconChevronLeft, IconChevronRight, IconX } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
 import { formatBRL } from "@/lib/format";
 import {
+  calcularParcela,
   coresDaLoja,
   fundoEscuro,
+  normalizarParcelamento,
   tokensDaLoja,
   descontoDoCupom,
   rotuloDoCupom,
   type Cupom,
+  type TaxaParcela,
   linkDoWhatsapp,
   mensagemDoPedido,
   rotuloDoFrete,
@@ -227,7 +230,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
     const filtrados = produtos.filter(
       (p) =>
         (!categoria || p.categoria === categoria) &&
-        (!termo || `${p.nome} ${p.marca ?? ""} ${p.categoria ?? ""}`.toLowerCase().includes(termo)),
+        (!termo || `${p.nome} ${p.marca ?? ""} ${p.categoria ?? ""} ${p.descricao ?? ""}`.toLowerCase().includes(termo)),
     );
     const precoDe = (p: VitrineProduto) => precoInicial(p).menor;
     const ordenados =
@@ -339,9 +342,17 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
     "w-full rounded-xl border border-transparent bg-fill px-3.5 py-2.5 text-[15px] text-ink outline-none placeholder:text-ink-muted focus:border-[var(--loja)] focus:bg-surface";
   const botao = BOTAO_DA_LOJA;
   const nomeLoja = loja.nome ?? "Loja";
+  const parcelamento = useMemo(() => normalizarParcelamento(loja.parcelamento), [loja.parcelamento]);
+  // só 1x não é parcelamento: não anuncia
+  const maiorParcela = parcelamento.findLast((i) => i.parcelas > 1) ?? null;
+  const classeFonte = loja.fonte === "serif" ? "font-serif" : loja.fonte === "mono" ? "font-mono" : "";
+  const raioCartao = loja.estilo_cartao === "quadrado" ? "rounded-md" : loja.estilo_cartao === "suave" ? "rounded-3xl" : "rounded-2xl";
+  const classeGrade =
+    loja.colunas_celular === 1 ? "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" : "mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3";
+  const temApresentacao = Boolean(loja.apresentacao_titulo || loja.apresentacao_texto);
 
   return (
-    <div style={estilo} className="min-h-dvh bg-canvas text-ink">
+    <div style={estilo} className={`min-h-dvh bg-canvas text-ink ${classeFonte}`}>
       {loja.anuncio && (
         <p className="bg-[var(--loja-faixa)] px-4 py-2 text-center text-[13px] font-medium text-[var(--loja-faixa-texto)]">{loja.anuncio}</p>
       )}
@@ -375,6 +386,36 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
 
       {vitrine.banner && <BannerDaLoja key={vitrine.banner.urls.join()} banner={vitrine.banner} />}
 
+      {temApresentacao && (
+        <section className="mx-auto max-w-3xl px-4 pt-4" aria-label="Apresentação da loja">
+          <div className="hairline rounded-3xl bg-surface p-5 sm:p-6">
+            {loja.apresentacao_titulo && <h2 className="text-lg font-bold tracking-tight sm:text-xl">{loja.apresentacao_titulo}</h2>}
+            {loja.apresentacao_texto && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-2">{loja.apresentacao_texto}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {produtos.length > 0 && (
+                <a href="#produtos" className={botao}>
+                  Ver produtos
+                </a>
+              )}
+              <a
+                href={linkDuvida}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center rounded-full bg-fill px-4 py-3 text-[14px] font-semibold text-ink transition hover:bg-fill-strong"
+              >
+                Falar no WhatsApp
+              </a>
+              <a
+                href="#contato"
+                className="inline-flex items-center justify-center rounded-full px-3 py-2 text-[13px] font-medium text-ink-muted transition hover:text-ink"
+              >
+                Contato e pagamento
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
+
       <main className="mx-auto max-w-3xl px-4 pb-36 pt-2">
         {produtos.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -391,14 +432,27 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           <>
             {/* busca e categorias ficam no topo ao rolar, para quem tem muitos produtos */}
             <div id="produtos" className="sticky top-0 z-10 -mx-4 scroll-mt-0 bg-canvas/90 px-4 pb-2 pt-2 backdrop-blur-xl">
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar produto"
-                aria-label="Buscar produto"
-                className={campo}
-              />
+              <div className="relative flex items-center">
+                <IconSearch className="pointer-events-none absolute left-3.5 text-ink-muted" width={17} height={17} />
+                <input
+                  type="search"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar produto, marca ou categoria"
+                  aria-label="Buscar produto"
+                  className={`${campo} pl-10 ${busca ? "pr-10" : ""}`}
+                />
+                {busca && (
+                  <button
+                    type="button"
+                    onClick={() => setBusca("")}
+                    aria-label="Limpar busca"
+                    className="absolute right-2.5 flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition hover:bg-fill-strong hover:text-ink"
+                  >
+                    <IconX width={15} height={15} />
+                  </button>
+                )}
+              </div>
             {categorias.length > 0 && (
               // o degradê na direita mostra que tem mais categorias para o lado
               <div
@@ -430,7 +484,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                 <ul className={`-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 ${SEM_BARRA}`}>
                   {destaques.map((p) => (
                     <li key={p.id} className="w-[42%] max-w-48 shrink-0">
-                      <CartaoDoProduto produto={p} onAbrir={abrir} />
+                      <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
                     </li>
                   ))}
                 </ul>
@@ -471,10 +525,10 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                 </button>
               </div>
             ) : (
-              <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ul className={classeGrade}>
                 {visiveis.map((p) => (
                   <li key={p.id}>
-                    <CartaoDoProduto produto={p} onAbrir={abrir} />
+                    <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
                   </li>
                 ))}
               </ul>
@@ -482,23 +536,74 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           </>
         )}
 
-        {(loja.instagram || loja.endereco) && (
-          <div className="mt-12 space-y-1.5 border-t border-line pt-6 text-center text-sm text-ink-2">
-            {loja.instagram && (
-              <p>
+        <section id="contato" className="mt-12 scroll-mt-4" aria-label="Contato e pagamento">
+          <div className="hairline grid gap-5 rounded-3xl bg-surface p-5 sm:grid-cols-2 sm:p-6">
+            <div className="space-y-3">
+              <h2 className="text-[15px] font-semibold">Contato e atendimento</h2>
+              <div className="flex flex-wrap gap-2">
                 <a
-                  href={`https://instagram.com/${loja.instagram}`}
+                  href={linkDuvida}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium hover:underline"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#25d366] px-4 py-2 text-[13px] font-semibold text-white transition hover:brightness-105"
                 >
-                  Instagram @{loja.instagram}
+                  <IconeWhatsapp />
+                  Chamar no WhatsApp
                 </a>
+                {loja.instagram && (
+                  <a
+                    href={`https://instagram.com/${loja.instagram}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-fill px-4 py-2 text-[13px] font-semibold text-ink transition hover:bg-fill-strong"
+                  >
+                    @{loja.instagram}
+                  </a>
+                )}
+              </div>
+              {loja.horario_atendimento && (
+                <p className="text-[13px] text-ink-2">Horário: {loja.horario_atendimento}</p>
+              )}
+              {loja.endereco && <p className="whitespace-pre-line text-[13px] text-ink-muted">{loja.endereco}</p>}
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-[15px] font-semibold">Pagamento e entrega</h2>
+              {loja.formas_pagamento.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {loja.formas_pagamento.map((f) => (
+                    <span key={f} className="rounded-full bg-fill px-3 py-1 text-xs font-medium text-ink-2">
+                      {f}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[13px] text-ink-muted">Pagamento combinado direto com a loja no WhatsApp.</p>
+              )}
+              {maiorParcela && (
+                <p className="text-[13px] text-ink-2">
+                  Cartão em até {maiorParcela.parcelas}x{maiorParcela.taxa === 0 ? " sem juros" : ""}
+                </p>
+              )}
+              <p className="text-[13px] text-ink-muted">
+                {loja.entrega === "ambos"
+                  ? "Entrega ou retirada no local"
+                  : loja.entrega === "entrega"
+                    ? "Somente entrega"
+                    : "Somente retirada no local"}
+                {loja.entrega === "retirada"
+                  ? ""
+                  : regioes.length > 0
+                    ? " · Frete por região"
+                    : loja.frete_fixo === null
+                      ? ""
+                      : Number(loja.frete_fixo) === 0
+                        ? " · Frete grátis"
+                        : ` · Frete fixo ${rotuloDoFrete(loja.frete_fixo)}`}
               </p>
-            )}
-            {loja.endereco && <p className="whitespace-pre-line text-ink-muted">{loja.endereco}</p>}
+            </div>
           </div>
-        )}
+        </section>
 
         <p className="mt-6 text-center text-xs text-ink-muted">
           Loja feita com o{" "}
@@ -567,6 +672,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
             key={aberto.id}
             produto={aberto}
             botao={botao}
+            parcelamento={parcelamento}
             onAdicionar={adicionar}
             onAviso={avisar}
           />
@@ -726,6 +832,17 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                 <dt className="text-ink-muted">Total</dt>
                 <dd className="text-lg font-semibold tabular-nums">{formatBRL(total)}</dd>
               </div>
+              {maiorParcela && total > 0 && (
+                <div className="flex flex-col items-end text-xs text-ink-muted tabular-nums">
+                  <span>
+                    {(() => {
+                      const sim = calcularParcela(total, maiorParcela);
+                      return `ou ${sim.parcelas}x de ${formatBRL(sim.valorParcela)}${sim.taxa === 0 ? " sem juros" : ` (total ${formatBRL(sim.total)})`}`;
+                    })()}
+                  </span>
+                  <span>Simulação: combine o parcelamento no WhatsApp.</span>
+                </div>
+              )}
             </dl>
             {previa ? (
               <button type="button" disabled className={`${botao} mt-4 w-full`}>
@@ -952,15 +1069,26 @@ function SemFoto({ nome }: { nome: string }) {
   );
 }
 
-function CartaoDoProduto({ produto: p, onAbrir }: { produto: VitrineProduto; onAbrir: (p: VitrineProduto) => void }) {
+function CartaoDoProduto({
+  produto: p,
+  onAbrir,
+  parcelaMax = null,
+  raio = "rounded-2xl",
+}: {
+  produto: VitrineProduto;
+  onAbrir: (p: VitrineProduto) => void;
+  parcelaMax?: TaxaParcela | null;
+  raio?: string;
+}) {
   const foto = fotosDe(p, null)[0];
   const { menor, varia } = precoInicial(p);
   const ultimas = p.esgotado ? null : (p.ultimas ?? p.variacoes.find((v) => v.ultimas)?.ultimas ?? null);
+  const simMax = parcelaMax && !p.esgotado ? calcularParcela(menor, parcelaMax) : null;
   return (
     <button
       type="button"
       onClick={() => onAbrir(p)}
-      className="hairline block h-full w-full overflow-hidden rounded-2xl bg-surface text-left transition hover:shadow-md active:scale-[0.99]"
+      className={`hairline block h-full w-full overflow-hidden ${raio} bg-surface text-left transition hover:shadow-md active:scale-[0.99]`}
     >
       <div className="relative aspect-square bg-fill">
         {foto ? (
@@ -989,6 +1117,12 @@ function CartaoDoProduto({ produto: p, onAbrir }: { produto: VitrineProduto; onA
           {varia && <span className="mr-1 text-[11px] font-normal text-ink-muted">a partir de</span>}
           {formatBRL(menor)}
         </p>
+        {simMax && (
+          <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
+            ou {simMax.parcelas}x de {formatBRL(simMax.valorParcela)}
+            {simMax.taxa === 0 ? " sem juros" : ""}
+          </p>
+        )}
       </div>
     </button>
   );
@@ -1012,6 +1146,7 @@ function Quantidade({ valor, onMudar }: { valor: number; onMudar: (delta: number
 function DetalheDoProduto({
   produto,
   botao,
+  parcelamento = [],
   onAdicionar,
   onAviso,
   previa = false,
@@ -1019,6 +1154,7 @@ function DetalheDoProduto({
   previa?: boolean; // prévia no painel do vendedor: não adiciona ao pedido nem copia o link
   produto: VitrineProduto;
   botao: string;
+  parcelamento?: TaxaParcela[];
   onAdicionar: (p: VitrineProduto, variacao: VitrineVariacao | null, quantidade: number) => void;
   onAviso: (texto: string) => void;
 }) {
@@ -1038,6 +1174,9 @@ function DetalheDoProduto({
   const ultimas = variacao ? variacao.ultimas : comVariacoes ? null : produto.ultimas;
 
   const [ampliada, setAmpliada] = useState<string | null>(null);
+  const [verParcelas, setVerParcelas] = useState(false);
+  const maxParcela = parcelamento.findLast((i) => i.parcelas > 1) ?? null;
+  const simMax = maxParcela && !produto.esgotado ? calcularParcela(preco, maxParcela) : null;
 
   function escolher(id: string) {
     setVariacaoId(id);
@@ -1122,6 +1261,43 @@ function DetalheDoProduto({
         </button>
       </div>
       {produto.descricao && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink-2">{produto.descricao}</p>}
+
+      {simMax && parcelamento.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-fill p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] font-medium text-ink tabular-nums">
+              Em até {simMax.parcelas}x de {formatBRL(simMax.valorParcela)}
+              {simMax.taxa === 0 ? " sem juros" : ""}
+            </p>
+            <button
+              type="button"
+              onClick={() => setVerParcelas((v) => !v)}
+              className="shrink-0 text-[13px] font-semibold text-[var(--loja)] hover:underline"
+            >
+              {verParcelas ? "Ocultar parcelas" : "Ver parcelas"}
+            </button>
+          </div>
+          {verParcelas && (
+            <ul className="mt-2.5 divide-y divide-line border-t border-line pt-1 text-[13px] tabular-nums">
+              {parcelamento.map((item) => {
+                const sim = calcularParcela(preco, item);
+                return (
+                  <li key={item.parcelas} className="flex items-center justify-between gap-2 py-1.5">
+                    <span className="font-medium text-ink">
+                      {sim.parcelas}x de {formatBRL(sim.valorParcela)}
+                    </span>
+                    <span className="text-ink-muted">
+                      {sim.taxa === 0
+                        ? "Sem juros"
+                        : `Taxa ${sim.taxa.toLocaleString("pt-BR")}% · Total ${formatBRL(sim.total)}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       {comVariacoes && (
         <fieldset className="mt-4">
