@@ -64,7 +64,7 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
   const valorCustoEstoque = Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min));
   const valorVendaEstoque = Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo));
   const lucroEstoque = valorVendaEstoque - valorCustoEstoque;
-  const dicaLucro = valorVendaEstoque > 0 ? `lucro est. ${formatBRL(lucroEstoque)}` : null;
+  const dicaLucro = valorVendaEstoque > 0 ? `Lucro est. ${formatBRL(lucroEstoque)}` : null;
   const margem = Number(p.preco_varejo) > 0 ? ((Number(p.preco_varejo) - Number(p.custo_min)) / Number(p.preco_varejo)) * 100 : null;
   const situacao = situacaoEstoque(p);
   const precisaVariacao = p.tem_variacoes && variacoes.length === 0;
