@@ -1436,7 +1436,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const entrada = tipoPagamento === "a_prazo" ? lerCampoDinheiro(entradaInput) : 0;
     const numeroParcelas = tipoPagamento === "a_prazo" ? Number(parcelasInput.value) || 0 : 1;
     const primeiroVencimento = tipoPagamento === "a_prazo" ? vencimentoInput.value || null : null;
-    const data = dataInput.value || null;
+    const data = dataEditada ? dataInput.value || null : null;
     return {
       itens,
       formaPagamentoId: f.id,

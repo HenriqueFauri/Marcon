@@ -92,7 +92,7 @@ export function Modal({
               <IconX />
             </button>
           </div>
-          {confirmando ? (
+          {confirmando && (
             <div className="flex flex-col gap-4 py-2">
               <div>
                 <p className="text-base font-semibold text-ink">Sair sem salvar?</p>
@@ -114,9 +114,8 @@ export function Modal({
                 </button>
               </div>
             </div>
-          ) : (
-            children
           )}
+          <div hidden={confirmando}>{children}</div>
         </div>
       )}
     </dialog>
