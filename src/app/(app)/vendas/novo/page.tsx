@@ -19,7 +19,11 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
   const produtoInicial = typeof sp.produto === "string" ? sp.produto : null;
   const pedidoId = typeof sp.pedido === "string" ? sp.pedido : null;
   const repetirId = typeof sp.repetir === "string" && /^[0-9a-f-]{36}$/i.test(sp.repetir) ? sp.repetir : null;
+  const retorno = sp.retorno === "1";
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   // vindo de um pedido da vitrine (Registrar venda): a venda abre preenchida
   const { data: pedidoData } = pedidoId
     ? await supabase.from("vitrine_pedidos").select("*").eq("id", pedidoId).eq("status", "novo").maybeSingle()
@@ -53,7 +57,7 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
     lerCapas(supabase).catch(() => new Map<string, { path: string; totalFotos: number }>()),
   ]);
 
-  // plano grátis: 30 vendas por mês. O banco barra; aqui só se explica antes de o erro aparecer
+  // plano grátis: 20 vendas por mês. O banco barra; aqui só se explica antes de o erro aparecer
   const uso = await lerUso(supabase);
   const vendasRestantes = uso ? restante(uso.vendasMes, uso.limites.vendasMes) : null;
 
@@ -99,7 +103,6 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
           rotulo: null,
           detalhe: [p.marca, p.sku, p.codigo_barras].filter(Boolean).join(" · "),
           preco_varejo: Number(p.preco_varejo),
-          preco_atacado: p.preco_atacado != null ? Number(p.preco_atacado) : null,
           custo: Number(p.custo),
           estoque: p.estoque_total,
           foto: fotoDe(p.id),
@@ -117,7 +120,6 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
         rotulo: v.nome_combinacao,
         detalhe: [p.marca, v.sku].filter(Boolean).join(" · "),
         preco_varejo: Number(v.preco_venda ?? p.preco_varejo),
-        preco_atacado: p.preco_atacado != null ? Number(p.preco_atacado) : null,
         custo: Number(v.custo ?? p.custo),
         estoque: v.estoque,
         foto: fotoDe(p.id),
@@ -193,8 +195,8 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
           title="Nenhum produto cadastrado"
           description="Cadastre um produto pra poder vender."
           action={
-            <Link href="/produtos" className={btnPrimary}>
-              Ir para produtos
+            <Link href="/produtos/novo?voltar=venda" className={btnPrimary}>
+              Cadastrar produto
             </Link>
           }
         />
@@ -215,6 +217,8 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
             hoje={hojeISO()}
             produtoInicial={produtoInicial}
             pedido={pedido ?? pedidoRepetido}
+            uid={user?.id ?? null}
+            retorno={retorno}
           />
         </>
       )}

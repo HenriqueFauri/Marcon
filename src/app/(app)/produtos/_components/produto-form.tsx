@@ -3,6 +3,7 @@
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Fornecedor, ProdutoComEstoque } from "@/types/domain";
 import type { ActionResult } from "@/lib/action";
 import { formatBRL } from "@/lib/format";
@@ -315,6 +316,9 @@ export function ProdutoForm({
   categorias,
   produto,
   modelo,
+  nomeInicial,
+  codigoInicial,
+  voltarParaVenda = false,
   onSave,
 }: {
   fornecedores: Fornecedor[];
@@ -322,6 +326,12 @@ export function ProdutoForm({
   produto?: ProdutoComEstoque;
   // "Duplicar": começa o cadastro com os dados de outro produto (sem SKU, código de barras nem variações)
   modelo?: ProdutoComEstoque;
+  // vindo da busca da venda: o nome digitado lá já entra no campo
+  nomeInicial?: string;
+  // código de barras lido na venda e não achado: já entra no campo de código
+  codigoInicial?: string;
+  // cadastro aberto pela venda: ao salvar, volta para a venda com o produto no carrinho
+  voltarParaVenda?: boolean;
   onSave: (formData: FormData) => Promise<ActionResult>;
 }) {
   const router = useRouter();
@@ -331,18 +341,21 @@ export function ProdutoForm({
   const [erro, setErro] = useState<string | null>(null);
   const [temVariacoes, setTemVariacoes] = useState(produto?.tem_variacoes ?? false);
   const [origemEstoque, setOrigemEstoque] = useState<OrigemEstoque>("ja_era_meu");
-  const [estoque, setEstoque] = useState("0");
+  // vindo da venda, quem cadastra quer vender já: começa com 1 (dá para trocar, inclusive por 0)
+  const [estoque, setEstoque] = useState(voltarParaVenda ? "1" : "0");
   const estoqueN = Math.trunc(Number(estoque) || 0);
   const [fornecedorId, setFornecedorId] = useState(base?.fornecedor_id ?? "");
   const [custo, setCusto] = useState(valorInicial(base?.custo));
   const [preco, setPreco] = useState(valorInicial(base?.preco_varejo));
-  const [codigoBarras, setCodigoBarras] = useState(produto?.codigo_barras ?? "");
+  const [codigoBarras, setCodigoBarras] = useState(produto?.codigo_barras ?? codigoInicial ?? "");
   const [foto, setFoto] = useState<File | null>(null);
-  const [mais, setMais] = useState(false);
+  const [mais, setMais] = useState(!!codigoInicial);
   // com variações marcadas a seção fica aberta: os campos obrigatórios delas não podem ficar escondidos
   const aberto = mais || temVariacoes;
   const toast = useToast();
   const resultadoId = useRef<string | null>(null);
+  // produto novo salvo: em vez de ir direto ao detalhe, oferece vender (o caminho até a primeira venda)
+  const [salvo, setSalvo] = useState<{ id: string; nome: string } | null>(null);
 
   const custoN = paraNumero(custo);
   const precoN = paraNumero(preco);
@@ -350,12 +363,48 @@ export function ProdutoForm({
   const margem = lucroUnit !== null && precoN ? (lucroUnit / precoN) * 100 : null;
   const markup = lucroUnit !== null && custoN ? (lucroUnit / custoN) * 100 : null;
 
+  if (salvo) {
+    return (
+      <Grupo titulo="Produto cadastrado">
+        <p className="break-words text-[17px] leading-snug text-ink">{salvo.nome}</p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Link href={`/vendas/novo?produto=${salvo.id}`} className={`${btnPrimary} w-full py-3 sm:w-auto sm:py-2.5`}>
+            Vender agora
+          </Link>
+          <Link href={`/produtos/${salvo.id}`} className={`${btnSecondary} w-full py-3 sm:w-auto sm:py-2.5`}>
+            Ver produto
+          </Link>
+          {/* volta ao formulário limpo (os campos sem estado remontam vazios) */}
+          <button
+            type="button"
+            onClick={() => {
+              setCusto(valorInicial(base?.custo));
+              setPreco(valorInicial(base?.preco_varejo));
+              setEstoque("0");
+              setOrigemEstoque("ja_era_meu");
+              setFornecedorId(base?.fornecedor_id ?? "");
+              setCodigoBarras("");
+              setFoto(null);
+              setTemVariacoes(false);
+              setMais(false);
+              setSalvo(null);
+            }}
+            className={`${btnGhost} w-full sm:w-auto`}
+          >
+            Cadastrar outro
+          </button>
+        </div>
+      </Grupo>
+    );
+  }
+
   return (
     <form
       // onSubmit (e não action): o React limparia os campos ao enviar, e um erro faria a pessoa digitar tudo de novo
       onSubmit={(e) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
+        const nomeSalvo = String(formData.get("nome") ?? "").trim();
         run(
           async () => {
             const resultado = await onSave(formData);
@@ -367,9 +416,16 @@ export function ProdutoForm({
             onError: setErro,
             onSuccess: () => {
               setErro(null);
-              // produto novo abre a página dele (dali se adiciona foto, anúncio e vitrine)
               const id = produto?.id ?? resultadoId.current;
-              router.push(id ? `/produtos/${id}` : "/produtos");
+              if (editando || !id) {
+                router.push(id ? `/produtos/${id}` : "/produtos");
+              } else if (voltarParaVenda) {
+                // veio da venda: volta para ela com o produto já escolhido
+                router.push(`/vendas/novo?produto=${id}`);
+              } else {
+                setSalvo({ id, nome: nomeSalvo });
+                window.scrollTo({ top: 0 });
+              }
             },
           },
         );
@@ -387,7 +443,7 @@ export function ProdutoForm({
               name="nome"
               required
               autoFocus={!editando}
-              defaultValue={modelo ? `${modelo.nome} (cópia)` : produto?.nome}
+              defaultValue={modelo ? `${modelo.nome} (cópia)` : (produto?.nome ?? nomeInicial)}
               className={inputClass}
               placeholder="Ex: Smartwatch Pro X"
             />
@@ -408,7 +464,7 @@ export function ProdutoForm({
                 placeholder="0,00"
               />
             </Field>
-            <Field label="Preço de venda (R$) *">
+            <Field label="Preço (R$) *">
               <input
                 name="preco_varejo"
                 inputMode="decimal"
@@ -463,7 +519,7 @@ export function ProdutoForm({
         <span>
           Mais detalhes
           <span className="block text-xs font-normal text-ink-muted">
-            Categoria, marca, código de barras, atacado, fornecedor, alerta e variações
+            Categoria, marca, código de barras, fornecedor, alerta e variações
           </span>
         </span>
         <IconChevronDown width={18} height={18} className={`shrink-0 text-ink-muted transition ${aberto ? "rotate-180" : ""}`} />
@@ -508,18 +564,9 @@ export function ProdutoForm({
           </div>
         </Grupo>
 
-        <Grupo titulo="Atacado, estoque e fornecedor">
+        <Grupo titulo="Estoque e fornecedor">
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field label="Preço de atacado (R$)">
-                <input
-                  name="preco_atacado"
-                  inputMode="decimal"
-                  defaultValue={valorInicial(base?.preco_atacado)}
-                  className={inputClass}
-                  placeholder="Opcional"
-                />
-              </Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Avisar quando tiver até" hint="Deixe vazio para não avisar.">
                 <input
                   name="alerta_estoque_baixo"
@@ -625,7 +672,7 @@ export function ProdutoForm({
       )}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={() => router.back()} className={btnGhost}>
+        <button type="button" onClick={() => (voltarParaVenda ? router.push("/vendas/novo?retorno=1") : router.back())} className={btnGhost}>
           Cancelar
         </button>
         <button type="submit" disabled={isPending} className={`${btnPrimary} w-full py-3 sm:w-auto sm:py-2.5`}>

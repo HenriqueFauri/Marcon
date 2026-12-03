@@ -149,7 +149,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
         />
       </div>
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           {/* key: ao ler um código, o campo recomeça com o termo novo da URL */}
           <SearchInput key={q} placeholder="Buscar por nome, marca, SKU ou código..." />
@@ -157,7 +157,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
         </div>
         <Segmentos
           rotulo="Filtrar produtos"
-          className="sm:w-[32rem]"
+          className="xl:w-[32rem]"
           itens={FILTROS.map((f) => ({ href: filtroHref(f.valor), label: f.label, ativo: filtro === f.valor }))}
         />
       </div>
@@ -212,7 +212,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
             <tr>
               <th className={thClass}>Produto</th>
               <th className={`${thClass} hidden text-right sm:table-cell`}>Custo</th>
-              <th className={`${thClass} text-right`}>Venda</th>
+              <th className={`${thClass} text-right`}>Preço</th>
               <th className={`${thClass} hidden text-right sm:table-cell`}>Margem</th>
               <th className={`${thClass} text-right`}>Estoque</th>
             </tr>
@@ -247,9 +247,6 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
                   </td>
                   <td className={`${tdClass} text-right tabular-nums text-ink`}>
                     {formatBRL(preco)}
-                    {p.preco_atacado != null && (
-                      <span className="block text-xs text-ink-muted">atac. {formatBRL(p.preco_atacado)}</span>
-                    )}
                   </td>
                   <td
                     className={`${tdClass} hidden text-right tabular-nums sm:table-cell ${margem === null ? "text-ink-faint" : margem < 0 ? "text-danger" : margem < 20 ? "text-warning" : "text-positive"}`}

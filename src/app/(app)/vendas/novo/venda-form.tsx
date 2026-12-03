@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CanalVenda, Cliente, FormaPagamento } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
+import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda-rapida";
 import { useAction } from "@/components/use-action";
 import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
 import { Grupo, Segmentado } from "@/components/ajustes";
@@ -21,8 +22,7 @@ export interface Vendavel {
   produto_nome: string;
   rotulo: string | null; // nome da variação, ex.: "Azul / M"
   detalhe: string;
-  preco_varejo: number;
-  preco_atacado: number | null;
+  preco_varejo: number; // preço único do produto (sem tabela de atacado desde 26/11/2026)
   custo: number;
   estoque: number;
   foto: string | null; // link assinado da capa do produto
@@ -61,23 +61,11 @@ export function emTexto(n: number) {
   return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// campo de dinheiro: só dígitos, que entram como centavos (1 → 0,01; 12 → 0,12; 125 → 1,25)
-export function mascaraDinheiro(digitado: string) {
-  const digitos = digitado.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
-  return digitos ? emTexto(Number(digitos) / 100) : "";
-}
+export { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras };
 
 // nome para mostrar em texto corrido: "Camiseta (Azul / M)"
 function nomeCompleto(v: Vendavel) {
   return v.rotulo ? `${v.produto_nome} (${v.rotulo})` : v.produto_nome;
-}
-
-function somarMeses(dataISO: string, meses: number) {
-  const [a, m, d] = dataISO.split("-").map(Number);
-  const alvo = new Date(a, m - 1 + meses, 1);
-  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
-  alvo.setDate(Math.min(d, ultimoDia));
-  return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, "0")}-${String(alvo.getDate()).padStart(2, "0")}`;
 }
 
 // Linha de formulário no estilo iOS: rótulo à esquerda, valor à direita.
@@ -95,10 +83,6 @@ export function Linha({ rotulo, children, extra }: { rotulo: string; children: R
 
 export const valorLinha =
   "w-full min-w-0 cursor-pointer bg-transparent text-right [text-align-last:right] text-[17px] text-ink-2 outline-none placeholder:text-ink-muted focus:text-ink";
-
-// o que aparece na lista enquanto a pessoa ainda não cadastrou os próprios (Configurações)
-export const FORMAS_SUGERIDAS = ["Pix", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"];
-export const CANAIS_SUGERIDOS = ["Facebook Marketplace", "OLX", "WhatsApp", "Instagram", "Mercado Livre", "Vitrine"];
 
 // Campo "escolha da lista ou digite": select com os cadastrados + texto livre.
 // Com `sugestoes`, vira sempre uma lista de escolha: os cadastrados, depois as sugestões
@@ -127,12 +111,7 @@ export function SelectOuTexto({
   const [outro, setOutro] = useState(false);
 
   if (sugestoes) {
-    const cadastrados = new Set(opcoes.map((o) => o.nome.trim().toLowerCase()));
-    // "Marketplace" cadastrado já cobre a sugestão "Facebook Marketplace" (e vice-versa)
-    const extras = sugestoes.filter((n) => {
-      const x = n.toLowerCase();
-      return ![...cadastrados].some((c) => c === x || c.includes(x) || x.includes(c));
-    });
+    const extras = sugestoesExtras(opcoes, sugestoes);
     // texto que não é sugestão também cai em "Outro"
     const digitando = !id && (outro || (texto !== "" && !extras.includes(texto)));
     const valor = id || (digitando ? "__outro" : texto ? `sug:${texto}` : "");
@@ -257,6 +236,8 @@ export function VendaForm({
   hoje,
   produtoInicial,
   pedido = null,
+  uid = null,
+  retorno = false,
 }: {
   vendaveis: Vendavel[];
   clientes: Cliente[];
@@ -265,15 +246,19 @@ export function VendaForm({
   hoje: string;
   produtoInicial?: string | null;
   pedido?: PedidoParaVenda | null;
+  // conta logada: a venda guardada na aba só volta para a mesma conta
+  uid?: string | null;
+  // volta do cadastro de produto aberto pela busca (com produto novo ou cancelando)
+  retorno?: boolean;
 }) {
   const router = useRouter();
   const { isPending, run } = useAction();
+  const [tentativa, setTentativa] = useState<{ chave: string; assinatura: string } | null>(null);
 
   // vindo de "Vender este produto": com uma opção só, já entra no carrinho; com
   // variações, a busca abre filtrada e o seletor já vem aberto pra escolher qual
   const iniciais = produtoInicial ? vendaveis.filter((v) => v.produto_id === produtoInicial) : [];
   const [busca, setBusca] = useState(iniciais.length > 1 ? iniciais[0].produto_nome : "");
-  const [tabela, setTabela] = useState<"varejo" | "atacado">("varejo");
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>(() => {
     if (pedido) {
       const existe = new Set(vendaveis.map((v) => v.chave));
@@ -311,6 +296,83 @@ export function VendaForm({
   const [confirmarEncomenda, setConfirmarEncomenda] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
+  // "Cadastrar" na busca leva a outra tela: a venda montada fica guardada na aba e volta junto com o produto novo
+  const CHAVE_VENDA = "marcon:venda-em-andamento";
+  function guardarVenda() {
+    try {
+      sessionStorage.setItem(
+        CHAVE_VENDA,
+        JSON.stringify({
+          uid,
+          carrinho,
+          campos: { clienteId, clienteNome, canalId, canalNome, formaId, formaNome, desconto, outrosGastos, entrada, tipoPagamento, numeroParcelas, data, primeiroVencimento, vencimentoEscolhido },
+          em: Date.now(),
+        }),
+      );
+    } catch {
+      // sem armazenamento: a venda recomeça, como antes
+    }
+  }
+  const restaurou = useRef(false);
+  useEffect(() => {
+    if (restaurou.current) return;
+    restaurou.current = true;
+    // venda vinda de pedido ou de "repetir" tem carrinho próprio: o guardado fica como está
+    if (pedido) return;
+    let guardado: {
+      uid?: string;
+      carrinho?: ItemCarrinho[];
+      campos?: Record<string, unknown>;
+      em?: number;
+    } | null = null;
+    try {
+      const bruto = sessionStorage.getItem(CHAVE_VENDA);
+      guardado = bruto ? JSON.parse(bruto) : null;
+      if (bruto) sessionStorage.removeItem(CHAVE_VENDA);
+    } catch {
+      return;
+    }
+    // só na volta do cadastro (produto novo ou cancelou), da mesma conta e em até 10 min; fora disso o guardado é descartado
+    const idade = Date.now() - (guardado?.em ?? 0);
+    if (!guardado || !(produtoInicial || retorno) || !uid || guardado.uid !== uid || !Array.isArray(guardado.carrinho) || idade > 10 * 60 * 1000) return;
+    const antigos = guardado.carrinho
+      .filter(
+        (i) =>
+          i && typeof i.chave === "string" && typeof i.preco === "string" && Number.isInteger(i.quantidade) && i.quantidade >= 1 && i.quantidade <= 9999 && vendaveis.some((v) => v.chave === i.chave),
+      )
+      .map((i) => ({ chave: i.chave, quantidade: i.quantidade, preco: i.preco }));
+    // o item novo (produto recém cadastrado) entra com o preço do produto
+    const novos = (atual: ItemCarrinho[]) =>
+      atual
+        .filter((n) => !antigos.some((a) => a.chave === n.chave))
+        .map((n) => {
+          const v = porChave.get(n.chave);
+          if (!v) return n;
+          return { ...n, preco: emTexto(v.preco_varejo) };
+        });
+    const c = guardado.campos ?? {};
+    const texto = (k: string) => (typeof c[k] === "string" ? (c[k] as string) : null);
+    // lê o armazenamento da aba (sistema externo): só dá para fazer depois da montagem, senão o HTML do servidor diverge
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setCarrinho((atual) => [...antigos, ...novos(atual)]);
+    setClienteId(texto("clienteId") ?? "");
+    setClienteNome(texto("clienteNome") ?? "");
+    setCanalId(texto("canalId") ?? "");
+    setCanalNome(texto("canalNome") ?? "");
+    setFormaId(texto("formaId") ?? "");
+    setFormaNome(texto("formaNome") ?? "");
+    setDesconto(texto("desconto") ?? "");
+    setOutrosGastos(texto("outrosGastos") ?? "");
+    setEntrada(texto("entrada") ?? "");
+    if (c.tipoPagamento === "a_prazo") setTipoPagamento("a_prazo");
+    if (typeof c.numeroParcelas === "number" && c.numeroParcelas >= 2 && c.numeroParcelas <= 60) setNumeroParcelas(Math.trunc(c.numeroParcelas));
+    if (texto("data")) setData(texto("data")!);
+    if (texto("primeiroVencimento")) setPrimeiroVencimento(texto("primeiroVencimento")!);
+    setVencimentoEscolhido(c.vencimentoEscolhido === true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // atalhos no computador: "/" vai para a busca; Ctrl ou Cmd + Enter registra a venda
   useEffect(() => {
     function aoTeclar(e: KeyboardEvent) {
@@ -329,7 +391,6 @@ export function VendaForm({
   }, []);
 
   const porChave = useMemo(() => new Map(vendaveis.map((v) => [v.chave, v])), [vendaveis]);
-  const temAtacado = vendaveis.some((v) => v.preco_atacado != null);
 
   const todosGrupos = useMemo(() => agruparVendaveis(vendaveis), [vendaveis]);
   // a busca filtra produtos: achou "Areia" numa variação, o produto aparece com todas as opções
@@ -361,7 +422,7 @@ export function VendaForm({
   const valorParcela = parcelasValidas > 0 ? restante / parcelasValidas : 0;
 
   function precoPadrao(v: Vendavel) {
-    return tabela === "atacado" && v.preco_atacado != null ? v.preco_atacado : v.preco_varejo;
+    return v.preco_varejo;
   }
 
   function mudarData(nova: string) {
@@ -384,19 +445,6 @@ export function VendaForm({
   function alterarQuantidade(chave: string, quantidade: number) {
     setCarrinho((prev) =>
       prev.map((i) => (i.chave === chave ? { ...i, quantidade: Math.min(Math.max(Math.trunc(quantidade), 1), 9999) } : i)),
-    );
-  }
-
-  function trocarTabela(nova: "varejo" | "atacado") {
-    setTabela(nova);
-    // reaplica o preço da tabela nos itens que já estão no carrinho
-    setCarrinho((prev) =>
-      prev.map((i) => {
-        const v = porChave.get(i.chave);
-        if (!v) return i;
-        const preco = nova === "atacado" && v.preco_atacado != null ? v.preco_atacado : v.preco_varejo;
-        return { ...i, preco: emTexto(preco) };
-      }),
     );
   }
 
@@ -435,15 +483,25 @@ export function VendaForm({
   }
 
   function registrar() {
+    const itens = linhas.map((l) => ({
+      produto_id: l.produto.produto_id,
+      variacao_id: l.produto.variacao_id,
+      quantidade: l.item.quantidade,
+      preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
+    }));
+    // a mesma venda tentada de novo (rede caiu, clique duplo) leva a mesma chave e não duplica;
+    // mudou qualquer coisa na tela, chave nova
+    const assinatura = JSON.stringify([
+      itens, clienteId, clienteNome, canalId, formaId, tipoPagamento, parcelasValidas, primeiroVencimento,
+      valorDesconto, valorEntrada, valorOutros, data, pedido?.id ?? null, alemDoEstoque.length > 0,
+    ]);
+    const atual = tentativa?.assinatura === assinatura ? tentativa : { chave: crypto.randomUUID(), assinatura };
+    if (atual !== tentativa) setTentativa(atual);
+    const chave = atual.chave;
     run(
       () =>
         registrarVenda({
-          itens: linhas.map((l) => ({
-            produto_id: l.produto.produto_id,
-            variacao_id: l.produto.variacao_id,
-            quantidade: l.item.quantidade,
-            preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
-          })),
+          itens,
           clienteId: clienteId || null,
           clienteNome: clienteNome || null,
           canalId: canalId || null,
@@ -459,6 +517,7 @@ export function VendaForm({
           data,
           pedidoId: pedido?.id ?? null,
           encomenda: alemDoEstoque.length > 0,
+          chave,
         }).then((r) => {
           if (r.ok && r.id) router.push(`/vendas/${r.id}`);
           return r;
@@ -499,17 +558,6 @@ export function VendaForm({
       <div className="flex flex-col gap-7 lg:col-span-3">
         {/* overflow visível no cartão: com overflow-hidden a busca não gruda no topo */}
         <Grupo titulo="Produtos" className="[&>div]:overflow-visible">
-          {temAtacado && (
-            <Segmentado
-              rotulo="Tabela de preço"
-              valor={tabela}
-              onMudar={trocarTabela}
-              opcoes={[
-                { valor: "varejo", label: "Varejo" },
-                { valor: "atacado", label: "Atacado" },
-              ]}
-            />
-          )}
           {/* a busca gruda no topo enquanto a lista rola com a página (sem rolagem dentro da rolagem) */}
           <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-2 bg-surface py-2">
             <div className="relative">
@@ -531,7 +579,9 @@ export function VendaForm({
             noCarrinho={noCarrinho}
             precoPadrao={precoPadrao}
             onAdicionar={adicionar}
+            busca={busca}
             abertoInicial={iniciais.length > 1 ? produtoInicial : null}
+            aoCadastrar={guardarVenda}
           />
         </Grupo>
 
