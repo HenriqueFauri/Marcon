@@ -1,5 +1,9 @@
 -- 1. Lucro estimado em estoque: adiciona valor_venda_estoque no fim de produtos_com_estoque.
-create or replace view produtos_com_estoque
+-- Precisa recriar: produtos ganhou colunas depois da 0008, e o p.* as colocaria no meio da
+-- view antiga ("create or replace view" não aceita isso).
+drop view if exists produtos_com_estoque;
+
+create view produtos_com_estoque
 with (security_invoker = true) as
 select
   p.*,
