@@ -4,15 +4,21 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useAction } from "@/components/use-action";
 import {
   ANUNCIO_MAX,
+  APRESENTACAO_TEXTO_MAX,
+  APRESENTACAO_TITULO_MAX,
   BANNER_BOTAO_MAX,
   BANNER_SUBTITULO_MAX,
   BANNER_TITULO_MAX,
   BOAS_VINDAS_MAX,
+  HORARIO_ATENDIMENTO_MAX,
+  type ColunasCelular,
   type CoresDaLoja,
   type DadosDaPrevia,
+  type EstiloCartao,
+  type FonteVitrine,
 } from "@/lib/vitrine";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
-import { Grupo, Interruptor, LinhaLink } from "../campos";
+import { Grupo, Interruptor, LinhaLink, Segmentado } from "../campos";
 import { EscolhaDeCores } from "./escolha-de-cores";
 import { PreviaAoVivo } from "./previa-ao-vivo";
 import { salvarPersonalizacao } from "../actions";
@@ -27,6 +33,12 @@ export interface PersonalizacaoVitrine {
   bannerTitulo: string;
   bannerSubtitulo: string;
   bannerBotao: string;
+  fonte: FonteVitrine;
+  estiloCartao: EstiloCartao;
+  colunasCelular: ColunasCelular;
+  apresentacaoTitulo: string;
+  apresentacaoTexto: string;
+  horarioAtendimento: string;
 }
 
 export function PersonalizacaoForm({
@@ -48,12 +60,24 @@ export function PersonalizacaoForm({
   const [bannerTitulo, setBannerTitulo] = useState(config.bannerTitulo);
   const [bannerSubtitulo, setBannerSubtitulo] = useState(config.bannerSubtitulo);
   const [bannerBotao, setBannerBotao] = useState(config.bannerBotao);
+  const [fonte, setFonte] = useState<FonteVitrine>(config.fonte);
+  const [estiloCartao, setEstiloCartao] = useState<EstiloCartao>(config.estiloCartao);
+  const [colunasCelular, setColunasCelular] = useState<ColunasCelular>(config.colunasCelular);
+  const [apresentacaoTitulo, setApresentacaoTitulo] = useState(config.apresentacaoTitulo);
+  const [apresentacaoTexto, setApresentacaoTexto] = useState(config.apresentacaoTexto);
+  const [horarioAtendimento, setHorarioAtendimento] = useState(config.horarioAtendimento);
   const dadosDaPrevia = useMemo<DadosDaPrevia>(
     () => ({
       cores,
       boasVindas,
       anuncio,
       instagram,
+      fonte,
+      estiloCartao,
+      colunasCelular,
+      apresentacaoTitulo,
+      apresentacaoTexto,
+      horarioAtendimento,
       banner: {
         urls: bannerUrls,
         titulo: bannerTitulo.trim() || null,
@@ -61,7 +85,22 @@ export function PersonalizacaoForm({
         botao: bannerBotao.trim() || null,
       },
     }),
-    [cores, boasVindas, anuncio, instagram, bannerUrls, bannerTitulo, bannerSubtitulo, bannerBotao],
+    [
+      cores,
+      boasVindas,
+      anuncio,
+      instagram,
+      fonte,
+      estiloCartao,
+      colunasCelular,
+      apresentacaoTitulo,
+      apresentacaoTexto,
+      horarioAtendimento,
+      bannerUrls,
+      bannerTitulo,
+      bannerSubtitulo,
+      bannerBotao,
+    ],
   );
 
   return (
@@ -80,8 +119,52 @@ export function PersonalizacaoForm({
 
         <EscolhaDeCores cores={cores} onMudar={setCores} />
 
+        <Grupo titulo="Identidade visual">
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Fonte da loja</p>
+            <Segmentado
+              name="fonte"
+              rotulo="Fonte da loja"
+              valor={fonte}
+              onMudar={setFonte}
+              opcoes={[
+                { valor: "padrao", label: "Moderna" },
+                { valor: "serif", label: "Editorial" },
+                { valor: "mono", label: "Técnica" },
+              ]}
+            />
+          </div>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Cantos dos cartões</p>
+            <Segmentado
+              name="estilo_cartao"
+              rotulo="Cantos dos cartões"
+              valor={estiloCartao}
+              onMudar={setEstiloCartao}
+              opcoes={[
+                { valor: "arredondado", label: "Suave" },
+                { valor: "quadrado", label: "Reto" },
+                { valor: "suave", label: "Redondo" },
+              ]}
+            />
+          </div>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Grade no celular</p>
+            <Segmentado
+              name="colunas_celular"
+              rotulo="Colunas no celular"
+              valor={String(colunasCelular) as "1" | "2"}
+              onMudar={(v) => setColunasCelular(v === "1" ? 1 : 2)}
+              opcoes={[
+                { valor: "2", label: "2 colunas" },
+                { valor: "1", label: "1 coluna" },
+              ]}
+            />
+          </div>
+        </Grupo>
+
         <Grupo titulo="Topo da loja">
-          <Field label="Frase de boas-vindas" hint={`Embaixo do nome da loja. ${boasVindas.length}/${BOAS_VINDAS_MAX}`}>
+          <Field label="Frase de boas vindas" hint={`Embaixo do nome da loja. ${boasVindas.length}/${BOAS_VINDAS_MAX}`}>
             <input
               name="boas_vindas"
               value={boasVindas}
@@ -137,6 +220,33 @@ export function PersonalizacaoForm({
           </Field>
         </Grupo>
 
+        <Grupo
+          titulo="Apresentação inicial"
+          rodape="Aparece antes da lista de produtos para apresentar a sua loja, diferenciais e formas de contato."
+        >
+          <Field label="Título de apresentação" hint={`${apresentacaoTitulo.length}/${APRESENTACAO_TITULO_MAX}`}>
+            <input
+              name="apresentacao_titulo"
+              value={apresentacaoTitulo}
+              onChange={(e) => setApresentacaoTitulo(e.target.value)}
+              maxLength={APRESENTACAO_TITULO_MAX}
+              placeholder="Produtos selecionados com entrega rápida"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Texto de apresentação" hint={`${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
+            <textarea
+              name="apresentacao_texto"
+              value={apresentacaoTexto}
+              onChange={(e) => setApresentacaoTexto(e.target.value)}
+              maxLength={APRESENTACAO_TEXTO_MAX}
+              rows={3}
+              placeholder="Atendimento direto no WhatsApp, garantia em todos os itens e pagamento facilitado."
+              className={inputClass}
+            />
+          </Field>
+        </Grupo>
+
         <Grupo titulo="Produtos">
           <Interruptor
             name="ultimas_unidades"
@@ -146,7 +256,7 @@ export function PersonalizacaoForm({
           />
         </Grupo>
 
-        <Grupo titulo="Rodapé">
+        <Grupo titulo="Contato e rodapé">
           <Interruptor
             name="mostrar_endereco"
             padrao={config.mostrarEndereco}
@@ -154,6 +264,16 @@ export function PersonalizacaoForm({
             ajuda={temEndereco ? "O de Configurações, Dados da empresa." : "Preencha em Configurações, Dados da empresa."}
           />
           <div className="border-t border-line" />
+          <Field label="Horário de atendimento" hint={`${horarioAtendimento.length}/${HORARIO_ATENDIMENTO_MAX}`}>
+            <input
+              name="horario_atendimento"
+              value={horarioAtendimento}
+              onChange={(e) => setHorarioAtendimento(e.target.value)}
+              maxLength={HORARIO_ATENDIMENTO_MAX}
+              placeholder="Segunda a sexta, 9h às 18h"
+              className={inputClass}
+            />
+          </Field>
           <Field label="Instagram">
             <div className="flex items-center rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15">
               <span className="shrink-0 text-[15px] text-ink-muted">@</span>

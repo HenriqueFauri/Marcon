@@ -82,6 +82,20 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
     (s, p) => s + Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min)),
     0,
   );
+  // item sem preço de venda fica fora da conta, senão o custo dele vira prejuízo
+  let valorVendaEstoque = 0;
+  let custoComPreco = 0;
+  let semPreco = 0;
+  for (const p of ativos) {
+    const venda = Number(p.valor_venda_estoque ?? Math.max(p.estoque_total, 0) * Number(p.preco_varejo));
+    const custo = Number(p.valor_estoque ?? Math.max(p.estoque_total, 0) * Number(p.custo_min));
+    if (venda > 0) {
+      valorVendaEstoque += venda;
+      custoComPreco += custo;
+    } else if (custo > 0) semPreco += 1;
+  }
+  const lucroEstimado = valorVendaEstoque - custoComPreco;
+  const margemEstoque = valorVendaEstoque > 0 ? (lucroEstimado / valorVendaEstoque) * 100 : null;
   const contagem = {
     baixo: ativos.filter((p) => situacaoEstoque(p) === "baixo").length,
     sem: ativos.filter((p) => situacaoEstoque(p) === "sem").length,
@@ -118,8 +132,23 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
       <PageHeader title="Produtos" action={novo} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Produtos ativos" value={ativos.length} />
-        <StatCard label="Valor em estoque (custo)" value={formatBRL(valorEstoque)} />
+        <StatCard
+          label="Valor em estoque (custo)"
+          value={formatBRL(valorEstoque)}
+          hint={`${ativos.length} ${ativos.length === 1 ? "produto ativo" : "produtos ativos"}`}
+        />
+        <StatCard
+          label="Lucro estimado"
+          value={formatBRL(lucroEstimado)}
+          tone={lucroEstimado > 0 ? "positive" : lucroEstimado < 0 ? "negative" : "neutral"}
+          hint={
+            semPreco > 0
+              ? `${semPreco} ${semPreco === 1 ? "produto sem preço ficou" : "produtos sem preço ficaram"} de fora`
+              : margemEstoque !== null
+                ? `Venda ${formatBRL(valorVendaEstoque)} · ${margemEstoque.toFixed(0)}%`
+                : undefined
+          }
+        />
         <StatCard
           label="Acabando"
           value={contagem.baixo}

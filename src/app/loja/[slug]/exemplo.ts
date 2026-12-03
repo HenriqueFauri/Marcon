@@ -48,6 +48,16 @@ export const VITRINE_EXEMPLO: Vitrine = {
     endereco: "Rua das Flores, 123, Centro, São Paulo",
     formas_pagamento: ["Cartão de crédito", "Dinheiro", "PIX"],
     ref: null,
+    parcelamento: [
+      { parcelas: 1, taxa: 0 },
+      { parcelas: 2, taxa: 4.5 },
+      { parcelas: 3, taxa: 5.9 },
+      { parcelas: 6, taxa: 8.9 },
+      { parcelas: 12, taxa: 14.9 },
+    ],
+    apresentacao_titulo: "Eletrônicos e utilidades com entrega rápida",
+    apresentacao_texto: "Atendimento direto no WhatsApp, garantia em todos os produtos e parcelamento no cartão.",
+    horario_atendimento: "Segunda a sexta, 9h às 18h",
   },
   banner: {
     urls: [banner("Banner 1", "#0f766e"), banner("Banner 2", "#7c3aed")],

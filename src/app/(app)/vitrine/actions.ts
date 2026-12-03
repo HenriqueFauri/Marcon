@@ -6,6 +6,8 @@ import { falha, numero, ok, texto, textoOuNull, type ActionResult } from "@/lib/
 import {
   ANDAMENTOS,
   ANUNCIO_MAX,
+  APRESENTACAO_TEXTO_MAX,
+  APRESENTACAO_TITULO_MAX,
   BANNER_BOTAO_MAX,
   BANNER_MAX_IMAGENS,
   BANNER_SUBTITULO_MAX,
@@ -17,11 +19,17 @@ import {
   CUPOM_REGEX,
   DESCRICAO_VITRINE_MAX,
   ENTREGAS,
+  HORARIO_ATENDIMENTO_MAX,
   INSTAGRAM_REGEX,
   SLUG_REGEX,
   type AndamentoDoPedido,
+  type ColunasCelular,
+  type EstiloCartao,
+  type FonteVitrine,
+  type TaxaParcela,
   TITULO_VITRINE_MAX,
   fundoEscuro,
+  normalizarParcelamento,
   normalizarWhatsapp,
 } from "@/lib/vitrine";
 
@@ -86,10 +94,19 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
     const bannerTitulo = textoOuNull(formData, "banner_titulo");
     const bannerSubtitulo = textoOuNull(formData, "banner_subtitulo");
     const bannerBotao = textoOuNull(formData, "banner_botao");
+    const fonteBruta = texto(formData, "fonte");
+    const fonte: FonteVitrine = fonteBruta === "serif" || fonteBruta === "mono" ? fonteBruta : "padrao";
+    const estiloCartaoBruto = texto(formData, "estilo_cartao");
+    const estiloCartao: EstiloCartao =
+      estiloCartaoBruto === "quadrado" || estiloCartaoBruto === "suave" ? estiloCartaoBruto : "arredondado";
+    const colunasCelular: ColunasCelular = texto(formData, "colunas_celular") === "1" ? 1 : 2;
+    const apresentacaoTitulo = textoOuNull(formData, "apresentacao_titulo");
+    const apresentacaoTexto = textoOuNull(formData, "apresentacao_texto");
+    const horarioAtendimento = textoOuNull(formData, "horario_atendimento");
 
     if (![cor, corBotao, corFundo, corTexto, corFaixa].every((c) => COR_REGEX.test(c))) return { ok: false, error: "Escolha cores válidas." };
     if (boasVindas && boasVindas.length > BOAS_VINDAS_MAX)
-      return { ok: false, error: `A frase de boas-vindas tem no máximo ${BOAS_VINDAS_MAX} letras.` };
+      return { ok: false, error: `A frase de boas vindas tem no máximo ${BOAS_VINDAS_MAX} letras.` };
     if (anuncio && anuncio.length > ANUNCIO_MAX)
       return { ok: false, error: `A barra de anúncio tem no máximo ${ANUNCIO_MAX} letras.` };
     if (
@@ -98,6 +115,12 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
       (bannerBotao && bannerBotao.length > BANNER_BOTAO_MAX)
     )
       return { ok: false, error: "Um dos textos do banner passou do limite de letras." };
+    if (apresentacaoTitulo && apresentacaoTitulo.length > APRESENTACAO_TITULO_MAX)
+      return { ok: false, error: `O título de apresentação tem no máximo ${APRESENTACAO_TITULO_MAX} letras.` };
+    if (apresentacaoTexto && apresentacaoTexto.length > APRESENTACAO_TEXTO_MAX)
+      return { ok: false, error: `O texto de apresentação tem no máximo ${APRESENTACAO_TEXTO_MAX} letras.` };
+    if (horarioAtendimento && horarioAtendimento.length > HORARIO_ATENDIMENTO_MAX)
+      return { ok: false, error: `O horário tem no máximo ${HORARIO_ATENDIMENTO_MAX} letras.` };
     if (instagram && !INSTAGRAM_REGEX.test(instagram)) return { ok: false, error: "Confira o usuário do Instagram." };
 
     const supabase = await createClient();
@@ -122,6 +145,12 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
         banner_titulo: bannerTitulo,
         banner_subtitulo: bannerSubtitulo,
         banner_botao: bannerBotao,
+        fonte,
+        estilo_cartao: estiloCartao,
+        colunas_celular: colunasCelular,
+        apresentacao_titulo: apresentacaoTitulo,
+        apresentacao_texto: apresentacaoTexto,
+        horario_atendimento: horarioAtendimento,
         mostrar_endereco: formData.get("mostrar_endereco") === "on",
         ultimas_unidades: formData.get("ultimas_unidades") === "on",
         updated_at: new Date().toISOString(),
@@ -438,6 +467,32 @@ export async function excluirRegiaoDeFrete(id: string): Promise<ActionResult> {
     revalidatePath("/vitrine", "layout");
     revalidatePath("/loja/[slug]", "page");
     return ok("Região removida.");
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function salvarParcelamento(parcelamentoBruto: TaxaParcela[]): Promise<ActionResult> {
+  try {
+    const parcelamento = normalizarParcelamento(parcelamentoBruto);
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { ok: false, error: "Sua sessão expirou. Entre novamente." };
+
+    const { data, error } = await supabase
+      .from("vitrines")
+      .update({ parcelamento, updated_at: new Date().toISOString() })
+      .eq("owner_id", user.id)
+      .select("slug")
+      .maybeSingle();
+    if (error) return falha(error);
+    if (!data) return { ok: false, error: "Crie sua loja antes de configurar o parcelamento." };
+
+    revalidatePath("/vitrine", "layout");
+    revalidatePath(`/loja/${data.slug}`);
+    return ok(parcelamento.length > 0 ? "Parcelamento salvo." : "Parcelamento desativado.");
   } catch (e) {
     return falha(e);
   }
