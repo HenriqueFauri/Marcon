@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { Grupo, Interruptor } from "@/components/ajustes";
+import { useEffect, useRef, useState } from "react";
+import { Grupo, Interruptor, LinhaInfo } from "@/components/ajustes";
 import { IconMensagem } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { EmptyState, Field, PageHeader, btnGhost, btnPrimary, btnSecondary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { ROTULO_TIPO, type TipoMidia } from "@/lib/midias";
 import {
   LIMITE_ATALHO,
   LIMITE_RESPOSTAS,
@@ -33,16 +34,34 @@ function lista(rotulos: string[]) {
   return `${rotulos.slice(0, -1).join(", ")} e ${rotulos[rotulos.length - 1]}`;
 }
 
-export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]; dados: DadosDaConta; inicial: Mensagem | "nova" | null }) {
+export type ArquivoLigado = { id: string; tipo: TipoMidia; titulo: string };
+
+export function Mensagens({
+  mensagens,
+  dados,
+  inicial,
+  arquivosPorMensagem = {},
+}: {
+  mensagens: Mensagem[];
+  dados: DadosDaConta;
+  inicial: Mensagem | "nova" | null;
+  arquivosPorMensagem?: Record<string, ArquivoLigado[]>;
+}) {
   const router = useRouter();
   const exemplos = useAction();
   const ordemAcao = useAction();
   const [busca, setBusca] = useState("");
   const [organizando, setOrganizando] = useState(false);
+  const [sujo, setSujo] = useState(false);
   // ordem mudada aqui, até o servidor devolver a lista nova
   const [ordemLocal, setOrdemLocal] = useState<OrdemLocal | null>(null);
   const editor = useEditorNaUrl<Mensagem | "nova">(inicial);
   const fav = useFavoritos("mensagem", mensagens);
+
+  const fechar = () => {
+    setSujo(false);
+    editor.fechar();
+  };
 
   const ordenadas = ordemVisivel(mensagens, ordemLocal);
   const visiveis = organizando ? ordenadas : filtrarRespostas(ordenadas, busca);
@@ -64,13 +83,15 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
   );
 
   const modal = (
-    <Modal open={editor.aberto !== null} onClose={editor.fechar} title={editor.aberto === "nova" ? "Nova mensagem" : "Editar mensagem"} size="lg" folha>
+    <Modal open={editor.aberto !== null} onClose={fechar} title={editor.aberto === "nova" ? "Nova mensagem" : "Editar mensagem"} size="lg" folha confirmarFechar={sujo}>
       {editor.aberto !== null && (
-        <Editor
+        <EditorMensagem
           key={editor.aberto === "nova" ? "nova" : editor.aberto.id}
           mensagem={editor.aberto === "nova" ? null : editor.aberto}
           dados={dados}
-          fechar={editor.fechar}
+          arquivosLigados={editor.aberto === "nova" ? undefined : arquivosPorMensagem[editor.aberto.id]}
+          fechar={fechar}
+          onSujo={setSujo}
         />
       )}
     </Modal>
@@ -79,6 +100,7 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
   if (mensagens.length === 0) {
     return (
       <>
+        <PageHeader back={{ href: "/zap", label: "WhatsApp" }} title="Mensagens" />
         {modal}
         <EmptyState
           ilustracao={
@@ -106,9 +128,11 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
   }
 
   return (
-    <div className="flex flex-col gap-7">
-      {modal}
-      <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar mensagem" acao={adicionar} />
+    <>
+      <PageHeader back={{ href: "/zap", label: "WhatsApp" }} title="Mensagens" action={adicionar} />
+      <div className="flex flex-col gap-7">
+        {modal}
+        <BarraDaLista busca={busca} onBusca={setBusca} placeholder="Buscar mensagem" />
       {visiveis.length === 0 ? (
         <EmptyState title="Nada encontrado" description="Nenhuma mensagem com esse nome, texto ou atalho." />
       ) : (
@@ -152,18 +176,41 @@ export function Mensagens({ mensagens, dados, inicial }: { mensagens: Mensagem[]
           {organizando ? "Pronto" : "Organizar"}
         </button>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
-function Editor({ mensagem, dados, fechar }: { mensagem: Mensagem | null; dados: DadosDaConta; fechar: () => void }) {
+export function EditorMensagem({
+  mensagem,
+  dados,
+  arquivosLigados,
+  fechar,
+  onSujo,
+}: {
+  mensagem: Mensagem | null;
+  dados: DadosDaConta;
+  arquivosLigados?: ArquivoLigado[];
+  fechar: () => void;
+  onSujo?: (sujo: boolean) => void;
+}) {
   const router = useRouter();
   const salvar = useAction();
   const duplicar = useAction();
   const [titulo, setTitulo] = useState(mensagem?.titulo ?? "");
   const [atalho, setAtalho] = useState(mensagem?.atalho ?? "");
   const [texto, setTexto] = useState(mensagem?.texto ?? "");
+  const [favorito, setFavorito] = useState(!!mensagem?.favorito);
   const caixa = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    onSujo?.(
+      titulo !== (mensagem?.titulo ?? "") ||
+        atalho !== (mensagem?.atalho ?? "") ||
+        texto !== (mensagem?.texto ?? "") ||
+        favorito !== !!mensagem?.favorito,
+    );
+  }, [titulo, atalho, texto, favorito, mensagem, onSujo]);
 
   const previa = preencherVariaveis(texto, dados);
   const semValor = variaveisSemValor(texto, dados).map((c) => VARIAVEIS.find((v) => v.chave === c)!.rotulo);
@@ -193,76 +240,90 @@ function Editor({ mensagem, dados, fechar }: { mensagem: Mensagem | null; dados:
   return (
     <form action={enviar} className="flex flex-col gap-6">
       {mensagem && <input type="hidden" name="id" value={mensagem.id} />}
-      <Grupo>
-        <Field label="Nome">
-          <input name="titulo" required maxLength={LIMITE_TITULO} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex: Pix, Entrega, Saudação" className={inputClass} />
-        </Field>
-        <Field label="Atalho" hint="Opcional. Na extensão, busque por /atalho.">
-          <div className="flex items-center gap-1 rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15">
-            <span className="text-[15px] text-ink-muted" aria-hidden="true">
-              /
-            </span>
-            <input
-              name="atalho"
-              value={atalho}
-              maxLength={LIMITE_ATALHO + 1}
-              onChange={(e) => setAtalho(normalizarAtalho(e.target.value))}
-              placeholder="pix"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-label="Atalho"
-              className={`${inputClass} pl-0 focus:ring-0`}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+        <Grupo>
+          <Field label="Nome">
+            <input name="titulo" required maxLength={LIMITE_TITULO} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex: Pix, Entrega, Saudação" className={inputClass} />
+          </Field>
+          <Field label="Texto" hint={`${texto.length} de ${LIMITE_TEXTO}`}>
+            <textarea
+              ref={caixa}
+              name="texto"
+              required
+              rows={5}
+              maxLength={LIMITE_TEXTO}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Oi! Aqui é da {negocio}. Como posso te ajudar?"
+              className={`${inputClass} min-h-32 resize-y leading-snug`}
             />
+          </Field>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Colocar no texto</p>
+            <div className="flex flex-wrap gap-1.5">
+              {VARIAVEIS.map((v) => (
+                <button key={v.chave} type="button" onClick={() => inserirVariavel(v.chave)} className={btnSmallNeutro}>
+                  + {v.rotulo}
+                </button>
+              ))}
+            </div>
           </div>
-        </Field>
-        <Field label="Texto" hint={`${texto.length} de ${LIMITE_TEXTO}`}>
-          <textarea
-            ref={caixa}
-            name="texto"
-            required
-            rows={5}
-            maxLength={LIMITE_TEXTO}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder="Oi! Aqui é da {negocio}. Como posso te ajudar?"
-            className={`${inputClass} min-h-32 resize-y leading-snug`}
-          />
-        </Field>
-        <div>
-          <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Colocar no texto</p>
-          <div className="flex flex-wrap gap-1.5">
-            {VARIAVEIS.map((v) => (
-              <button key={v.chave} type="button" onClick={() => inserirVariavel(v.chave)} className={btnSmallNeutro}>
-                + {v.rotulo}
-              </button>
-            ))}
-          </div>
-        </div>
-        <Interruptor name="favorito" padrao={!!mensagem?.favorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
-      </Grupo>
+        </Grupo>
 
-      <Grupo
-        titulo="Prévia"
-        rodape={
-          semValor.length > 0 ? (
-            <>
-              {previa ? "" : "Com os dados de hoje, o texto fica vazio. "}A conta não tem {lista(semValor)}:{" "}
-              {semValor.length === 1 ? "a linha com esse dado some" : "as linhas com esses dados somem"} do texto. Preencha em{" "}
-              <Link href="/configuracoes" className="text-brand-text hover:opacity-80">
-                Configurações
-              </Link>
-              {semValor.includes("Link da vitrine") ? " ou ligue a Vitrine" : ""}.
-            </>
-          ) : undefined
-        }
-      >
-        <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-ink">{previa || <span className="text-ink-muted">Nada</span>}</p>
-      </Grupo>
+        <div className="lg:col-start-2 lg:row-span-2">
+          <Grupo
+            titulo="Prévia"
+            rodape={
+              semValor.length > 0 ? (
+                <>
+                  {previa ? "" : "Com os dados de hoje, o texto fica vazio. "}A conta não tem {lista(semValor)}:{" "}
+                  {semValor.length === 1 ? "a linha com esse dado some" : "as linhas com esses dados somem"} do texto. Preencha em{" "}
+                  <Link href="/configuracoes" className="text-brand-text hover:opacity-80">
+                    Configurações
+                  </Link>
+                  {semValor.includes("Link da vitrine") ? " ou ligue a Vitrine" : ""}.
+                </>
+              ) : undefined
+            }
+          >
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-ink">{previa || <span className="text-ink-muted">Nada</span>}</p>
+          </Grupo>
+        </div>
+
+        <Grupo className="lg:col-start-1">
+          <Field label="Atalho" hint="Opcional. Na extensão, busque por /atalho.">
+            <div className="flex items-center gap-1 rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15">
+              <span className="text-[15px] text-ink-muted" aria-hidden="true">
+                /
+              </span>
+              <input
+                name="atalho"
+                value={atalho}
+                maxLength={LIMITE_ATALHO + 1}
+                onChange={(e) => setAtalho(normalizarAtalho(e.target.value))}
+                placeholder="pix"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-label="Atalho"
+                className={`${inputClass} pl-0 focus:ring-0`}
+              />
+            </div>
+          </Field>
+          <Interruptor name="favorito" padrao={!!mensagem?.favorito} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+        </Grupo>
+      </div>
+
+      {arquivosLigados && arquivosLigados.length > 0 && (
+        <Grupo titulo="Arquivos junto" semPadding rodape="Para mudar, abra o arquivo e escolha a mensagem.">
+          {arquivosLigados.map((a) => (
+            <LinhaInfo key={a.id} rotulo={a.titulo} valor={ROTULO_TIPO[a.tipo]} />
+          ))}
+        </Grupo>
+      )}
 
       <RodapeDoEditor
         salvando={salvar.isPending}
-        onCancelar={fechar}
         duplicar={
           mensagem
             ? {

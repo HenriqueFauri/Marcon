@@ -3,11 +3,10 @@
 import type { ProdutoBusca } from "../src/formatar.ts";
 import type { Pedido } from "../src/mensagens.ts";
 import type { MidiaPainel } from "../src/midias-db.ts";
-import { ERRO_ATALHO_REPETIDO, conferirResposta, preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
+import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
 import type { MidiaDaResposta } from "../src/respostas-db.ts";
-import { conferirPasso, conferirTituloSequencia, type PassoSequencia, type Sequencia } from "../src/sequencias.ts";
-import { FORMATOS, conferirArquivo, conferirTituloMidia, tituloDoArquivo } from "../src/midias.ts";
+import type { PassoSequencia, Sequencia } from "../src/sequencias.ts";
 
 const produtos: ProdutoBusca[] = [
   {
@@ -158,106 +157,11 @@ const fluxosFalsos = {
   ],
 };
 
-let proximo = 100;
-const novoId = () => `00000000-0000-4000-8000-${String(++proximo).padStart(12, "0")}`;
 const gravacoes: string[] = [];
 (globalThis as unknown as { marconGestao: unknown }).marconGestao = { conta, midias: midiasFalsas, gravacoes };
-function reordenar<T extends { id: string; ordem: number }>(lista: T[], ids: string[]) {
-  ids.forEach((id, n) => {
-    const x = lista.find((y) => y.id === id);
-    if (x) x.ordem = n;
-  });
-  lista.sort((a, b) => a.ordem - b.ordem);
-}
 function gestao(p: Pedido): unknown {
   gravacoes.push(p.tipo);
   switch (p.tipo) {
-    case "salvarResposta": {
-      const c = conferirResposta(p);
-      if (!c.ok) return { ok: false, erro: c.erro };
-      if (c.dados.atalho && conta.respostas.some((r) => r.atalho === c.dados.atalho && r.id !== p.id)) return { ok: false, erro: ERRO_ATALHO_REPETIDO };
-      if (p.id) {
-        const r = conta.respostas.find((x) => x.id === p.id);
-        if (!r) return { ok: false, erro: "Resposta não encontrada. Atualize a lista." };
-        Object.assign(r, c.dados);
-        return { ok: true, dados: { id: r.id } };
-      }
-      const id = novoId();
-      conta.respostas.push({ id, ordem: conta.respostas.length, ...c.dados });
-      return { ok: true, dados: { id } };
-    }
-    case "apagarResposta":
-      conta.respostas = conta.respostas.filter((r) => r.id !== p.id);
-      for (const m of midiasFalsas) if (m.resposta_id === p.id) m.resposta_id = null;
-      return { ok: true, dados: null };
-    case "reordenarRespostas":
-      reordenar(conta.respostas, p.ids);
-      return { ok: true, dados: null };
-    case "salvarSequencia": {
-      const c = conferirTituloSequencia(p.titulo);
-      if (!c.ok) return { ok: false, erro: c.erro };
-      if (p.id) {
-        const x = conta.sequencias.find((y) => y.id === p.id);
-        if (x) x.titulo = c.titulo;
-        return { ok: true, dados: { id: p.id } };
-      }
-      const id = novoId();
-      conta.sequencias.push({ id, titulo: c.titulo, ordem: conta.sequencias.length });
-      return { ok: true, dados: { id } };
-    }
-    case "apagarSequencia":
-      conta.sequencias = conta.sequencias.filter((x) => x.id !== p.id);
-      conta.passos = conta.passos.filter((x) => x.sequencia_id !== p.id);
-      return { ok: true, dados: null };
-    case "reordenarSequencias":
-      reordenar(conta.sequencias, p.ids);
-      return { ok: true, dados: null };
-    case "salvarPasso": {
-      // os ids falsos (r1, m3) não são uuid: confere com um uuid no lugar e devolve o id falso
-      const u = "00000000-0000-4000-8000-000000000000";
-      const c = conferirPasso({ ...p, respostaId: p.respostaId ? u : "", midiaId: p.midiaId ? u : "" });
-      if (!c.ok) return { ok: false, erro: c.erro };
-      c.dados.resposta_id = c.dados.resposta_id ? p.respostaId : null;
-      c.dados.midia_id = c.dados.midia_id ? p.midiaId : null;
-      if (p.id) {
-        const x = conta.passos.find((y) => y.id === p.id);
-        if (x) Object.assign(x, c.dados);
-        return { ok: true, dados: { id: p.id } };
-      }
-      const daSeq = conta.passos.filter((x) => x.sequencia_id === p.sequenciaId);
-      if (daSeq.length >= 20) return { ok: false, erro: "Limite de 20 passos por sequência." };
-      const id = novoId();
-      conta.passos.push({ id, sequencia_id: p.sequenciaId, ordem: daSeq.length, ...c.dados });
-      return { ok: true, dados: { id } };
-    }
-    case "apagarPasso":
-      conta.passos = conta.passos.filter((x) => x.id !== p.id);
-      return { ok: true, dados: null };
-    case "reordenarPassos":
-      reordenar(conta.passos, p.ids);
-      return { ok: true, dados: null };
-    case "subirMidia": {
-      const c = conferirArquivo(p.nome, p.mime, Math.floor((p.base64.length * 3) / 4));
-      if (!c.ok) return { ok: false, erro: c.erro };
-      const nova: MidiaPainel = { ...base, id: novoId(), tipo: FORMATOS[c.ext].tipo, titulo: tituloDoArquivo(p.nome), nome_arquivo: p.nome, mime: FORMATOS[c.ext].mime, tamanho: 1000, duracao: p.duracao };
-      midiasFalsas.unshift(nova);
-      return { ok: true, dados: nova };
-    }
-    case "salvarMidia": {
-      const c = conferirTituloMidia(p.titulo);
-      if (!c.ok) return { ok: false, erro: c.erro };
-      const m = midiasFalsas.find((x) => x.id === p.id);
-      if (!m) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
-      m.titulo = c.titulo;
-      m.resposta_id = p.respostaId;
-      return { ok: true, dados: { id: m.id, titulo: m.titulo } };
-    }
-    case "ligarMidia": {
-      const m = midiasFalsas.find((x) => x.id === p.id);
-      if (!m) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
-      m.resposta_id = p.respostaId;
-      return { ok: true, dados: null };
-    }
     case "favoritar": {
       const lista: { id: string; favorito?: boolean }[] = p.qual === "mensagem" ? conta.respostas : p.qual === "midia" ? midiasFalsas : conta.sequencias;
       const x = lista.find((y) => y.id === p.id);
@@ -275,12 +179,6 @@ function gestao(p: Pedido): unknown {
           ...arqs.map((m) => ({ tipo: m.tipo, id: m.id, titulo: m.titulo })),
         ],
       };
-    }
-    case "apagarMidia": {
-      const n = midiasFalsas.findIndex((x) => x.id === p.id);
-      if (n >= 0) midiasFalsas.splice(n, 1);
-      for (const x of conta.passos) if (x.midia_id === p.id) x.midia_id = null;
-      return { ok: true, dados: null };
     }
     default:
       return undefined;
@@ -397,12 +295,6 @@ function responder(p: Pedido): unknown {
       const de = p.pagina * 30;
       return { ok: true, dados: { produtos: semProdutos ? [] : todos.slice(de, de + 30), temMais: !semProdutos && todos.length > de + 30 } };
     }
-    case "renomearMidia": {
-      const m = midiasFalsas.find((x) => x.id === p.id);
-      if (!m) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
-      m.titulo = p.titulo.trim();
-      return { ok: true, dados: { id: m.id, titulo: m.titulo } };
-    }
     case "produtosComFoto": {
       const t = p.termo.toLowerCase();
       const com = produtos.filter((x) => x.capaPath && (t.length < 2 || x.nome.toLowerCase().includes(t)));
@@ -410,9 +302,6 @@ function responder(p: Pedido): unknown {
     }
     case "urlMidia":
       return { ok: false, erro: "Não deu para abrir o áudio." };
-    case "salvarGravacao":
-      midiasFalsas.unshift({ ...midiasFalsas[1], id: `g${Date.now()}`, titulo: p.titulo, origem: "gravacao", duracao: Math.round(p.duracao) });
-      return { ok: true, dados: midiasFalsas[0] };
     // fluxos automáticos: o painel mostra o interruptor, o que roda agora e o histórico
     case "fluxosPainel": {
       const agora = Date.now();

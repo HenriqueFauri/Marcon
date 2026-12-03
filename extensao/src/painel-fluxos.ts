@@ -117,8 +117,9 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
     );
     geral.classList.toggle("ligado", d.ligado);
 
+    const gerenciar = h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap/fluxos`, target: "_blank", rel: "noopener" }, "Gerenciar no Marcon");
     const blocos: HTMLElement[] = [
-      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Fluxos"))),
+      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Fluxos"), gerenciar)),
       h(
         "section",
         { class: "grupo" },
@@ -170,12 +171,11 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
     }
 
     const fluxos = d.historico.fluxos;
-    const gerenciar = h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap/fluxos`, target: "_blank", rel: "noopener" }, "Editar no app");
     blocos.push(
       h(
         "section",
         { class: "grupo" },
-        h("div", { class: "grupo-cabeca" }, h("h2", { class: "grupo-titulo" }, "Fluxos"), gerenciar),
+        h("h2", { class: "grupo-titulo" }, "Fluxos"),
         h(
           "div",
           { class: "cartao" },
@@ -187,7 +187,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                   carregar(true);
                 }),
               )
-            : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie no app, em WhatsApp, Fluxos.")]),
+            : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie o primeiro no Marcon. Ele aparece aqui para ligar.")]),
         ),
         h("p", { class: "grupo-rodape" }, "Cada fluxo começa quando a mensagem do cliente bate nas condições do Iniciar. Ligar confere o fluxo antes."),
       ),

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { enderecoDoApp } from "@/lib/indicacao-servidor";
 import { dadosDaConta } from "@/lib/respostas-servidor";
-import { Mensagens, type Mensagem } from "./mensagens";
+import { Mensagens, type ArquivoLigado, type Mensagem } from "./mensagens";
 
 export const metadata: Metadata = { title: "Mensagens" };
 
@@ -16,11 +16,17 @@ export default async function MensagensPage({ searchParams }: PageProps<"/zap/me
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data }, dados] = await Promise.all([
+  const [{ data }, { data: midias }, dados] = await Promise.all([
     supabase.from("respostas_prontas").select("id, titulo, texto, atalho, ordem, favorito").order("ordem").order("created_at"),
+    supabase.from("midias").select("id, tipo, titulo, resposta_id").not("resposta_id", "is", null),
     enderecoDoApp().then((base) => dadosDaConta(supabase, user, base)),
   ]);
   const mensagens = (data ?? []) as Mensagem[];
+  const arquivosPorMensagem: Record<string, ArquivoLigado[]> = {};
+  for (const m of (midias ?? []) as (ArquivoLigado & { resposta_id: string | null })[]) {
+    if (!m.resposta_id) continue;
+    (arquivosPorMensagem[m.resposta_id] ??= []).push({ id: m.id, tipo: m.tipo, titulo: m.titulo });
+  }
   const editar = typeof sp.editar === "string" ? sp.editar : null;
   const inicial = editar ? (mensagens.find((m) => m.id === editar) ?? null) : null;
 
@@ -28,6 +34,7 @@ export default async function MensagensPage({ searchParams }: PageProps<"/zap/me
     <Mensagens
       mensagens={mensagens}
       dados={dados}
+      arquivosPorMensagem={arquivosPorMensagem}
       inicial={inicial ? inicial : sp.novo ? "nova" : null}
     />
   );
