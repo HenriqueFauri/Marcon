@@ -109,7 +109,7 @@ export function Mensagens({
             </Quadro>
           }
           title="Nenhuma mensagem ainda"
-          description="Textos prontos pra colar na conversa com um clique: saudação, Pix, entrega. Comece com 7 exemplos e edite do seu jeito."
+          description="Pix, entrega e saudação prontos para colar."
           action={
             <>
               <button type="button" onClick={() => editor.abrir("nova")} className={btnPrimary}>
@@ -139,11 +139,7 @@ export function Mensagens({
         <Grupo
           titulo={organizando ? "Organizar" : plural(visiveis.length, "mensagem", "mensagens")}
           semPadding
-          rodape={
-            cheio
-              ? `Limite de ${LIMITE_RESPOSTAS} mensagens. Apague uma para criar outra.`
-              : "Na extensão do WhatsApp Web, um clique põe o texto na conversa aberta. Quem envia é você."
-          }
+          rodape={cheio ? `Limite de ${LIMITE_RESPOSTAS} mensagens. Apague uma para criar outra.` : undefined}
         >
           {visiveis.map((m, i) => {
             const previa = preencherVariaveis(m.texto, dados).replace(/\s+/g, " ");
@@ -291,7 +287,7 @@ export function EditorMensagem({
         </div>
 
         <Grupo className="lg:col-start-1">
-          <Field label="Atalho" hint="Opcional. Na extensão, busque por /atalho.">
+          <Field label="Atalho">
             <div className="flex items-center gap-1 rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15">
               <span className="text-[15px] text-ink-muted" aria-hidden="true">
                 /
@@ -310,7 +306,7 @@ export function EditorMensagem({
               />
             </div>
           </Field>
-          <Interruptor name="favorito" padrao={!!mensagem?.favorito} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+          <Interruptor name="favorito" padrao={!!mensagem?.favorito} onMudar={setFavorito} titulo="Favorito" />
         </Grupo>
       </div>
 

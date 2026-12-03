@@ -378,7 +378,7 @@ function Editor({
               name="ativo"
               padrao={ativo}
               titulo="Ligado"
-              ajuda={ativo ? "Responde sozinho com os Fluxos ligados no painel da extensão." : validacao.ok ? "Desligado: não responde." : "Arrume os avisos abaixo para ligar."}
+              ajuda={!ativo && !validacao.ok ? "Arrume os avisos abaixo para ligar." : undefined}
               desabilitado={ligar.isPending || (!ativo && !validacao.ok)}
               onMudar={mudarLigado}
             />
@@ -444,7 +444,7 @@ function Editor({
               </ReactFlow>
             </div>
             <p className="px-4 text-[13px] leading-snug text-ink-muted">
-              Para ligar, arraste da bolinha de baixo de um passo até a bolinha de cima de outro (no celular, toque numa e depois na outra). Ou escolha um passo e toque em Adicionar passo: o novo já entra ligado embaixo dele. Toque num passo para editar.
+              Arraste de uma bolinha à outra para ligar os passos.
             </p>
           </section>
 
@@ -456,7 +456,6 @@ function Editor({
               ) : (
                 <div className="flex flex-col gap-5">
                   {ajustesCampos}
-                  <p className="text-[14px] text-ink-muted">Toque num passo do fluxo para editar. Comece pelo Iniciar: as palavras que fazem o fluxo começar.</p>
                 </div>
               )}
             </div>
@@ -491,7 +490,7 @@ function Editor({
           </button>
         </div>
 
-        <Grupo titulo="Últimas execuções" semPadding rodape="Cada vez que o fluxo começou numa conversa. Parar e retomar ficam no painel da extensão.">
+        <Grupo titulo="Últimas execuções" semPadding>
           {execucoes.length === 0 ? (
             <p className="px-4 py-3 text-[15px] text-ink-muted">Nada ainda.</p>
           ) : (

@@ -119,16 +119,20 @@ let vozOcupada = false;
 // ---- botão de áudio conforme a conversa à vista: no WhatsApp envia voz; no Facebook só anexa
 const ROTULO_VOZ = "Enviar áudio de voz";
 const ROTULO_FB = "Anexar áudio";
+const ROTULO_VOZ_CURTO = "Enviar voz";
+const ROTULO_FB_CURTO = "Anexar";
 let destinoVisto: Onde | null = null;
 
-export const rotuloAudio = () => (destinoVisto === "facebook" ? ROTULO_FB : ROTULO_VOZ);
+export const rotuloAudio = (curto = false) =>
+  destinoVisto === "facebook" ? (curto ? ROTULO_FB_CURTO : ROTULO_FB) : curto ? ROTULO_VOZ_CURTO : ROTULO_VOZ;
 
 // rótulo trocado há menos que isto: o clique pode ter sido dado lendo o rótulo antigo
 const RECEM_TROCADO_MS = 1500;
 
-export function marcarBotaoDeAudio(botao: HTMLButtonElement) {
-  botao.setAttribute("data-rotulo-audio", "");
-  botao.textContent = rotuloAudio();
+export function marcarBotaoDeAudio(botao: HTMLButtonElement, curto = false) {
+  botao.setAttribute("data-rotulo-audio", curto ? "curto" : "longo");
+  botao.textContent = rotuloAudio(curto);
+  if (curto) botao.setAttribute("aria-label", rotuloAudio(false));
 }
 
 export async function atualizarDestino() {
@@ -137,8 +141,11 @@ export async function atualizarDestino() {
   const mudou = destinoVisto !== r.dados;
   destinoVisto = r.dados;
   for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-rotulo-audio]")) {
-    if (b.disabled || b.textContent === rotuloAudio()) continue;
-    b.textContent = rotuloAudio();
+    const curto = b.getAttribute("data-rotulo-audio") === "curto";
+    const texto = rotuloAudio(curto);
+    if (b.disabled || b.textContent === texto) continue;
+    b.textContent = texto;
+    if (curto) b.setAttribute("aria-label", rotuloAudio(false));
     b.dataset.trocadoEm = String(Date.now());
   }
   if (mudou) window.dispatchEvent(new CustomEvent("marcon-destino", { detail: destinoVisto }));
@@ -251,7 +258,7 @@ export async function enviarAudioDeVoz(
     }
     // o botão dizia "Anexar áudio" e a conversa à vista agora é do WhatsApp (onde o clique pode enviar
     // direto), ou o rótulo acabou de trocar sob o cursor: não faz nada e pede outro clique
-    const dizia = rotuloNoClique === ROTULO_FB ? "facebook" : null;
+    const dizia = rotuloNoClique === ROTULO_FB || rotuloNoClique === ROTULO_FB_CURTO ? "facebook" : null;
     if ((dizia === "facebook" && onde.dados !== "facebook") || recemTrocado) {
       avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
       return false;

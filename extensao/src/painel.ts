@@ -231,47 +231,91 @@ function rotuloEstoque(qtd: number) {
   return h("span", { class: "estado-positivo" }, qtd === 1 ? "1 em estoque" : `${qtd} em estoque`);
 }
 
-function acoes(p: ProdutoBusca, variacaoId?: string) {
-  const alvo = variacaoId ? `${p.nome} ${p.variacoes.find((v) => v.id === variacaoId)?.nome ?? ""}`.trim() : p.nome;
-  return inserirCopiar(() => formatarMensagem(p, variacaoId), alvo);
+function botaoMais(
+  nome: string,
+  opcoes: () => { rotulo: string; fazer: (fechar: () => void, item: HTMLButtonElement) => void }[],
+) {
+  const botao = h(
+    "button",
+    {
+      class: "btn-mais",
+      type: "button",
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+      "aria-label": `Mais ações de ${nome}`,
+    },
+    icone("reticencias", 16),
+  );
+  const menu = h("div", { class: "menu-conta menu-acoes", role: "menu", hidden: "" });
+  const posicionar = () => {
+    const r = botao.getBoundingClientRect();
+    const direita = Math.max(embutido ? 68 : 8, window.innerWidth - r.right);
+    menu.style.right = `${direita}px`;
+    menu.style.left = "auto";
+    const altura = menu.offsetHeight || 160;
+    const cabeEmbaixo = window.innerHeight - r.bottom - 12 >= altura;
+    menu.style.top = cabeEmbaixo ? `${r.bottom + 6}px` : "auto";
+    menu.style.bottom = cabeEmbaixo ? "auto" : `${window.innerHeight - r.top + 6}px`;
+  };
+  const { fechar } = menuFlutuante(botao, menu, {
+    fecharAoRolar: true,
+    aoAbrir: () => {
+      menu.replaceChildren(
+        ...opcoes().map((op) => {
+          const item = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, op.rotulo);
+          item.addEventListener("click", () => op.fazer(fechar, item));
+          return item;
+        }),
+      );
+      menu.style.visibility = "hidden";
+      app.append(menu);
+      requestAnimationFrame(() => {
+        posicionar();
+        menu.style.visibility = "";
+      });
+    },
+    aoFechar: () => menu.remove(),
+  });
+  return botao;
 }
 
-// Inserir (coloca na caixa do WhatsApp, sem enviar) e Copiar (plano B)
-function inserirCopiar(texto: () => string, alvo: string) {
-  const inserir = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
+function botaoInserir(texto: () => string, alvo: string) {
+  const inserir = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
   inserir.addEventListener("click", async () => {
     inserir.disabled = true;
     await inserirNaConversa(texto(), perderSessao);
     inserir.disabled = false;
   });
-  const copiarB = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Copiar ${alvo}` }, "Copiar");
-  copiarB.addEventListener("click", async () => {
-    if (!texto().trim()) return avisar(SEM_TEXTO, true);
-    avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
-  });
-  return h("div", { class: "acoes" }, inserir, copiarB);
+  return inserir;
 }
 
-// Foto do produto direto do estoque: Anexar foto manda a capa; Fotos abre as outras para escolher.
+function opcaoCopiar(texto: () => string) {
+  return {
+    rotulo: "Copiar",
+    fazer: async (fechar: () => void) => {
+      fechar();
+      if (!texto().trim()) return avisar(SEM_TEXTO, true);
+      avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
+    },
+  };
+}
+
+function iconeFavorito(ligado?: boolean) {
+  if (!ligado) return null;
+  return h("span", { class: "fav-icone", "aria-label": "Favorito" }, icone("coracao", 12));
+}
+
+// Foto do produto direto do estoque: Anexar foto e Escolher foto ficam no menu do ⋯.
 let perderSessao: (erro: string) => void = () => {};
 
-function fotosDoItem(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFotos">) {
-  if (!p.capaPath) return null;
-  const total = p.totalFotos ?? 1;
+function gradeFotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFotos">) {
+  if (!p.capaPath || (p.totalFotos ?? 1) <= 1) return null;
   const grade = h("div", { class: "fotos", hidden: "" });
   let carregou = false;
 
-  const anexarCapa = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Anexar foto de ${p.nome}` }, "Anexar foto");
-  anexarCapa.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: p.capaPath!, nome: p.nome }, anexarCapa, perderSessao));
-
-  const escolher =
-    total > 1
-      ? h("button", { class: "btn-pequeno neutro", type: "button", "aria-expanded": "false", "aria-label": `Escolher entre ${total} fotos de ${p.nome}` }, `Fotos (${total})`)
-      : null;
-  escolher?.addEventListener("click", async () => {
+  async function alternar() {
     const abrir = grade.hidden;
     grade.hidden = !abrir;
-    escolher.setAttribute("aria-expanded", String(abrir));
     if (!abrir || carregou) return;
     grade.replaceChildren(h("p", { class: "detalhe" }, "Carregando..."));
     const r = await pedir<FotoProduto[]>({ tipo: "fotosProduto", produtoId: p.id });
@@ -289,9 +333,9 @@ function fotosDoItem(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFo
         return b;
       }),
     );
-  });
+  }
 
-  return h("div", { class: "bloco-fotos" }, h("div", { class: "acoes" }, anexarCapa, escolher), grade);
+  return { el: h("div", { class: "bloco-fotos" }, grade), alternar };
 }
 
 function itemProduto(p: ProdutoBusca) {
@@ -312,25 +356,26 @@ function itemProduto(p: ProdutoBusca) {
     preco = menor === Math.max(...precos) ? formatarPreco(menor) : `A partir de ${formatarPreco(menor)}`;
   }
 
+  const fotos = gradeFotosProduto(p);
+  const textoProduto = () => formatarMensagem(p);
+
   let variacoesEl: HTMLElement | null = null;
   let abrirVariacoes: HTMLButtonElement | null = null;
   if (p.variacoes.length > 0) {
     const listaVars = h(
       "div",
       { class: "variacoes", hidden: "" },
-      ...p.variacoes.map((v) =>
-        h(
+      ...p.variacoes.map((v) => {
+        const textoVar = () => formatarMensagem(p, v.id);
+        const alvoVar = `${p.nome} ${v.nome}`.trim();
+        return h(
           "div",
           { class: "variacao" },
-          h(
-            "div",
-            { class: "info" },
-            h("span", { class: "nome" }, v.nome),
-            h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
-          ),
-          acoes(p, v.id),
-        ),
-      ),
+          h("span", { class: "nome", title: v.nome }, v.nome),
+          h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
+          h("div", { class: "acoes-topo" }, botaoInserir(textoVar, alvoVar), botaoMais(alvoVar, () => [opcaoCopiar(textoVar)])),
+        );
+      }),
     );
     abrirVariacoes = h(
       "button",
@@ -346,24 +391,51 @@ function itemProduto(p: ProdutoBusca) {
     variacoesEl = listaVars;
   }
 
+  const acoesTopo = h(
+    "div",
+    { class: "acoes-topo" },
+    botaoInserir(textoProduto, p.nome),
+    botaoMais(p.nome, () => [
+      opcaoCopiar(textoProduto),
+      ...(p.capaPath
+        ? [
+            {
+              rotulo: "Anexar foto",
+              fazer: (fechar: () => void, item: HTMLButtonElement) => {
+                fechar();
+                void anexarComBotao({ tipo: "anexarFoto", path: p.capaPath!, nome: p.nome }, item, perderSessao);
+              },
+            },
+          ]
+        : []),
+      ...(fotos
+        ? [
+            {
+              rotulo: `Escolher foto (${p.totalFotos ?? 1})`,
+              fazer: (fechar: () => void) => {
+                fechar();
+                void fotos.alternar();
+              },
+            },
+          ]
+        : []),
+    ]),
+  );
+
   return h(
     "div",
     { class: "produto" },
+    capa(p),
+    h("span", { class: "nome", title: p.nome }, p.nome),
     h(
       "div",
-      { class: "item-topo" },
-      capa(p),
-      h(
-        "div",
-        { class: "info" },
-        h("span", { class: "nome" }, p.nome),
-        marcaSku ? h("span", { class: "detalhe" }, marcaSku) : null,
-        h("span", { class: "preco" }, preco),
-        h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
-      ),
+      { class: "info" },
+      marcaSku ? h("span", { class: "detalhe" }, marcaSku) : null,
+      h("span", { class: "preco" }, preco),
+      h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
     ),
-    acoes(p),
-    fotosDoItem(p),
+    acoesTopo,
+    fotos ? fotos.el : null,
     abrirVariacoes,
     variacoesEl,
   );
@@ -442,7 +514,7 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, aoMudarAberta?:
     if (fim || !acao || !passo) {
       const recomecar = h("button", { class: "btn btn-principal", type: "button" }, "Recomeçar");
       recomecar.addEventListener("click", () => mover(INICIO));
-      corpo = [h("div", { class: "vazio" }, h("strong", {}, "Fim da sequência"), "Tudo já foi para a caixa ou para a prévia."), h("div", { class: "acoes-seq" }, recomecar), h("div", { class: "acoes" }, voltarB, fechar)];
+      corpo = [h("div", { class: "vazio" }, h("strong", {}, "Fim da sequência")), h("div", { class: "acoes-seq" }, recomecar), h("div", { class: "acoes" }, voltarB, fechar)];
     } else {
       const principal = h("button", { class: "btn btn-principal", type: "button" }, rotuloDaAcao(acao));
       // passo de áudio: o rótulo segue a conversa à vista (no Facebook só anexa)
@@ -484,15 +556,18 @@ function blocoSequencias(aoPerderSessao: (erro: string) => void, aoMudarAberta?:
         h("div", { class: "acoes" }, voltarB, pularB, fechar),
       ];
     }
-    const rodape = r.pulados > 0
-      ? `${r.pulados === 1 ? "1 passo vazio ficou de fora" : `${r.pulados} passos vazios ficaram de fora`}. Cada clique põe um passo na conversa. Quem envia é você.`
-      : "Cada clique põe um passo na conversa. Quem envia é você.";
+    const rodape =
+      r.pulados > 0
+        ? r.pulados === 1
+          ? "1 passo vazio ficou de fora."
+          : `${r.pulados} passos vazios ficaram de fora.`
+        : null;
     el.hidden = false;
     aoMudarAberta?.(true);
     el.replaceChildren(
       h("h2", { class: "grupo-titulo" }, `${r.titulo} · ${rotuloProgresso(r, pos)}`),
       h("div", { class: "cartao tocador", role: "group", "aria-label": `Sequência ${r.titulo}` }, ...corpo),
-      h("p", { class: "grupo-rodape" }, rodape),
+      ...(rodape ? [h("p", { class: "grupo-rodape" }, rodape)] : []),
     );
   }
 
@@ -638,69 +713,51 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     });
   }
 
-  // ---- coração: muda na hora e volta se o banco recusar; a barra do WhatsApp recarrega
-  function coracao(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; titulo: string; favorito?: boolean }) {
-    const b = h("button", { class: "coracao", type: "button" }, icone("coracao", 20));
-    const pintar = () => {
-      b.setAttribute("aria-pressed", String(!!alvo.favorito));
-      b.setAttribute("aria-label", alvo.favorito ? `Tirar ${alvo.titulo} dos favoritos` : `Pôr ${alvo.titulo} nos favoritos`);
-      // sequência não vai para a barra (avança aqui no painel): o favorito dela vale para Só favoritos
-      b.title =
-        qual === "sequencia"
-          ? alvo.favorito
-            ? "Favorito: aparece em Só favoritos"
-            : "Pôr nos favoritos (Só favoritos)"
-          : alvo.favorito
-            ? "Favorito: está na barra do WhatsApp"
-            : "Pôr na barra de favoritos";
+  async function alternarFavorito(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; favorito?: boolean }) {
+    const novo = !alvo.favorito;
+    alvo.favorito = novo;
+    desenhar();
+    const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
+    if (!r.ok) {
+      alvo.favorito = !novo;
+      desenhar();
+      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
+      return avisar(r.erro, true);
+    }
+    avisarMudanca();
+  }
+
+  function opcaoFavorito(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; favorito?: boolean }) {
+    return {
+      rotulo: alvo.favorito ? "Tirar dos favoritos" : "Pôr nos favoritos",
+      fazer: (fechar: () => void) => {
+        fechar();
+        void alternarFavorito(qual, alvo);
+      },
     };
-    pintar();
-    b.addEventListener("click", async () => {
-      if (b.disabled) return;
-      const novo = !alvo.favorito;
-      alvo.favorito = novo;
-      pintar();
-      b.disabled = true;
-      const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
-      b.disabled = false;
-      if (!r.ok) {
-        alvo.favorito = !novo;
-        pintar();
-        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-        return avisar(r.erro, true);
-      }
-      avisarMudanca();
-      if (soFavoritos && !novo) desenhar();
-    });
-    return b;
   }
 
   function linhaMensagem(r: RespostaPronta, dados: RespostasDaConta["dados"]) {
     const texto = () => preencherVariaveis(r.texto, dados);
-    const botoes = inserirCopiar(texto, r.titulo);
+    const acoesTopo = h(
+      "div",
+      { class: "acoes-topo" },
+      botaoInserir(texto, r.titulo),
+      botaoMais(r.titulo, () => [opcaoCopiar(texto), opcaoFavorito("mensagem", r)]),
+    );
     return h(
       "div",
       { class: "item" },
-      h(
-        "div",
-        { class: "item-topo" },
-        iconeDoItem("mensagem"),
-        h(
-          "div",
-          { class: "info" },
-          h("span", { class: "nome" }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
-          h("span", { class: "previa" }, texto() || "Nada"),
-        ),
-        coracao("mensagem", r),
-      ),
-      botoes,
+      iconeDoItem("mensagem"),
+      h("span", { class: "nome", title: r.titulo }, r.titulo, iconeFavorito(r.favorito), r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
+      h("div", { class: "info" }, h("span", { class: "previa" }, texto() || "Nada")),
+      acoesTopo,
       ...(conta?.midias ?? [])
         .filter((m) => m.resposta_id === r.id)
         .map((m) => {
           const voz = m.tipo === "audio";
-          const rotulo = voz ? rotuloAudio() : "Anexar";
-          const b = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
-          if (voz) marcarBotaoDeAudio(b);
+          const b = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `${voz ? rotuloAudio(false) : "Anexar"} ${m.titulo}` }, voz ? rotuloAudio(true) : "Anexar");
+          if (voz) marcarBotaoDeAudio(b, true);
           b.addEventListener("click", () =>
             voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
           );
@@ -711,47 +768,61 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
 
   function linhaArquivo(m: MidiaPainel) {
     const voz = m.tipo === "audio";
-    const rotulo = voz ? rotuloAudio() : "Anexar";
-    const acao = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `${voz ? "Áudio:" : "Anexar"} ${m.titulo}` }, rotulo);
-    if (voz) marcarBotaoDeAudio(acao);
+    const acao = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `${voz ? rotuloAudio(false) : "Anexar"} ${m.titulo}` }, voz ? rotuloAudio(true) : "Anexar");
+    if (voz) marcarBotaoDeAudio(acao, true);
     acao.addEventListener("click", () =>
       voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
     );
-    const ouvirBotao = voz ? h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Ouvir ${m.titulo}` }, "Ouvir") : null;
-    ouvirBotao?.addEventListener("click", () => ouvir(m, ouvirBotao));
+    const acoesTopo = h(
+      "div",
+      { class: "acoes-topo" },
+      acao,
+      botaoMais(m.titulo, () => [
+        ...(voz
+          ? [
+              {
+                rotulo: tocandoAudio?.id === m.id ? "Parar" : "Ouvir",
+                fazer: (fechar: () => void, item: HTMLButtonElement) => {
+                  fechar();
+                  void ouvir(m, item);
+                },
+              },
+            ]
+          : []),
+        opcaoFavorito("midia", m),
+      ]),
+    );
     return h(
       "div",
       { class: "item" },
-      h(
-        "div",
-        { class: "item-topo" },
-        miniaturaMidia(m),
-        h("div", { class: "info" }, h("span", { class: "nome" }, m.titulo), h("span", { class: "detalhe" }, detalheDaMidia(m))),
-        coracao("midia", m),
-      ),
-      h("div", { class: "acoes" }, acao, ouvirBotao),
+      miniaturaMidia(m),
+      h("span", { class: "nome", title: m.titulo }, m.titulo, iconeFavorito(m.favorito)),
+      h("div", { class: "info" }, h("span", { class: "detalhe" }, detalheDaMidia(m))),
+      acoesTopo,
     );
   }
 
   function linhaSequencia(s: Sequencia) {
     const n = sequencias.passosDe(s.id);
-    const comecar = h("button", { class: "btn-pequeno neutro", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
+    const comecar = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
     if (n === 0) comecar.disabled = true;
     comecar.addEventListener("click", () => {
       sequencias.comecar(s.id);
       window.scrollTo(0, 0);
     });
+    const acoesTopo = h(
+      "div",
+      { class: "acoes-topo" },
+      comecar,
+      botaoMais(s.titulo, () => [opcaoFavorito("sequencia", s)]),
+    );
     return h(
       "div",
       { class: "item" },
-      h(
-        "div",
-        { class: "item-topo" },
-        iconeDoItem("sequencia"),
-        h("div", { class: "info" }, h("span", { class: "nome" }, s.titulo), h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`)),
-        coracao("sequencia", s),
-      ),
-      h("div", { class: "acoes" }, comecar),
+      iconeDoItem("sequencia"),
+      h("span", { class: "nome", title: s.titulo }, s.titulo, iconeFavorito(s.favorito)),
+      h("div", { class: "info" }, h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`)),
+      acoesTopo,
     );
   }
 
@@ -793,7 +864,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     lista.replaceChildren(
       cabecaDoGrupo(achados.length === 1 ? "1 item" : `${achados.length} itens`, atualizar),
       h("div", { class: "cartao" }, ...linhas),
-      h("p", { class: "grupo-rodape" }, "Inserir põe o texto na caixa; Anexar abre a prévia na conversa. No WhatsApp o áudio vai como voz; no Facebook ele é anexado. Quem envia é você."),
     );
   }
 
@@ -1021,7 +1091,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       h("label", { class: "linha-seletor" }, h("span", {}, "Parcelas"), parcelasInput),
       h("label", { class: "linha-seletor" }, h("span", {}, "Primeiro vencimento"), vencimentoInput),
     ),
-    h("p", { class: "grupo-rodape" }, "Entra no caixa hoje. O que sobrar vira as parcelas."),
   );
 
   // Desconto, Outros gastos, Data da venda
@@ -1045,9 +1114,9 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   });
 
   // Cliente
-  const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
+  const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
   const sugestoes = h("div", {});
-  const clienteRodape = h("p", { class: "grupo-rodape" }, "Opcional. Sem cadastro, o nome vai só nesta venda.");
+  const clienteRodape = h("p", { class: "grupo-rodape", hidden: "" }, "");
 
   // Topo e Resumo
   const topoTituloEl = h("span", { class: "detalhe" }, "Total · 0 itens");
@@ -1353,6 +1422,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function atualizarRodapeCliente() {
     if (clienteDaVenda.escolhido) {
       clienteRodape.textContent = clienteDaVenda.escolhido.telefone ? `Cliente cadastrado · ${clienteDaVenda.escolhido.telefone}` : "Cliente cadastrado";
+      clienteRodape.hidden = false;
       return;
     }
     const termo = campoCliente.value;
@@ -1366,15 +1436,17 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
           : lista.length > 0
             ? "Toque no cliente ou siga com o nome digitado."
             : "Obrigatório na venda a prazo.";
+      clienteRodape.hidden = false;
       return;
     }
     clienteRodape.textContent = !termo.trim()
-      ? "Opcional. Sem cadastro, o nome vai só nesta venda."
+      ? ""
       : soNumero && lista.length === 0
         ? "Nenhum cliente com esse telefone. Digite o nome para vender avulsa."
         : lista.length > 0
           ? "Toque no cliente ou siga com o nome digitado (avulsa)."
           : "Sem cadastro: o nome vai só nesta venda.";
+    clienteRodape.hidden = !clienteRodape.textContent;
   }
 
   function desenharSugestoes() {
@@ -1607,7 +1679,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
           "Inserir link do recibo",
         ),
         h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/vendas/${encodeURIComponent(v.vendaId)}`, target: "_blank", rel: "noopener" }, "Abrir no Marcon"),
-        h("p", { class: "grupo-rodape" }, "Inserir coloca o link na conversa aberta. Quem envia é você."),
       ),
       h("div", {}, h("button", { class: "texto-marca", type: "button", on: { click: () => montar() } }, "Nova venda")),
     );
@@ -1667,7 +1738,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
           h("label", { class: "linha-seletor" }, h("span", {}, "Outros gastos (R$)"), outrosGastosInput),
           h("label", { class: "linha-seletor" }, h("span", {}, "Data da venda"), dataInput),
         ),
-        h("p", { class: "grupo-rodape" }, "Motoboy, embalagem, taxa. Sai do seu lucro e do caixa. O total do cliente não muda."),
       ),
       resumoGrupoEl,
       h("div", { class: "rodape-venda" }, erroEl, confirmar),
@@ -1742,7 +1812,6 @@ function telaPrincipal(sessao: Sessao) {
 
   let ultimo = 0;
   let timer: number | undefined;
-  const RODAPE_PRODUTOS = "Inserir coloca o texto na conversa aberta; Anexar abre a prévia com a foto. Quem envia é você.";
 
   // Busca vazia: os produtos da conta em ordem de nome, 30 por vez, com Mostrar mais
   let lista: ProdutoBusca[] = [];
@@ -1791,7 +1860,6 @@ function telaPrincipal(sessao: Sessao) {
       h("h2", { class: "grupo-titulo" }, lista.length === 1 ? "1 produto" : r.dados.temMais ? `Primeiros ${lista.length} produtos` : `${lista.length} produtos`),
       h("div", { class: "cartao" }, ...lista.map(itemProduto)),
       ...(mais ? [mais] : []),
-      h("p", { class: "grupo-rodape" }, RODAPE_PRODUTOS),
     );
   }
 
@@ -1816,7 +1884,6 @@ function telaPrincipal(sessao: Sessao) {
     resultados.replaceChildren(
       h("h2", { class: "grupo-titulo" }, titulo),
       h("div", { class: "cartao" }, ...r.dados.map(itemProduto)),
-      h("p", { class: "grupo-rodape" }, RODAPE_PRODUTOS),
     );
   }
   campo.addEventListener("input", () => {
@@ -2034,12 +2101,12 @@ function telaAjustes(aoVoltar: () => void) {
       "Perguntar antes de enviar áudio",
       a.perguntarAudio,
       (v) => gravarAjustes({ perguntarAudio: v }),
-      "Só no WhatsApp: mostra o nome da conversa e espera o seu Enviar. Desligado, o clique no áudio já manda a voz para a conversa aberta.",
+      "Mostra a conversa antes de mandar a voz.",
     );
-    const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }), "Os itens com coração, acima da caixa de mensagem.");
+    const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }));
     corpo.append(
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra), h("p", { class: "grupo-rodape" }, "Toque no coração de uma mensagem ou de um arquivo, aqui ou no Marcon, para ele ir para a barra. Sequência favorita fica em Só favoritos, aqui no painel.")),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra)),
     );
   });
   return corpo;

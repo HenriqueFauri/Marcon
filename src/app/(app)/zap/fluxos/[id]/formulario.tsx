@@ -220,7 +220,7 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
           <div className="flex flex-col gap-4">
             <Interruptor key={`s${no.id}`} name="salvos" padrao={d.salvos} titulo="Contatos salvos" onMudar={(v) => mudar({ salvos: v })} />
             <Interruptor key={`n${no.id}`} name="naoSalvos" padrao={d.naoSalvos} titulo="Contatos não salvos" onMudar={(v) => mudar({ naoSalvos: v })} />
-            <Interruptor key={`g${no.id}`} name="grupos" padrao={d.grupos} titulo="Grupos" ajuda="Desligado, o fluxo nunca responde em grupo. Status e listas de transmissão, nunca." onMudar={(v) => mudar({ grupos: v })} />
+            <Interruptor key={`g${no.id}`} name="grupos" padrao={d.grupos} titulo="Grupos" ajuda="Status e listas de transmissão ficam sempre de fora." onMudar={(v) => mudar({ grupos: v })} />
           </div>
           <div className="flex flex-col gap-2">
             <span className={rotulo}>Dias</span>
@@ -268,7 +268,7 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
           />
           <Duracao key={`a${no.id}${d.modo}`} titulo={d.modo === "fixo" ? "Esperar" : "De"} segundos={d.segundos} min={1} max={ESPERA_MAX_S} onMudar={(s) => mudar({ segundos: s })} />
           {d.modo === "aleatorio" && <Duracao key={`b${no.id}`} titulo="Até" segundos={d.ate} min={1} max={ESPERA_MAX_S} onMudar={(s) => mudar({ ate: s })} />}
-          <span className="text-[13px] leading-snug text-ink-muted">Até 24 horas. Com o WhatsApp Web fechado mais de 15 minutos depois do fim da espera, o fluxo encerra sem enviar.</span>
+          <span className="text-[13px] leading-snug text-ink-muted">Até 24 horas.</span>
         </div>
       );
     }
@@ -315,7 +315,7 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
             opcoes={Array.from({ length: LIMITE_CAMINHOS - MIN_CAMINHOS + 1 }, (_, i) => ({ valor: String(i + MIN_CAMINHOS), label: String(i + MIN_CAMINHOS) }))}
             onMudar={(v) => mudar({ caminhos: Number(v) })}
           />
-          <span className="text-[13px] leading-snug text-ink-muted">Cada conversa vai por um dos caminhos, sorteado com a mesma chance.</span>
+          <span className="text-[13px] leading-snug text-ink-muted">Sorteio com a mesma chance para cada caminho.</span>
         </div>
       );
     case "texto":

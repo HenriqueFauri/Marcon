@@ -123,7 +123,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
             </Quadro>
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] text-ink">Mensagem</span>
-              <span className="block text-[13px] text-ink-muted">Texto pronto para a conversa</span>
             </span>
           </button>
           <button
@@ -136,7 +135,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
             </Quadro>
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] text-ink">Arquivo</span>
-              <span className="block text-[13px] text-ink-muted">Foto, vídeo, documento ou áudio</span>
             </span>
           </button>
           <button
@@ -149,7 +147,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
             </Quadro>
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] text-ink">Sequência</span>
-              <span className="block text-[13px] text-ink-muted">Vários passos em ordem</span>
             </span>
           </button>
         </Grupo>
@@ -354,7 +351,7 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
       {modal}
       <div className="flex flex-col gap-7">
         {avisosLimite.length > 0 && (
-          <Grupo semPadding rodape="Apague o que não usa para abrir espaço.">
+          <Grupo semPadding>
             {avisosLimite.map((av) => (
               <p key={av} className="border-t border-line px-4 py-3 text-[15px] text-warning first:border-t-0">
                 {av}
@@ -423,10 +420,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
             )}
           </div>
         )}
-
-        <p className="px-4 text-[13px] leading-snug text-ink-muted">
-          O coração põe mensagens e arquivos na barra acima da conversa. Fora os fluxos ligados, quem envia é você.
-        </p>
       </div>
     </>
   );

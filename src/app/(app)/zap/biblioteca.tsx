@@ -52,7 +52,7 @@ const CONFIG: Record<
     varios: "áudios",
     novo: "Novo áudio",
     vazio: "Nenhum áudio ainda",
-    frase: "Suba áudios já gravados (M4A, MP3, OGG). Na extensão, o áudio vai como mensagem de voz depois de você confirmar a conversa.",
+    frase: `M4A, MP3 ou OGG, até ${formatarTamanho(LIMITE_ARQUIVO)}.`,
     busca: "Buscar áudio",
   },
   fotos: {
@@ -63,7 +63,7 @@ const CONFIG: Record<
     varios: "arquivos",
     novo: "Nova foto ou vídeo",
     vazio: "Nenhuma foto ou vídeo ainda",
-    frase: `Catálogo, tabela de medidas, vídeo do produto. Foto até ${formatarTamanho(LIMITE_ARQUIVO)} e vídeo MP4 até ${formatarTamanho(LIMITE_VIDEO)}. Na extensão, abre a prévia do WhatsApp.`,
+    frase: `Foto até ${formatarTamanho(LIMITE_ARQUIVO)}. Vídeo MP4 até ${formatarTamanho(LIMITE_VIDEO)}.`,
     busca: "Buscar foto ou vídeo",
   },
   documentos: {
@@ -74,7 +74,7 @@ const CONFIG: Record<
     varios: "documentos",
     novo: "Novo documento",
     vazio: "Nenhum documento ainda",
-    frase: "PDF, Word, Excel, PowerPoint, CSV ou TXT. Na extensão, abre a prévia do WhatsApp com o nome que você der.",
+    frase: `PDF, Word, Excel, PowerPoint, CSV ou TXT, até ${formatarTamanho(LIMITE_ARQUIVO)}.`,
     busca: "Buscar documento",
   },
 };
@@ -83,12 +83,6 @@ const CONFIG_TODOS = {
   tipos: ["imagem", "video", "audio", "documento"] as TipoMidia[],
   aceita: `${ACEITA_AUDIO},${ACEITA_IMAGEM_VIDEO},${ACEITA_DOCUMENTO}`,
   frase: `Foto, documento ou áudio até ${formatarTamanho(LIMITE_ARQUIVO)}. Vídeo MP4 até ${formatarTamanho(LIMITE_VIDEO)}.`,
-};
-
-const RODAPE_EXTENSAO: Record<Secao, string> = {
-  audios: "Na extensão do WhatsApp Web, o áudio vai como mensagem de voz, depois de você confirmar o nome da conversa.",
-  fotos: "Na extensão do WhatsApp Web, um clique abre a prévia do WhatsApp. Quem envia é você.",
-  documentos: "Na extensão do WhatsApp Web, um clique abre a prévia do WhatsApp. O documento chega com o nome dele.",
 };
 
 interface Props {
@@ -212,7 +206,7 @@ export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta,
     );
   }
 
-  const rodape = `${formatarTamanho(usados)} de ${formatarTamanho(LIMITE_CONTA)} usados na conta. ${RODAPE_EXTENSAO[secao]}`;
+  const rodape = `${formatarTamanho(usados)} de ${formatarTamanho(LIMITE_CONTA)} usados na conta.`;
 
   return (
     <>
@@ -390,11 +384,11 @@ export function NovoArquivo({ secao, fechar, onSujo }: { secao: SecaoArquivo; fe
           Trocar arquivo
         </button>
       </Grupo>
-      <Grupo rodape={tipo === "documento" ? "O documento chega na conversa com este nome." : undefined}>
+      <Grupo rodape={tipo === "documento" ? "O cliente vê este nome." : undefined}>
         <Field label="Nome">
           <input name="titulo" required autoFocus maxLength={LIMITE_TITULO_MIDIA} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={inputClass} />
         </Field>
-        <Interruptor name="favorito" padrao={false} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+        <Interruptor name="favorito" padrao={false} onMudar={setFavorito} titulo="Favorito" />
       </Grupo>
       <RodapeDoEditor salvando={enviando} />
     </form>
@@ -442,12 +436,12 @@ export function EditorArquivo({ midia, respostas, fechar, onSujo }: { midia: Mid
       <Grupo rodape={detalheDaMidia(midia)}>
         {link.carregando ? <div className="h-12 animate-pulse rounded-2xl bg-fill motion-reduce:animate-none" aria-label="Carregando" /> : <Previa tipo={midia.tipo} url={link.url} nome={midia.nome_arquivo} tamanho={midia.tamanho} />}
       </Grupo>
-      <Grupo rodape={midia.tipo === "documento" ? "O documento chega na conversa com este nome." : undefined}>
+      <Grupo rodape={midia.tipo === "documento" ? "O cliente vê este nome." : undefined}>
         <Field label="Nome">
           <input name="titulo" required maxLength={LIMITE_TITULO_MIDIA} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={inputClass} />
         </Field>
         {respostas.length > 0 && (
-          <Field label="Mensagem junto" hint="Opcional. Na extensão, o arquivo aparece junto da mensagem.">
+          <Field label="Mensagem junto">
             <select name="resposta_id" value={respostaId} onChange={(e) => setRespostaId(e.target.value)} className={inputClass}>
               <option value="">Nenhuma</option>
               {respostas.map((r) => (
@@ -458,7 +452,7 @@ export function EditorArquivo({ midia, respostas, fechar, onSujo }: { midia: Mid
             </select>
           </Field>
         )}
-        <Interruptor name="favorito" padrao={!!midia.favorito} onMudar={setFavorito} titulo="Favorito" ajuda="Aparece na barra acima da caixa do WhatsApp." />
+        <Interruptor name="favorito" padrao={!!midia.favorito} onMudar={setFavorito} titulo="Favorito" />
       </Grupo>
       <RodapeDoEditor
         salvando={salvar.isPending}
