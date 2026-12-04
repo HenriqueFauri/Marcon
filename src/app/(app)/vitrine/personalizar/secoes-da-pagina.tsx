@@ -60,6 +60,10 @@ export function SecoesDaPagina({
     atual.current = { pagina, onMudar };
   });
 
+  // se a lista sair da tela no meio de um arraste, os eventos da janela saem junto
+  const encerrar = useRef<(() => void) | null>(null);
+  useEffect(() => () => encerrar.current?.(), []);
+
   function levar(secao: SecaoMovel, para: number) {
     const { pagina: p, onMudar: mudar } = atual.current;
     let ordem = p.ordem;
@@ -75,8 +79,11 @@ export function SecoesDaPagina({
   function arrastar(e: PointerEvent, secao: SecaoMovel) {
     if (e.button !== 0) return;
     e.preventDefault();
+    encerrar.current?.();
+    const dedo = e.pointerId; // um segundo dedo na tela não interfere
     setArrastando(secao);
     const mover = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== dedo) return;
       const linhas = [...(lista.current?.querySelectorAll<HTMLElement>("[data-movel]") ?? [])];
       const de = linhas.findIndex((l) => l.dataset.movel === secao);
       // só troca depois de passar do meio da vizinha: linhas de alturas diferentes não ficam pulando
@@ -89,7 +96,9 @@ export function SecoesDaPagina({
       }, de);
       if (para !== de) levar(secao, para);
     };
-    const soltar = () => {
+    const soltar = (ev?: globalThis.PointerEvent) => {
+      if (ev && ev.pointerId !== dedo) return;
+      encerrar.current = null;
       setArrastando(null);
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);
@@ -98,6 +107,7 @@ export function SecoesDaPagina({
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
     window.addEventListener("pointercancel", soltar);
+    encerrar.current = () => soltar();
   }
 
   function teclado(e: KeyboardEvent, secao: SecaoMovel, posicao: number) {
@@ -248,6 +258,17 @@ export function SecoesDaPagina({
                 {[3, 9, 15].map((y) => [3, 9].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.6" />))}
               </svg>
             </button>
+          )}
+          {/* para leitor de tela no toque, onde arrastar não funciona */}
+          {posicao !== null && (
+            <span className="sr-only">
+              <button type="button" tabIndex={-1} disabled={posicao === 0} onClick={() => levar(secao as SecaoMovel, posicao - 1)}>
+                Subir {nome}
+              </button>
+              <button type="button" tabIndex={-1} disabled={posicao === pagina.ordem.length - 1} onClick={() => levar(secao as SecaoMovel, posicao + 1)}>
+                Descer {nome}
+              </button>
+            </span>
           )}
           {conteudo[secao] ? (
             <button
