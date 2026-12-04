@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Modal } from "@/components/modal";
-import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconPlus, IconSearch, IconX } from "@/components/icons";
 import { formatBRL } from "@/lib/format";
 import {
   calcularParcela,
@@ -30,6 +30,8 @@ import {
 } from "@/lib/vitrine";
 import { normalizarPagina, type Pagina, type SecaoMovel } from "@/lib/vitrine-pagina";
 import { Diferenciais, SobreALoja } from "./secoes";
+import { classeDaFonte } from "@/lib/vitrine-fontes";
+import { VARIAVEIS_DE_FONTE } from "../fontes";
 import { registrarEvento, registrarPedido, validarCupom } from "./actions";
 
 // o carrinho guarda só a chave e a quantidade: nome, preço e foto vêm sempre da loja atual,
@@ -347,10 +349,10 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   const parcelamento = useMemo(() => normalizarParcelamento(loja.parcelamento), [loja.parcelamento]);
   // só 1x não é parcelamento: não anuncia
   const maiorParcela = parcelamento.findLast((i) => i.parcelas > 1) ?? null;
-  const classeFonte = loja.fonte === "serif" ? "font-serif" : loja.fonte === "mono" ? "font-mono" : "";
+  const classeFonte = classeDaFonte(loja.fonte);
   const raioCartao = loja.estilo_cartao === "quadrado" ? "rounded-md" : loja.estilo_cartao === "suave" ? "rounded-3xl" : "rounded-2xl";
   const classeGrade =
-    loja.colunas_celular === 1 ? "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" : "mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3";
+    loja.colunas_celular === 1 ? "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4" : "mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4";
   const temApresentacao = Boolean(loja.apresentacao_titulo || loja.apresentacao_texto);
   const pagina = useMemo(() => normalizarPagina(loja.pagina), [loja.pagina]);
   const completa = pagina.modelo === "completa";
@@ -434,11 +436,12 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                 type="button"
                 onClick={() => setCategoria(c)}
                 aria-pressed={ativo}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition active:scale-95 ${
                   ativo ? "bg-[var(--loja)] text-[var(--loja-texto)]" : "bg-fill text-ink-2 hover:bg-fill-strong"
                 }`}
               >
                 {c ?? "Todos"}
+                <span className="ml-1.5 text-[12px] tabular-nums opacity-60">{c ? produtos.filter((p) => p.categoria === c).length : produtos.length}</span>
               </button>
             );
           })}
@@ -450,12 +453,12 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
 
   const secaoDeDestaques = (itensDestaque: VitrineProduto[]) =>
     itensDestaque.length > 0 && (
-      <section className="mt-4" aria-label="Destaques">
+      <section className="revela mt-4" aria-label="Destaques">
         <h2 className="mb-2.5 text-[15px] font-semibold">Destaques</h2>
-        <ul className={`-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 ${SEM_BARRA}`}>
+        <ul className={`-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:gap-4 ${SEM_BARRA}`}>
           {itensDestaque.map((p) => (
-            <li key={p.id} className="w-[42%] max-w-48 shrink-0">
-              <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
+            <li key={p.id} className="w-[44%] max-w-56 shrink-0 snap-start sm:w-56">
+              <CartaoDoProduto produto={p} onAbrir={abrir} onAdicionar={adicionar} parcelaMax={maiorParcela} raio={raioCartao} />
             </li>
           ))}
         </ul>
@@ -501,7 +504,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
         <ul className={classeGrade}>
           {visiveis.map((p) => (
             <li key={p.id}>
-              <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
+              <CartaoDoProduto produto={p} onAbrir={abrir} onAdicionar={adicionar} parcelaMax={maiorParcela} raio={raioCartao} />
             </li>
           ))}
         </ul>
@@ -525,7 +528,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   };
 
   return (
-    <div style={estilo} className={`min-h-dvh bg-canvas text-ink ${classeFonte}`}>
+    <div data-loja style={estilo} className={`min-h-dvh bg-canvas text-ink ${VARIAVEIS_DE_FONTE} ${classeFonte}`}>
       {loja.anuncio && (
         <p className="bg-[var(--loja-faixa)] px-4 py-2 text-center text-[13px] font-medium text-[var(--loja-faixa-texto)]">{loja.anuncio}</p>
       )}
@@ -533,7 +536,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
         <>
           {/* topo fixo: loja, busca e WhatsApp sempre à mão */}
           <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur-xl">
-            <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
               <LogoDaLoja url={loja.logoUrl} nome={nomeLoja} />
               <NomeNoTopo className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight sm:max-w-48 sm:flex-none">{nomeLoja}</NomeNoTopo>
               {produtos.length > 0 && <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">{campoDeBusca}</div>}
@@ -555,12 +558,12 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           </header>
           {comCapa && <CapaDaLoja loja={loja} banner={vitrine.banner} temProdutos={produtos.length > 0} whatsapp={linkDuvida} />}
           {/* sem capa, a frase de boas vindas continua visível */}
-          {!comCapa && loja.boas_vindas && <p className="mx-auto max-w-3xl px-4 pt-4 text-[13px] leading-snug text-ink-muted">{loja.boas_vindas}</p>}
+          {!comCapa && loja.boas_vindas && <p className="mx-auto max-w-5xl px-4 pt-4 text-[13px] leading-snug text-ink-muted">{loja.boas_vindas}</p>}
         </>
       ) : (
         <>
           <header className="border-b border-line bg-surface">
-            <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
+            <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-4">
               {loja.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={loja.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-line object-cover" />
@@ -590,7 +593,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           {vitrine.banner && <BannerDaLoja key={vitrine.banner.urls.join()} banner={vitrine.banner} />}
 
           {temApresentacao && (
-            <section className="mx-auto max-w-3xl px-4 pt-4" aria-label="Apresentação da loja">
+            <section className="mx-auto max-w-5xl px-4 pt-4" aria-label="Apresentação da loja">
               <div className="hairline rounded-3xl bg-surface p-5 sm:p-6">
                 {loja.apresentacao_titulo && <h2 className="text-lg font-bold tracking-tight sm:text-xl">{loja.apresentacao_titulo}</h2>}
                 {loja.apresentacao_texto && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-2">{loja.apresentacao_texto}</p>}
@@ -621,7 +624,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
         </>
       )}
 
-      <main className="mx-auto max-w-3xl px-4 pb-36 pt-2">
+      <main className="mx-auto max-w-5xl px-4 pb-36 pt-2">
         {completa ? (
           pagina.ordem.map((secao) =>
             secao !== "produtos" && pagina.ocultas.includes(secao) ? null : <Fragment key={secao}>{blocoDaPagina[secao]()}</Fragment>,
@@ -636,7 +639,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           </>
         )}
 
-        <section id="contato" className="mt-12 scroll-mt-4" aria-label="Contato e pagamento">
+        <section id="contato" className="revela mt-12 scroll-mt-32 sm:scroll-mt-20" aria-label="Contato e pagamento">
           <div className="hairline grid gap-5 rounded-3xl bg-surface p-5 sm:grid-cols-2 sm:p-6">
             <div className="space-y-3">
               <h2 className="text-[15px] font-semibold">Contato e atendimento</h2>
@@ -656,8 +659,10 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                     href={r.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-fill px-4 py-2 text-[13px] font-semibold text-ink transition hover:bg-fill-strong"
+                    aria-label={r.nome}
+                    className="inline-flex items-center gap-2 rounded-full bg-fill py-2 pl-3 pr-4 text-[13px] font-semibold text-ink transition hover:bg-fill-strong active:scale-95"
                   >
+                    <IconeDaRede rede={r.rede} />
                     {r.rotulo}
                   </a>
                 ))}
@@ -722,17 +727,17 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
       {aviso && (
         <p
           role="status"
-          className="fixed inset-x-0 bottom-24 z-20 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas shadow-lg"
+          className="entra fixed inset-x-0 bottom-24 z-30 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas shadow-lg"
         >
           {aviso}
         </p>
       )}
 
       {quantidadeTotal > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <div className="sobe fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur">
+          <div className="mx-auto flex max-w-5xl items-center gap-3">
             <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold tabular-nums">{formatBRL(subtotal)}</p>
+              <p key={subtotal} className="entra w-fit text-[17px] font-semibold tabular-nums">{formatBRL(subtotal)}</p>
               <p className="text-xs text-ink-muted">
                 {quantidadeTotal} {quantidadeTotal === 1 ? "item" : "itens"} no pedido
               </p>
@@ -1024,9 +1029,9 @@ function IconeWhatsapp() {
   );
 }
 
-function IconeInstagram() {
+function IconeInstagram({ tamanho = 24 }: { tamanho?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
@@ -1130,10 +1135,25 @@ function LogoDaLoja({ url, nome }: { url: string | null; nome: string }) {
 
 function redesDaLoja(instagram: string | null, pagina: Pagina) {
   return [
-    ...(instagram ? [{ href: `https://instagram.com/${instagram}`, rotulo: `@${instagram}` }] : []),
-    ...(pagina.facebook ? [{ href: `https://facebook.com/${pagina.facebook}`, rotulo: "Facebook" }] : []),
-    ...(pagina.tiktok ? [{ href: `https://tiktok.com/@${pagina.tiktok}`, rotulo: "TikTok" }] : []),
+    ...(instagram ? [{ rede: "instagram" as const, href: `https://instagram.com/${instagram}`, rotulo: `@${instagram}`, nome: `Instagram, @${instagram}` }] : []),
+    ...(pagina.facebook ? [{ rede: "facebook" as const, href: `https://facebook.com/${pagina.facebook}`, rotulo: "Facebook", nome: "Facebook" }] : []),
+    ...(pagina.tiktok ? [{ rede: "tiktok" as const, href: `https://tiktok.com/@${pagina.tiktok}`, rotulo: "TikTok", nome: "TikTok" }] : []),
   ];
+}
+
+function IconeDaRede({ rede }: { rede: "instagram" | "facebook" | "tiktok" }) {
+  if (rede === "instagram") return <IconeInstagram tamanho={17} />;
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+      <path
+        d={
+          rede === "facebook"
+            ? "M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.6-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"
+            : "M16.6 5.8A4.5 4.5 0 0 1 15.5 3h-3.3v12.4a2.6 2.6 0 1 1-2.6-2.7c.3 0 .5 0 .8.1V9.4a6 6 0 0 0-.8 0 5.9 5.9 0 1 0 5.9 5.9V9a7.6 7.6 0 0 0 4.4 1.4V7.1c-1.2 0-2.4-.5-3.3-1.3Z"
+        }
+      />
+    </svg>
+  );
 }
 
 function Carrossel({ urls, formato }: { urls: string[]; formato: string }) {
@@ -1175,12 +1195,20 @@ function CapaDaLoja({
   // só o que o dono vê nos campos da capa: texto do banner não entra escondido
   const proprio = loja.apresentacao_titulo || null;
   const frase = loja.apresentacao_texto || loja.boas_vindas;
+  const comImagem = !!banner && banner.urls.length > 0;
   return (
-    <section id="capa" className="mx-auto max-w-3xl px-4 pt-4" aria-label="Capa da loja">
-      <div className="overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)]">
-        {banner && banner.urls.length > 0 && <Carrossel key={banner.urls.join()} urls={banner.urls} formato="aspect-[5/3] sm:aspect-[5/2]" />}
-        <div className="flex flex-col items-center gap-3 px-5 py-7 text-center sm:py-9">
-          <h1 className="text-balance break-words text-[28px] font-bold leading-tight tracking-tight">{proprio ?? nome}</h1>
+    <section id="capa" className="mx-auto max-w-5xl px-4 pt-4" aria-label="Capa da loja">
+      <div className={`overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)] ${comImagem ? "lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]" : ""}`}>
+        {comImagem && (
+          // no computador a imagem ocupa a coluna inteira, ao lado do texto
+          <div className="relative lg:min-h-96">
+            <div className="lg:absolute lg:inset-0 lg:[&>div]:h-full lg:[&_.snap-x]:h-full">
+              <Carrossel key={banner!.urls.join()} urls={banner!.urls} formato="aspect-[5/3] sm:aspect-[5/2] lg:aspect-auto lg:h-full" />
+            </div>
+          </div>
+        )}
+        <div className={`flex flex-col items-center justify-center gap-3 px-5 py-7 text-center sm:py-9 ${comImagem ? "lg:items-start lg:px-9 lg:text-left" : "lg:py-16"}`}>
+          <h1 className="text-balance break-words text-[28px] font-bold leading-tight tracking-tight sm:text-[34px]">{proprio ?? nome}</h1>
           {frase && <p className="max-w-md whitespace-pre-line break-words text-[15px] leading-relaxed opacity-90">{frase}</p>}
           <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             {temProdutos && (
@@ -1209,7 +1237,7 @@ function BannerDaLoja({ banner }: { banner: NonNullable<Vitrine["banner"]> }) {
   const temTexto = !!(banner.titulo || banner.subtitulo || banner.botao);
   if (banner.urls.length === 0 && !temTexto) return null;
   return (
-    <section className="mx-auto max-w-3xl px-4 pt-4" aria-label="Destaque da loja">
+    <section className="mx-auto max-w-5xl px-4 pt-4" aria-label="Destaque da loja">
       <div className="overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)]">
         {banner.urls.length > 0 && (
           <div className="relative">
@@ -1266,34 +1294,49 @@ function SemFoto({ nome }: { nome: string }) {
 function CartaoDoProduto({
   produto: p,
   onAbrir,
+  onAdicionar,
   parcelaMax = null,
   raio = "rounded-2xl",
 }: {
   produto: VitrineProduto;
   onAbrir: (p: VitrineProduto) => void;
+  onAdicionar: (p: VitrineProduto, variacao: VitrineVariacao | null, quantidade: number) => void;
   parcelaMax?: TaxaParcela | null;
   raio?: string;
 }) {
-  const foto = fotosDe(p, null)[0];
+  const [foto, outra] = fotosDe(p, null);
+  // sem opções para escolher, dá para pôr no pedido direto da lista
+  const direto = !p.tem_variacoes && !p.esgotado;
   const { menor, varia } = precoInicial(p);
   const ultimas = p.esgotado ? null : (p.ultimas ?? p.variacoes.find((v) => v.ultimas)?.ultimas ?? null);
   return (
+    <div className="group relative h-full transition duration-300 motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-1">
     <button
       type="button"
       onClick={() => onAbrir(p)}
-      className={`hairline block h-full w-full overflow-hidden ${raio} bg-surface text-left transition hover:shadow-md active:scale-[0.99]`}
+      className={`hairline flex h-full w-full flex-col overflow-hidden ${raio} bg-surface text-left transition group-hover:shadow-lg active:scale-[0.99]`}
     >
-      <div className="relative aspect-square bg-fill">
+      <div className="relative aspect-square w-full overflow-hidden bg-fill">
         {foto ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={foto.url}
             alt={p.nome}
             loading="lazy"
-            className={`h-full w-full object-cover ${p.esgotado ? "opacity-50 grayscale" : ""}`}
+            className={`h-full w-full object-cover transition duration-500 motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105 ${p.esgotado ? "opacity-50 grayscale" : ""}`}
           />
         ) : (
           <SemFoto nome={p.nome} />
+        )}
+        {/* com mouse, passar por cima mostra a segunda foto */}
+        {outra && !p.esgotado && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={outra.url}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition duration-500 [@media(hover:hover)]:block [@media(hover:hover)]:group-hover:opacity-100"
+          />
         )}
         {p.esgotado && (
           <span className="absolute left-2 top-2 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white">Esgotado</span>
@@ -1304,7 +1347,7 @@ function CartaoDoProduto({
           </span>
         )}
       </div>
-      <div className="p-3">
+      <div className="w-full p-3">
         <p className="line-clamp-2 min-h-[2.5em] text-[13px] font-medium leading-snug">{p.nome}</p>
         <p className={`mt-1 text-[15px] font-semibold tabular-nums ${p.esgotado ? "text-ink-muted" : ""}`}>
           {varia && <span className="mr-1 text-[11px] font-normal text-ink-muted">a partir de</span>}
@@ -1317,6 +1360,19 @@ function CartaoDoProduto({
         )}
       </div>
     </button>
+      {direto && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
+          <button
+            type="button"
+            onClick={() => onAdicionar(p, null, 1)}
+            aria-label={`Adicionar ${p.nome} ao pedido`}
+            className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--loja-botao)] text-[var(--loja-botao-texto)] shadow-lg transition hover:brightness-110 active:scale-90"
+          >
+            <IconPlus width={20} height={20} />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
