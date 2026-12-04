@@ -23,6 +23,7 @@ import { Grupo, Interruptor, LinhaLink, Segmentado } from "../campos";
 import { EscolhaDeCores } from "./escolha-de-cores";
 import { PreviaAoVivo } from "./previa-ao-vivo";
 import { SecoesDaPagina } from "./secoes-da-pagina";
+import { SeletorDeFonte } from "./seletor-de-fonte";
 import { salvarPersonalizacao } from "../actions";
 
 export interface PersonalizacaoVitrine {
@@ -197,6 +198,7 @@ export function PersonalizacaoForm({
           <SecoesDaPagina
             pagina={pagina}
             onMudar={setPagina}
+            imagensNaCapa={bannerUrls.length}
             camposDaCapa={
               <>
                 <p className="text-[13px] leading-snug text-ink-muted">Até 3 imagens. Sem imagem, a capa usa a cor de destaque.</p>
@@ -217,17 +219,7 @@ export function PersonalizacaoForm({
         <Grupo titulo="Identidade visual">
           <div>
             <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Fonte da loja</p>
-            <Segmentado
-              name="fonte"
-              rotulo="Fonte da loja"
-              valor={fonte}
-              onMudar={setFonte}
-              opcoes={[
-                { valor: "padrao", label: "Moderna" },
-                { valor: "serif", label: "Editorial" },
-                { valor: "mono", label: "Técnica" },
-              ]}
-            />
+            <SeletorDeFonte valor={fonte} onMudar={setFonte} />
           </div>
           <div>
             <p className="mb-1.5 text-[13px] font-medium text-ink-muted">Cantos dos cartões</p>
