@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { coresDaLoja } from "@/lib/vitrine";
+import { normalizarPagina } from "@/lib/vitrine-pagina";
 import { Card, btnPrimary } from "@/components/ui";
 import { BannerImagens } from "../banner-imagens";
 import { PersonalizacaoForm } from "./personalizacao-form";
@@ -60,6 +61,7 @@ export default async function VitrinePersonalizarPage() {
         apresentacaoTitulo: vitrine.apresentacao_titulo ?? "",
         apresentacaoTexto: vitrine.apresentacao_texto ?? "",
         horarioAtendimento: vitrine.horario_atendimento ?? "",
+        pagina: normalizarPagina(vitrine.pagina),
       }}
       temEndereco={!!(meta.empresa_endereco as string | undefined)}
       bannerImagens={<BannerImagens imagens={imagens} habilitado />}

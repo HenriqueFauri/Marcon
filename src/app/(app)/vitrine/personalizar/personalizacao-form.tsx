@@ -17,10 +17,12 @@ import {
   type EstiloCartao,
   type FonteVitrine,
 } from "@/lib/vitrine";
+import type { ModeloPagina, Pagina } from "@/lib/vitrine-pagina";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
 import { Grupo, Interruptor, LinhaLink, Segmentado } from "../campos";
 import { EscolhaDeCores } from "./escolha-de-cores";
 import { PreviaAoVivo } from "./previa-ao-vivo";
+import { SecoesDaPagina } from "./secoes-da-pagina";
 import { salvarPersonalizacao } from "../actions";
 
 export interface PersonalizacaoVitrine {
@@ -39,6 +41,7 @@ export interface PersonalizacaoVitrine {
   apresentacaoTitulo: string;
   apresentacaoTexto: string;
   horarioAtendimento: string;
+  pagina: Pagina;
 }
 
 export function PersonalizacaoForm({
@@ -66,6 +69,8 @@ export function PersonalizacaoForm({
   const [apresentacaoTitulo, setApresentacaoTitulo] = useState(config.apresentacaoTitulo);
   const [apresentacaoTexto, setApresentacaoTexto] = useState(config.apresentacaoTexto);
   const [horarioAtendimento, setHorarioAtendimento] = useState(config.horarioAtendimento);
+  const [pagina, setPagina] = useState(config.pagina);
+  const completa = pagina.modelo === "completa";
   const dadosDaPrevia = useMemo<DadosDaPrevia>(
     () => ({
       cores,
@@ -78,6 +83,7 @@ export function PersonalizacaoForm({
       apresentacaoTitulo,
       apresentacaoTexto,
       horarioAtendimento,
+      pagina,
       banner: {
         urls: bannerUrls,
         titulo: bannerTitulo.trim() || null,
@@ -96,11 +102,50 @@ export function PersonalizacaoForm({
       apresentacaoTitulo,
       apresentacaoTexto,
       horarioAtendimento,
+      pagina,
       bannerUrls,
       bannerTitulo,
       bannerSubtitulo,
       bannerBotao,
     ],
+  );
+
+  const campoDoBotao = (
+    <Field label="Texto do botão" hint="Leva o cliente aos produtos. Vazio = sem botão.">
+      <input
+        name="banner_botao"
+        value={bannerBotao}
+        onChange={(e) => setBannerBotao(e.target.value)}
+        maxLength={BANNER_BOTAO_MAX}
+        placeholder="Ver produtos"
+        className={inputClass}
+      />
+    </Field>
+  );
+  const campoDoTitulo = (
+    <Field label="Título de apresentação" hint={`${apresentacaoTitulo.length}/${APRESENTACAO_TITULO_MAX}`}>
+      <input
+        name="apresentacao_titulo"
+        value={apresentacaoTitulo}
+        onChange={(e) => setApresentacaoTitulo(e.target.value)}
+        maxLength={APRESENTACAO_TITULO_MAX}
+        placeholder={bannerTitulo || "Produtos selecionados com entrega rápida"}
+        className={inputClass}
+      />
+    </Field>
+  );
+  const campoDaFrase = (
+    <Field label="Texto de apresentação" hint={`${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
+      <textarea
+        name="apresentacao_texto"
+        value={apresentacaoTexto}
+        onChange={(e) => setApresentacaoTexto(e.target.value)}
+        maxLength={APRESENTACAO_TEXTO_MAX}
+        rows={3}
+        placeholder="Atendimento direto no WhatsApp, garantia em todos os itens e pagamento facilitado."
+        className={inputClass}
+      />
+    </Field>
   );
 
   return (
@@ -116,6 +161,41 @@ export function PersonalizacaoForm({
         <Grupo titulo="Loja" semPadding rodape="O nome e o logo são os mesmos do app, em Configurações, Dados da empresa.">
           <LinhaLink href="/configuracoes" rotulo="Nome e logo" detalhe="Configurações" />
         </Grupo>
+
+        <input type="hidden" name="pagina" value={JSON.stringify(pagina)} />
+        <Grupo
+          titulo="Modelo da loja"
+          rodape={completa ? "Capa, seções na ordem que você escolher e rodapé completo." : "Banner, apresentação e a lista de produtos."}
+        >
+          <Segmentado<ModeloPagina>
+            rotulo="Modelo da loja"
+            valor={pagina.modelo}
+            onMudar={(modelo) => setPagina({ ...pagina, modelo })}
+            opcoes={[
+              { valor: "catalogo", label: "Só catálogo" },
+              { valor: "completa", label: "Página completa" },
+            ]}
+          />
+        </Grupo>
+
+        {completa && (
+          <SecoesDaPagina
+            pagina={pagina}
+            onMudar={setPagina}
+            camposDaCapa={
+              <>
+                <p className="text-[13px] leading-snug text-ink-muted">Até 3 imagens. Sem imagem, a capa usa a cor de destaque.</p>
+                {bannerImagens}
+                {campoDoTitulo}
+                {campoDaFrase}
+                {campoDoBotao}
+                {/* o título e o subtítulo do banner continuam salvos para quem voltar ao catálogo */}
+                <input type="hidden" name="banner_titulo" value={bannerTitulo} />
+                <input type="hidden" name="banner_subtitulo" value={bannerSubtitulo} />
+              </>
+            }
+          />
+        )}
 
         <EscolhaDeCores cores={cores} onMudar={setCores} />
 
@@ -186,66 +266,41 @@ export function PersonalizacaoForm({
           </Field>
         </Grupo>
 
-        <Grupo titulo="Banner" rodape="Até 3 imagens em carrossel. Sem imagem, o banner usa a cor de destaque.">
-          {bannerImagens}
-          <Field label="Título">
-            <input
-              name="banner_titulo"
-              value={bannerTitulo}
-              onChange={(e) => setBannerTitulo(e.target.value)}
-              maxLength={BANNER_TITULO_MAX}
-              placeholder="Novidades da semana"
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Subtítulo">
-            <input
-              name="banner_subtitulo"
-              value={bannerSubtitulo}
-              onChange={(e) => setBannerSubtitulo(e.target.value)}
-              maxLength={BANNER_SUBTITULO_MAX}
-              placeholder="Até 30% off em fones"
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Texto do botão" hint="Leva o cliente aos produtos. Vazio = sem botão.">
-            <input
-              name="banner_botao"
-              value={bannerBotao}
-              onChange={(e) => setBannerBotao(e.target.value)}
-              maxLength={BANNER_BOTAO_MAX}
-              placeholder="Ver produtos"
-              className={inputClass}
-            />
-          </Field>
-        </Grupo>
-
-        <Grupo
-          titulo="Apresentação inicial"
-          rodape="Aparece antes da lista de produtos para apresentar a sua loja, diferenciais e formas de contato."
-        >
-          <Field label="Título de apresentação" hint={`${apresentacaoTitulo.length}/${APRESENTACAO_TITULO_MAX}`}>
-            <input
-              name="apresentacao_titulo"
-              value={apresentacaoTitulo}
-              onChange={(e) => setApresentacaoTitulo(e.target.value)}
-              maxLength={APRESENTACAO_TITULO_MAX}
-              placeholder="Produtos selecionados com entrega rápida"
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Texto de apresentação" hint={`${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
-            <textarea
-              name="apresentacao_texto"
-              value={apresentacaoTexto}
-              onChange={(e) => setApresentacaoTexto(e.target.value)}
-              maxLength={APRESENTACAO_TEXTO_MAX}
-              rows={3}
-              placeholder="Atendimento direto no WhatsApp, garantia em todos os itens e pagamento facilitado."
-              className={inputClass}
-            />
-          </Field>
-        </Grupo>
+        {!completa && (
+          <div className="flex flex-col gap-7">
+            <Grupo titulo="Banner" rodape="Até 3 imagens em carrossel. Sem imagem, o banner usa a cor de destaque.">
+              {bannerImagens}
+              <Field label="Título">
+                <input
+                  name="banner_titulo"
+                  value={bannerTitulo}
+                  onChange={(e) => setBannerTitulo(e.target.value)}
+                  maxLength={BANNER_TITULO_MAX}
+                  placeholder="Novidades da semana"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Subtítulo">
+                <input
+                  name="banner_subtitulo"
+                  value={bannerSubtitulo}
+                  onChange={(e) => setBannerSubtitulo(e.target.value)}
+                  maxLength={BANNER_SUBTITULO_MAX}
+                  placeholder="Até 30% off em fones"
+                  className={inputClass}
+                />
+              </Field>
+              {campoDoBotao}
+            </Grupo>
+            <Grupo
+              titulo="Apresentação inicial"
+              rodape="Aparece antes da lista de produtos para apresentar a sua loja, diferenciais e formas de contato."
+            >
+              {campoDoTitulo}
+              {campoDaFrase}
+            </Grupo>
+          </div>
+        )}
 
         <Grupo titulo="Produtos">
           <Interruptor
@@ -256,7 +311,7 @@ export function PersonalizacaoForm({
           />
         </Grupo>
 
-        <Grupo titulo="Contato e rodapé">
+        <Grupo titulo="Contato e rodapé" rodape="Aparece no fim da loja, com WhatsApp, pagamentos e entrega.">
           <Interruptor
             name="mostrar_endereco"
             padrao={config.mostrarEndereco}
@@ -287,6 +342,26 @@ export function PersonalizacaoForm({
                 autoCorrect="off"
               />
             </div>
+          </Field>
+          <Field label="Facebook">
+            <input
+              value={pagina.facebook}
+              onChange={(e) => setPagina({ ...pagina, facebook: e.target.value })}
+              placeholder="Nome de usuário da página"
+              className={inputClass}
+              autoCapitalize="none"
+              autoCorrect="off"
+            />
+          </Field>
+          <Field label="TikTok">
+            <input
+              value={pagina.tiktok}
+              onChange={(e) => setPagina({ ...pagina, tiktok: e.target.value })}
+              placeholder="sualoja"
+              className={inputClass}
+              autoCapitalize="none"
+              autoCorrect="off"
+            />
           </Field>
         </Grupo>
 

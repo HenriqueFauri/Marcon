@@ -58,6 +58,22 @@ export const VITRINE_EXEMPLO: Vitrine = {
     apresentacao_titulo: "Eletrônicos e utilidades com entrega rápida",
     apresentacao_texto: "Atendimento direto no WhatsApp, garantia em todos os produtos e parcelamento no cartão.",
     horario_atendimento: "Segunda a sexta, 9h às 18h",
+    pagina: {
+      modelo: "completa",
+      sobre: {
+        texto: "Vendemos eletrônicos e utilidades desde 2020. Você escolhe aqui e fecha o pedido no WhatsApp.",
+        regiao: "São Paulo, capital",
+        envio: "Motoboy no mesmo dia ou retirada no local.",
+        trocas: "Troca em até 7 dias. Garantia de 90 dias em eletrônicos.",
+      },
+      diferenciais: [
+        { titulo: "Entrega rápida", texto: "Pedidos até 14h saem no mesmo dia." },
+        { titulo: "Pagamento na entrega", texto: "Pague quando o produto chegar." },
+        { titulo: "Garantia", texto: "Todo produto é testado antes de sair." },
+      ],
+      facebook: "lojaexemplo",
+      tiktok: "lojaexemplo",
+    },
   },
   banner: {
     urls: [banner("Banner 1", "#0f766e"), banner("Banner 2", "#7c3aed")],

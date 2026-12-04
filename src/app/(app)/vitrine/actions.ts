@@ -32,6 +32,7 @@ import {
   normalizarParcelamento,
   normalizarWhatsapp,
 } from "@/lib/vitrine";
+import { normalizarPagina, usuarioDoFacebook, usuarioDoTiktok } from "@/lib/vitrine-pagina";
 
 // Configurações da loja: endereço, WhatsApp, no ar, entrega e frete. Cria a vitrine na primeira vez.
 export async function salvarConfiguracao(formData: FormData): Promise<ActionResult> {
@@ -123,6 +124,24 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
       return { ok: false, error: `O horário tem no máximo ${HORARIO_ATENDIMENTO_MAX} letras.` };
     if (instagram && !INSTAGRAM_REGEX.test(instagram)) return { ok: false, error: "Confira o usuário do Instagram." };
 
+    // sem o campo (tela aberta antes da atualização), a página salva fica como está
+    const paginaBruta = formData.get("pagina");
+    let pagina: ReturnType<typeof normalizarPagina> | undefined;
+    if (typeof paginaBruta === "string") {
+      let lida: unknown;
+      try {
+        lida = JSON.parse(paginaBruta);
+      } catch {
+        return { ok: false, error: "Não consegui ler as seções. Recarregue a tela." };
+      }
+      const redes = lida as { facebook?: unknown; tiktok?: unknown } | null;
+      if (typeof redes?.facebook === "string" && redes.facebook.trim() && !usuarioDoFacebook(redes.facebook))
+        return { ok: false, error: "Confira o usuário do Facebook." };
+      if (typeof redes?.tiktok === "string" && redes.tiktok.trim() && !usuarioDoTiktok(redes.tiktok))
+        return { ok: false, error: "Confira o usuário do TikTok." };
+      pagina = normalizarPagina(lida);
+    }
+
     const supabase = await createClient();
     const {
       data: { user },
@@ -132,6 +151,7 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
     const { data, error } = await supabase
       .from("vitrines")
       .update({
+        ...(pagina ? { pagina } : {}),
         cor,
         cor_botao: corBotao,
         cor_fundo: corFundo,
