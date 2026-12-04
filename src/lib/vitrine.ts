@@ -1,4 +1,5 @@
 import { formatBRL } from "@/lib/format";
+import { normalizarPagina, type Pagina } from "@/lib/vitrine-pagina";
 
 // Vitrine pública (função vitrine_publica, migrations 0025 e 0026): só o que o cliente deve ver.
 // Sem imports de servidor: a tela de configuração e o carrinho também usam (a busca fica em vitrine-servidor.ts).
@@ -286,6 +287,7 @@ export interface VitrineBruta {
     apresentacao_titulo?: string | null;
     apresentacao_texto?: string | null;
     horario_atendimento?: string | null;
+    pagina?: unknown; // ler sempre com normalizarPagina
   };
   produtos: VitrineProdutoBruto[];
 }
@@ -431,6 +433,7 @@ export interface DadosDaPrevia {
   apresentacaoTitulo: string;
   apresentacaoTexto: string;
   horarioAtendimento: string;
+  pagina: Pagina; // como está no formulário, ainda sem normalizar
   banner: Banner;
 }
 
@@ -454,6 +457,7 @@ export function aplicarPrevia(vitrine: Vitrine, d: DadosDaPrevia): Vitrine {
       apresentacao_titulo: d.apresentacaoTitulo.trim() || null,
       apresentacao_texto: d.apresentacaoTexto.trim() || null,
       horario_atendimento: d.horarioAtendimento.trim() || null,
+      pagina: normalizarPagina(d.pagina),
     },
     banner: d.banner,
   };
