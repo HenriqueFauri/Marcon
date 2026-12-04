@@ -5,7 +5,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 ## Princípios
 
 1. **Ajustes do iPhone, não painel web.** Conteúdo em grupos brancos de cantos bem arredondados sobre o fundo cinza-gelo, com título de seção pequeno em maiúsculas por cima (`text-[13px] uppercase text-ink-muted`, `px-4`).
-2. **Pouco texto.** Sem frase explicativa embaixo do título da página ("sobrancelha"): o `PageHeader` só recebe `description` quando ela é um dado (nome do cliente, categoria do produto). Explicação curta, quando precisar, vai no rodapé do grupo (`text-[13px] text-ink-muted`, `px-4`) ou dentro do cartão.
+2. **Pouco texto.** Sem frase explicativa embaixo do título da página ("sobrancelha"): o `PageHeader` só recebe `description` quando ela é um dado (nome do cliente, categoria do produto). Explicação curta, quando precisar, vai no rodapé do grupo (`text-[13px] text-ink-muted`, `px-4`) ou dentro do cartão. Rodapé, ajuda e dica só com dado (cota, limite, contagem, estado, erro), com consequência que não aparece na tela e evita erro (o que o cliente vê, dinheiro, apagar) ou com gesto que não dá para adivinhar. Proibido: dizer o que o botão faz, repetir "quem envia é você", contar onde fica outra função, listar exemplos óbvios e frase de vazio com mais de uma linha. Teste: tirando o texto, o dono ainda sabe o que acontece? Então sai.
 3. **Uma cor de marca.** Terracota só como preenchimento (botão principal, ícone de destaque); como texto, `text-brand-text`. Verde, amarelo e vermelho só para estado (positivo, aviso, perigo), e nunca só pela cor.
 4. **Celular primeiro.** Testar em 390 px de largura antes de considerar pronto: nada pode passar da largura nem cortar texto importante.
 
@@ -27,6 +27,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
+| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim | `extensao/src/painel.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
 
@@ -109,6 +110,7 @@ Use sempre a palavra da esquerda.
 - [ ] Filtros segmentados, listas no celular, destrutivo no fim
 - [ ] Tema escuro conferido (tokens, nunca cor fixa)
 - [ ] Sem travessão nem hífen como pausa nos textos
+- [ ] Cada rodapé, ajuda e dica passa no teste do "Pouco texto" (dado, consequência ou gesto)
 
 ## Carregamento
 

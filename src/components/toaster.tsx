@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAlert, IconCheck, IconX } from "./icons";
 
 type ToastTipo = "success" | "error";
@@ -22,6 +22,20 @@ const ToastContext = createContext<ToastApi | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const proximoId = useRef(0);
+  const camada = useRef<HTMLDivElement>(null);
+
+  // Os avisos ficam na camada de cima do navegador (popover): com uma janela aberta (dialog modal),
+  // z-index não passa por cima dela e o aviso ficava escondido. Reabrir põe o aviso acima da janela.
+  useEffect(() => {
+    const el = camada.current;
+    if (!el || typeof el.showPopover !== "function") return;
+    try {
+      if (el.matches(":popover-open")) el.hidePopover();
+      if (toasts.length > 0) el.showPopover();
+    } catch {
+      // navegador sem popover: fica o z-index de antes
+    }
+  }, [toasts]);
 
   const remover = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -48,8 +62,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
+        ref={camada}
+        popover="manual"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:px-6"
+        className="pointer-events-none fixed inset-x-0 bottom-24 top-auto z-[60] m-0 flex h-auto w-full max-w-none flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-0 px-4 lg:bottom-6 lg:items-end lg:px-6"
       >
         {toasts.map((t) => (
           <div

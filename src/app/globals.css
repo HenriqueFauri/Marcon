@@ -292,6 +292,57 @@ input[type="time"]::-webkit-date-and-time-value {
   }
 }
 
+/* Fontes da loja pública (lista em lib/vitrine-fontes.ts, famílias em app/loja/fontes.ts). */
+.fonte-geometrica {
+  font-family: var(--font-loja-geometrica), var(--font-sans);
+}
+.fonte-amigavel {
+  font-family: var(--font-loja-amigavel), var(--font-sans);
+}
+.fonte-marcante {
+  font-family: var(--font-loja-marcante), var(--font-sans);
+}
+.fonte-digital {
+  font-family: var(--font-loja-digital), var(--font-sans);
+}
+.fonte-classica {
+  font-family: var(--font-loja-classica), serif;
+}
+/* elegante: serifa de revista só nos títulos (e na amostra do seletor), o texto corrido continua limpo */
+.fonte-elegante :is(h1, h2),
+span.fonte-elegante {
+  font-family: var(--font-loja-elegante), serif;
+}
+
+/* Movimento da loja pública. Tudo some com "reduzir movimento". */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-loja]) {
+    scroll-behavior: smooth;
+  }
+  .sobe {
+    animation: sobe 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* seções aparecem ao entrar na tela; sem suporte do navegador, ficam sempre visíveis */
+  @supports (animation-timeline: view()) {
+    .revela {
+      animation: revela linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
+}
+@keyframes sobe {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes revela {
+  from {
+    opacity: 0.25;
+    translate: 0 16px;
+  }
+}
+
 /* Folha que sobe de baixo (Modal com folha), como as do iPhone. Só no celular; no computador
    o Modal continua centralizado. */
 @keyframes subir-folha {
@@ -347,4 +398,27 @@ input[type="time"]::-webkit-date-and-time-value {
   .graf-secoes > *:nth-child(5) { animation-delay: 0.24s; }
   .graf-secoes > *:nth-child(n + 6) { animation-delay: 0.3s; }
   .graf-girar { animation: graf-girar 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+
+/* Editor de fluxos (React Flow): as cores do app, no claro e no escuro */
+.editor-fluxo .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: var(--line-strong);
+  --xy-edge-stroke: var(--ink-muted);
+  --xy-edge-stroke-selected: var(--brand);
+  --xy-edge-stroke-width: 1.6;
+  --xy-connectionline-stroke: var(--brand);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--fill);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.editor-fluxo .react-flow__controls { border-radius: 12px; overflow: hidden; }
+.editor-fluxo .react-flow__node-passo { padding: 0; border: 0; background: transparent; }
+.editor-fluxo .react-flow__handle { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  /* no dedo, a bolinha de ligar fica maior */
+  .editor-fluxo .react-flow__handle { width: 20px; height: 20px; }
 }

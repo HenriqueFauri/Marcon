@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CanalVenda, Cliente, FormaPagamento } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
+import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda-rapida";
 import { useAction } from "@/components/use-action";
 import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
 import { Grupo, Segmentado } from "@/components/ajustes";
@@ -60,23 +61,11 @@ export function emTexto(n: number) {
   return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// campo de dinheiro: só dígitos, que entram como centavos (1 → 0,01; 12 → 0,12; 125 → 1,25)
-export function mascaraDinheiro(digitado: string) {
-  const digitos = digitado.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
-  return digitos ? emTexto(Number(digitos) / 100) : "";
-}
+export { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras };
 
 // nome para mostrar em texto corrido: "Camiseta (Azul / M)"
 function nomeCompleto(v: Vendavel) {
   return v.rotulo ? `${v.produto_nome} (${v.rotulo})` : v.produto_nome;
-}
-
-function somarMeses(dataISO: string, meses: number) {
-  const [a, m, d] = dataISO.split("-").map(Number);
-  const alvo = new Date(a, m - 1 + meses, 1);
-  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
-  alvo.setDate(Math.min(d, ultimoDia));
-  return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, "0")}-${String(alvo.getDate()).padStart(2, "0")}`;
 }
 
 // Linha de formulário no estilo iOS: rótulo à esquerda, valor à direita.
@@ -94,10 +83,6 @@ export function Linha({ rotulo, children, extra }: { rotulo: string; children: R
 
 export const valorLinha =
   "w-full min-w-0 cursor-pointer bg-transparent text-right [text-align-last:right] text-[17px] text-ink-2 outline-none placeholder:text-ink-muted focus:text-ink";
-
-// o que aparece na lista enquanto a pessoa ainda não cadastrou os próprios (Configurações)
-export const FORMAS_SUGERIDAS = ["Pix", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"];
-export const CANAIS_SUGERIDOS = ["Facebook Marketplace", "OLX", "WhatsApp", "Instagram", "Mercado Livre", "Vitrine"];
 
 // Campo "escolha da lista ou digite": select com os cadastrados + texto livre.
 // Com `sugestoes`, vira sempre uma lista de escolha: os cadastrados, depois as sugestões
@@ -126,12 +111,7 @@ export function SelectOuTexto({
   const [outro, setOutro] = useState(false);
 
   if (sugestoes) {
-    const cadastrados = new Set(opcoes.map((o) => o.nome.trim().toLowerCase()));
-    // "Marketplace" cadastrado já cobre a sugestão "Facebook Marketplace" (e vice-versa)
-    const extras = sugestoes.filter((n) => {
-      const x = n.toLowerCase();
-      return ![...cadastrados].some((c) => c === x || c.includes(x) || x.includes(c));
-    });
+    const extras = sugestoesExtras(opcoes, sugestoes);
     // texto que não é sugestão também cai em "Outro"
     const digitando = !id && (outro || (texto !== "" && !extras.includes(texto)));
     const valor = id || (digitando ? "__outro" : texto ? `sug:${texto}` : "");
@@ -273,6 +253,7 @@ export function VendaForm({
 }) {
   const router = useRouter();
   const { isPending, run } = useAction();
+  const [tentativa, setTentativa] = useState<{ chave: string; assinatura: string } | null>(null);
 
   // vindo de "Vender este produto": com uma opção só, já entra no carrinho; com
   // variações, a busca abre filtrada e o seletor já vem aberto pra escolher qual
@@ -502,15 +483,25 @@ export function VendaForm({
   }
 
   function registrar() {
+    const itens = linhas.map((l) => ({
+      produto_id: l.produto.produto_id,
+      variacao_id: l.produto.variacao_id,
+      quantidade: l.item.quantidade,
+      preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
+    }));
+    // a mesma venda tentada de novo (rede caiu, clique duplo) leva a mesma chave e não duplica;
+    // mudou qualquer coisa na tela, chave nova
+    const assinatura = JSON.stringify([
+      itens, clienteId, clienteNome, canalId, formaId, tipoPagamento, parcelasValidas, primeiroVencimento,
+      valorDesconto, valorEntrada, valorOutros, data, pedido?.id ?? null, alemDoEstoque.length > 0,
+    ]);
+    const atual = tentativa?.assinatura === assinatura ? tentativa : { chave: crypto.randomUUID(), assinatura };
+    if (atual !== tentativa) setTentativa(atual);
+    const chave = atual.chave;
     run(
       () =>
         registrarVenda({
-          itens: linhas.map((l) => ({
-            produto_id: l.produto.produto_id,
-            variacao_id: l.produto.variacao_id,
-            quantidade: l.item.quantidade,
-            preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
-          })),
+          itens,
           clienteId: clienteId || null,
           clienteNome: clienteNome || null,
           canalId: canalId || null,
@@ -526,6 +517,7 @@ export function VendaForm({
           data,
           pedidoId: pedido?.id ?? null,
           encomenda: alemDoEstoque.length > 0,
+          chave,
         }).then((r) => {
           if (r.ok && r.id) router.push(`/vendas/${r.id}`);
           return r;

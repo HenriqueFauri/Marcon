@@ -48,6 +48,32 @@ export const VITRINE_EXEMPLO: Vitrine = {
     endereco: "Rua das Flores, 123, Centro, São Paulo",
     formas_pagamento: ["Cartão de crédito", "Dinheiro", "PIX"],
     ref: null,
+    parcelamento: [
+      { parcelas: 1, taxa: 0 },
+      { parcelas: 2, taxa: 4.5 },
+      { parcelas: 3, taxa: 5.9 },
+      { parcelas: 6, taxa: 8.9 },
+      { parcelas: 12, taxa: 14.9 },
+    ],
+    apresentacao_titulo: "Eletrônicos e utilidades com entrega rápida",
+    apresentacao_texto: "Atendimento direto no WhatsApp, garantia em todos os produtos e parcelamento no cartão.",
+    horario_atendimento: "Segunda a sexta, 9h às 18h",
+    pagina: {
+      modelo: "completa",
+      sobre: {
+        texto: "Vendemos eletrônicos e utilidades desde 2020. Você escolhe aqui e fecha o pedido no WhatsApp.",
+        regiao: "São Paulo, capital",
+        envio: "Motoboy no mesmo dia ou retirada no local.",
+        trocas: "Troca em até 7 dias. Garantia de 90 dias em eletrônicos.",
+      },
+      diferenciais: [
+        { titulo: "Entrega rápida", texto: "Pedidos até 14h saem no mesmo dia." },
+        { titulo: "Pagamento na entrega", texto: "Pague quando o produto chegar." },
+        { titulo: "Garantia", texto: "Todo produto é testado antes de sair." },
+      ],
+      facebook: "lojaexemplo",
+      tiktok: "lojaexemplo",
+    },
   },
   banner: {
     urls: [banner("Banner 1", "#0f766e"), banner("Banner 2", "#7c3aed")],
