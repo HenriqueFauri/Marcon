@@ -357,6 +357,15 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   const comCapa = completa && !pagina.ocultas.includes("capa");
   // na página completa os destaques são uma seção própria, que não some enquanto o cliente busca
   const destaquesDaPagina = produtos.filter((p) => p.destaque && !p.esgotado);
+  // a capa já tem os botões de contato: os flutuantes só entram depois que ela sai da tela
+  const [capaVisivel, setCapaVisivel] = useState(true);
+  useEffect(() => {
+    const capa = comCapa ? document.getElementById("capa") : null;
+    if (!capa) return;
+    const observador = new IntersectionObserver(([e]) => setCapaVisivel(e.intersectionRatio > 0.25), { threshold: [0, 0.25] });
+    observador.observe(capa);
+    return () => observador.disconnect();
+  }, [comCapa]);
 
   const semProdutos = (
     <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -699,7 +708,8 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           </div>
         </div>
       ) : (
-        produtos.length > 0 && (
+        produtos.length > 0 &&
+        !(comCapa && capaVisivel) && (
           // os botões de contato da loja: Instagram (se a loja tem) em cima, WhatsApp embaixo
           <div className="fixed bottom-[max(env(safe-area-inset-bottom),1rem)] right-4 z-10 flex flex-col items-center gap-3">
             {loja.instagram && (
@@ -1119,7 +1129,7 @@ function CapaDaLoja({
   const proprio = loja.apresentacao_titulo || banner?.titulo || null;
   const frase = loja.apresentacao_texto || banner?.subtitulo || loja.boas_vindas;
   return (
-    <header className="mx-auto max-w-3xl px-4 pt-4">
+    <header id="capa" className="mx-auto max-w-3xl px-4 pt-4">
       <div className="overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)]">
         {banner && banner.urls.length > 0 && <Carrossel key={banner.urls.join()} urls={banner.urls} formato="aspect-[5/3] sm:aspect-[5/2]" />}
         <div className="flex flex-col items-center gap-3 px-5 py-7 text-center sm:py-9">
