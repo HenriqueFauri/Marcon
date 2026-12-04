@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Modal } from "@/components/modal";
 import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
 import { formatBRL } from "@/lib/format";
@@ -28,6 +28,8 @@ import {
   aplicarPrevia,
   gerarCodigoDoPedido,
 } from "@/lib/vitrine";
+import { normalizarPagina, type Pagina, type SecaoMovel } from "@/lib/vitrine-pagina";
+import { Diferenciais, SobreALoja } from "./secoes";
 import { registrarEvento, registrarPedido, validarCupom } from "./actions";
 
 // o carrinho guarda só a chave e a quantidade: nome, preço e foto vêm sempre da loja atual,
@@ -350,189 +352,252 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   const classeGrade =
     loja.colunas_celular === 1 ? "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" : "mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3";
   const temApresentacao = Boolean(loja.apresentacao_titulo || loja.apresentacao_texto);
+  const pagina = useMemo(() => normalizarPagina(loja.pagina), [loja.pagina]);
+  const completa = pagina.modelo === "completa";
+  const comCapa = completa && !pagina.ocultas.includes("capa");
+  // na página completa os destaques são uma seção própria, que não some enquanto o cliente busca
+  const destaquesDaPagina = produtos.filter((p) => p.destaque && !p.esgotado);
+  // a capa já tem os botões de contato: os flutuantes só entram depois que ela sai da tela
+  const [capaVisivel, setCapaVisivel] = useState(true);
+  useEffect(() => {
+    const capa = comCapa ? document.getElementById("capa") : null;
+    if (!capa) return;
+    const observador = new IntersectionObserver(([e]) => setCapaVisivel(e.intersectionRatio > 0.25), { threshold: [0, 0.25] });
+    observador.observe(capa);
+    return () => observador.disconnect();
+  }, [comCapa]);
+
+  const semProdutos = (
+    <div className="flex flex-col items-center gap-3 py-16 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-fill text-2xl" aria-hidden="true">
+        🛍️
+      </span>
+      <p className="text-[15px] font-medium">Os produtos estão chegando.</p>
+      <p className="max-w-xs text-sm text-ink-muted">Enquanto isso, chame a loja no WhatsApp para saber o que tem.</p>
+      <a href={linkDuvida} target="_blank" rel="noopener noreferrer" className={`${botao} mt-2`}>
+        Chamar no WhatsApp
+      </a>
+    </div>
+  );
+
+  // busca e lista: um fragmento só, para a busca fixa continuar valendo até o fim de quem o envolve
+  const barraDeBusca = (
+    <>
+      {/* busca e categorias ficam no topo ao rolar, para quem tem muitos produtos */}
+      <div id="produtos" className="sticky top-0 z-10 -mx-4 scroll-mt-0 bg-canvas/90 px-4 pb-2 pt-2 backdrop-blur-xl">
+        <div className="relative flex items-center">
+          <IconSearch className="pointer-events-none absolute left-3.5 text-ink-muted" width={17} height={17} />
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar produto, marca ou categoria"
+            aria-label="Buscar produto"
+            className={`${campo} pl-10 ${busca ? "pr-10" : ""}`}
+          />
+          {busca && (
+            <button
+              type="button"
+              onClick={() => setBusca("")}
+              aria-label="Limpar busca"
+              className="absolute right-2.5 flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition hover:bg-fill-strong hover:text-ink"
+            >
+              <IconX width={15} height={15} />
+            </button>
+          )}
+        </div>
+      {categorias.length > 0 && (
+        // o degradê na direita mostra que tem mais categorias para o lado
+        <div
+          className={`-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pr-10 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] ${SEM_BARRA}`}
+        >
+          {[null, ...categorias].map((c) => {
+            const ativo = categoria === c;
+            return (
+              <button
+                key={c ?? "todas"}
+                type="button"
+                onClick={() => setCategoria(c)}
+                aria-pressed={ativo}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                  ativo ? "bg-[var(--loja)] text-[var(--loja-texto)]" : "bg-fill text-ink-2 hover:bg-fill-strong"
+                }`}
+              >
+                {c ?? "Todos"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      </div>
+    </>
+  );
+
+  const secaoDeDestaques = (itensDestaque: VitrineProduto[]) =>
+    itensDestaque.length > 0 && (
+      <section className="mt-4" aria-label="Destaques">
+        <h2 className="mb-2.5 text-[15px] font-semibold">Destaques</h2>
+        <ul className={`-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 ${SEM_BARRA}`}>
+          {itensDestaque.map((p) => (
+            <li key={p.id} className="w-[42%] max-w-48 shrink-0">
+              <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+
+  const listaDeProdutos = (
+    <>
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold">
+          {categoria ?? (busca.trim() ? "Resultados" : "Todos os produtos")}
+          <span className="ml-1.5 text-sm font-normal text-ink-muted">{visiveis.length}</span>
+        </h2>
+        <select
+          value={ordem}
+          onChange={(e) => setOrdem(e.target.value as Ordem)}
+          aria-label="Ordenar produtos"
+          className="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink-2 outline-none focus:border-[var(--loja)]"
+        >
+          {ORDENS.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {visiveis.length === 0 ? (
+        <div className="py-12 text-center text-sm text-ink-muted">
+          <p>Nenhum produto encontrado.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setBusca("");
+              setCategoria(null);
+            }}
+            className="mt-2 font-medium text-ink underline underline-offset-2"
+          >
+            Ver todos
+          </button>
+        </div>
+      ) : (
+        <ul className={classeGrade}>
+          {visiveis.map((p) => (
+            <li key={p.id}>
+              <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+
+  const blocoDaPagina: Record<SecaoMovel, () => ReactNode> = {
+    destaques: () => secaoDeDestaques(destaquesDaPagina),
+    produtos: () =>
+      produtos.length === 0 ? (
+        semProdutos
+      ) : (
+        <div>
+          {barraDeBusca}
+          {listaDeProdutos}
+        </div>
+      ),
+    sobre: () => <SobreALoja sobre={pagina.sobre} />,
+    confianca: () => <Diferenciais itens={pagina.diferenciais} />,
+  };
 
   return (
     <div style={estilo} className={`min-h-dvh bg-canvas text-ink ${classeFonte}`}>
       {loja.anuncio && (
         <p className="bg-[var(--loja-faixa)] px-4 py-2 text-center text-[13px] font-medium text-[var(--loja-faixa-texto)]">{loja.anuncio}</p>
       )}
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
-          {loja.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={loja.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-line object-cover" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--loja)] text-lg font-bold text-[var(--loja-texto)]"
-            >
-              {nomeLoja.trim().charAt(0).toUpperCase()}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{nomeLoja}</h1>
-            {loja.boas_vindas && <p className="text-[13px] leading-snug text-ink-muted">{loja.boas_vindas}</p>}
-          </div>
-          {ultimoPedido && !previa && (
-            <a
-              href={`/loja/${slug}/pedido/${ultimoPedido.token}`}
-              className="shrink-0 rounded-full bg-fill px-3.5 py-1.5 text-[13px] font-medium text-ink-2 transition hover:bg-fill-strong"
-            >
-              Seu pedido
-            </a>
-          )}
-        </div>
-      </header>
-
-      {vitrine.banner && <BannerDaLoja key={vitrine.banner.urls.join()} banner={vitrine.banner} />}
-
-      {temApresentacao && (
-        <section className="mx-auto max-w-3xl px-4 pt-4" aria-label="Apresentação da loja">
-          <div className="hairline rounded-3xl bg-surface p-5 sm:p-6">
-            {loja.apresentacao_titulo && <h2 className="text-lg font-bold tracking-tight sm:text-xl">{loja.apresentacao_titulo}</h2>}
-            {loja.apresentacao_texto && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-2">{loja.apresentacao_texto}</p>}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {produtos.length > 0 && (
-                <a href="#produtos" className={botao}>
-                  Ver produtos
-                </a>
-              )}
-              <a
-                href={linkDuvida}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full bg-fill px-4 py-3 text-[14px] font-semibold text-ink transition hover:bg-fill-strong"
+      {comCapa ? (
+        <CapaDaLoja
+          loja={loja}
+          banner={vitrine.banner}
+          temProdutos={produtos.length > 0}
+          whatsapp={linkDuvida}
+          pedido={ultimoPedido && !previa ? `/loja/${slug}/pedido/${ultimoPedido.token}` : null}
+        />
+      ) : (
+        <>
+        <header className="border-b border-line bg-surface">
+          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
+            {loja.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={loja.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-line object-cover" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--loja)] text-lg font-bold text-[var(--loja-texto)]"
               >
-                Falar no WhatsApp
-              </a>
-              <a
-                href="#contato"
-                className="inline-flex items-center justify-center rounded-full px-3 py-2 text-[13px] font-medium text-ink-muted transition hover:text-ink"
-              >
-                Contato e pagamento
-              </a>
+                {nomeLoja.trim().charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-semibold tracking-tight">{nomeLoja}</h1>
+              {loja.boas_vindas && <p className="text-[13px] leading-snug text-ink-muted">{loja.boas_vindas}</p>}
             </div>
+            {ultimoPedido && !previa && (
+              <a
+                href={`/loja/${slug}/pedido/${ultimoPedido.token}`}
+                className="shrink-0 rounded-full bg-fill px-3.5 py-1.5 text-[13px] font-medium text-ink-2 transition hover:bg-fill-strong"
+              >
+                Seu pedido
+              </a>
+            )}
           </div>
-        </section>
+        </header>
+
+        {!completa && vitrine.banner && <BannerDaLoja key={vitrine.banner.urls.join()} banner={vitrine.banner} />}
+
+        {!completa && temApresentacao && (
+          <section className="mx-auto max-w-3xl px-4 pt-4" aria-label="Apresentação da loja">
+            <div className="hairline rounded-3xl bg-surface p-5 sm:p-6">
+              {loja.apresentacao_titulo && <h2 className="text-lg font-bold tracking-tight sm:text-xl">{loja.apresentacao_titulo}</h2>}
+              {loja.apresentacao_texto && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-2">{loja.apresentacao_texto}</p>}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {produtos.length > 0 && (
+                  <a href="#produtos" className={botao}>
+                    Ver produtos
+                  </a>
+                )}
+                <a
+                  href={linkDuvida}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-full bg-fill px-4 py-3 text-[14px] font-semibold text-ink transition hover:bg-fill-strong"
+                >
+                  Falar no WhatsApp
+                </a>
+                <a
+                  href="#contato"
+                  className="inline-flex items-center justify-center rounded-full px-3 py-2 text-[13px] font-medium text-ink-muted transition hover:text-ink"
+                >
+                  Contato e pagamento
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
+        </>
       )}
 
       <main className="mx-auto max-w-3xl px-4 pb-36 pt-2">
-        {produtos.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-fill text-2xl" aria-hidden="true">
-              🛍️
-            </span>
-            <p className="text-[15px] font-medium">Os produtos estão chegando.</p>
-            <p className="max-w-xs text-sm text-ink-muted">Enquanto isso, chame a loja no WhatsApp para saber o que tem.</p>
-            <a href={linkDuvida} target="_blank" rel="noopener noreferrer" className={`${botao} mt-2`}>
-              Chamar no WhatsApp
-            </a>
-          </div>
+        {completa ? (
+          pagina.ordem.map((secao) =>
+            secao !== "produtos" && pagina.ocultas.includes(secao) ? null : <Fragment key={secao}>{blocoDaPagina[secao]()}</Fragment>,
+          )
+        ) : produtos.length === 0 ? (
+          semProdutos
         ) : (
           <>
-            {/* busca e categorias ficam no topo ao rolar, para quem tem muitos produtos */}
-            <div id="produtos" className="sticky top-0 z-10 -mx-4 scroll-mt-0 bg-canvas/90 px-4 pb-2 pt-2 backdrop-blur-xl">
-              <div className="relative flex items-center">
-                <IconSearch className="pointer-events-none absolute left-3.5 text-ink-muted" width={17} height={17} />
-                <input
-                  type="search"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  placeholder="Buscar produto, marca ou categoria"
-                  aria-label="Buscar produto"
-                  className={`${campo} pl-10 ${busca ? "pr-10" : ""}`}
-                />
-                {busca && (
-                  <button
-                    type="button"
-                    onClick={() => setBusca("")}
-                    aria-label="Limpar busca"
-                    className="absolute right-2.5 flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition hover:bg-fill-strong hover:text-ink"
-                  >
-                    <IconX width={15} height={15} />
-                  </button>
-                )}
-              </div>
-            {categorias.length > 0 && (
-              // o degradê na direita mostra que tem mais categorias para o lado
-              <div
-                className={`-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pr-10 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] ${SEM_BARRA}`}
-              >
-                {[null, ...categorias].map((c) => {
-                  const ativo = categoria === c;
-                  return (
-                    <button
-                      key={c ?? "todas"}
-                      type="button"
-                      onClick={() => setCategoria(c)}
-                      aria-pressed={ativo}
-                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-                        ativo ? "bg-[var(--loja)] text-[var(--loja-texto)]" : "bg-fill text-ink-2 hover:bg-fill-strong"
-                      }`}
-                    >
-                      {c ?? "Todos"}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            </div>
-
-            {destaques.length > 0 && (
-              <section className="mt-4" aria-label="Destaques">
-                <h2 className="mb-2.5 text-[15px] font-semibold">Destaques</h2>
-                <ul className={`-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 ${SEM_BARRA}`}>
-                  {destaques.map((p) => (
-                    <li key={p.id} className="w-[42%] max-w-48 shrink-0">
-                      <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <div className="mt-6 flex items-center justify-between gap-3">
-              <h2 className="text-[15px] font-semibold">
-                {categoria ?? (busca.trim() ? "Resultados" : "Todos os produtos")}
-                <span className="ml-1.5 text-sm font-normal text-ink-muted">{visiveis.length}</span>
-              </h2>
-              <select
-                value={ordem}
-                onChange={(e) => setOrdem(e.target.value as Ordem)}
-                aria-label="Ordenar produtos"
-                className="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink-2 outline-none focus:border-[var(--loja)]"
-              >
-                {ORDENS.map((o) => (
-                  <option key={o.valor} value={o.valor}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {visiveis.length === 0 ? (
-              <div className="py-12 text-center text-sm text-ink-muted">
-                <p>Nenhum produto encontrado.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBusca("");
-                    setCategoria(null);
-                  }}
-                  className="mt-2 font-medium text-ink underline underline-offset-2"
-                >
-                  Ver todos
-                </button>
-              </div>
-            ) : (
-              <ul className={classeGrade}>
-                {visiveis.map((p) => (
-                  <li key={p.id}>
-                    <CartaoDoProduto produto={p} onAbrir={abrir} parcelaMax={maiorParcela} raio={raioCartao} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            {barraDeBusca}
+            {secaoDeDestaques(destaques)}
+            {listaDeProdutos}
           </>
         )}
 
@@ -550,21 +615,26 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
                   <IconeWhatsapp />
                   Chamar no WhatsApp
                 </a>
-                {loja.instagram && (
+                {redesDaLoja(loja.instagram, pagina).map((r) => (
                   <a
-                    href={`https://instagram.com/${loja.instagram}`}
+                    key={r.href}
+                    href={r.href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-full bg-fill px-4 py-2 text-[13px] font-semibold text-ink transition hover:bg-fill-strong"
                   >
-                    @{loja.instagram}
+                    {r.rotulo}
                   </a>
-                )}
+                ))}
               </div>
               {loja.horario_atendimento && (
                 <p className="text-[13px] text-ink-2">Horário: {loja.horario_atendimento}</p>
               )}
-              {loja.endereco && <p className="whitespace-pre-line text-[13px] text-ink-muted">{loja.endereco}</p>}
+              {loja.endereco ? (
+                <p className="whitespace-pre-line text-[13px] text-ink-muted">{loja.endereco}</p>
+              ) : (
+                completa && pagina.sobre.regiao && <p className="text-[13px] text-ink-muted">Atendemos: {pagina.sobre.regiao}</p>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -638,7 +708,8 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           </div>
         </div>
       ) : (
-        produtos.length > 0 && (
+        produtos.length > 0 &&
+        !(comCapa && capaVisivel) && (
           // os botões de contato da loja: Instagram (se a loja tem) em cima, WhatsApp embaixo
           <div className="fixed bottom-[max(env(safe-area-inset-bottom),1rem)] right-4 z-10 flex flex-col items-center gap-3">
             {loja.instagram && (
@@ -1006,6 +1077,100 @@ function FotoAmpliada({ url, alt, onFechar }: { url: string | null; alt: string;
         </>
       )}
     </dialog>
+  );
+}
+
+function redesDaLoja(instagram: string | null, pagina: Pagina) {
+  return [
+    ...(instagram ? [{ href: `https://instagram.com/${instagram}`, rotulo: `@${instagram}` }] : []),
+    ...(pagina.facebook ? [{ href: `https://facebook.com/${pagina.facebook}`, rotulo: "Facebook" }] : []),
+    ...(pagina.tiktok ? [{ href: `https://tiktok.com/@${pagina.tiktok}`, rotulo: "TikTok" }] : []),
+  ];
+}
+
+function Carrossel({ urls, formato }: { urls: string[]; formato: string }) {
+  const [indice, setIndice] = useState(0);
+  const carrossel = useRef<HTMLDivElement>(null);
+  return (
+    <div className="relative">
+      <Setas alvo={carrossel} total={urls.length} atual={indice} />
+      <div
+        ref={carrossel}
+        className={`flex snap-x snap-mandatory overflow-x-auto ${SEM_BARRA}`}
+        onScroll={(e) => setIndice(indiceDoScroll(e.currentTarget))}
+      >
+        {urls.map((url, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={url} src={url} alt="" loading={i === 0 ? "eager" : "lazy"} className={`${formato} w-full shrink-0 snap-center bg-fill object-cover`} />
+        ))}
+      </div>
+      <div className="absolute inset-x-0 bottom-2.5">
+        <Pontos total={urls.length} atual={indice} claro />
+      </div>
+    </div>
+  );
+}
+
+// Capa da página completa: imagens do banner (ou a cor da loja), logo, título, frase e botões
+function CapaDaLoja({
+  loja,
+  banner,
+  temProdutos,
+  whatsapp,
+  pedido,
+}: {
+  loja: Vitrine["loja"];
+  banner: Vitrine["banner"];
+  temProdutos: boolean;
+  whatsapp: string;
+  pedido: string | null;
+}) {
+  const nome = loja.nome ?? "Loja";
+  // só o que o dono vê nos campos da capa: texto do banner não entra escondido
+  const proprio = loja.apresentacao_titulo || null;
+  const frase = loja.apresentacao_texto || loja.boas_vindas;
+  return (
+    <header id="capa" className="mx-auto max-w-3xl px-4 pt-4">
+      <div className="overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)]">
+        {banner && banner.urls.length > 0 && <Carrossel key={banner.urls.join()} urls={banner.urls} formato="aspect-[5/3] sm:aspect-[5/2]" />}
+        <div className="flex flex-col items-center gap-3 px-5 py-7 text-center sm:py-9">
+          {loja.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={loja.logoUrl} alt="" className="h-16 w-16 rounded-2xl bg-white object-cover" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--loja-texto)] text-2xl font-bold text-[var(--loja)]"
+            >
+              {nome.trim().charAt(0).toUpperCase()}
+            </span>
+          )}
+          {proprio && <p className="text-[13px] font-semibold opacity-90">{nome}</p>}
+          <h1 className="text-balance break-words text-[28px] font-bold leading-tight tracking-tight">{proprio ?? nome}</h1>
+          {frase && <p className="max-w-md whitespace-pre-line text-[15px] leading-relaxed opacity-90">{frase}</p>}
+          <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            {temProdutos && (
+              <a href="#produtos" className="rounded-full bg-[var(--loja-texto)] px-5 py-3 text-[15px] font-semibold text-[var(--loja)] transition hover:opacity-90">
+                {banner?.botao || "Ver produtos"}
+              </a>
+            )}
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-current px-5 py-3 text-[15px] font-semibold transition hover:opacity-80"
+            >
+              Falar no WhatsApp
+            </a>
+          </div>
+          {pedido && (
+            <a href={pedido} className="mt-1 text-[13px] font-medium underline underline-offset-2">
+              Seu pedido
+            </a>
+          )}
+        </div>
+      </div>
+    </header>
   );
 }
 
