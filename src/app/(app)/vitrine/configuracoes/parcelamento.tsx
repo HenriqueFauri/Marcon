@@ -7,7 +7,7 @@ import { formatBRL } from "@/lib/format";
 import { calcularParcela, type TaxaParcela } from "@/lib/vitrine";
 import { Field, btnIconDanger, btnSecondary, inputClass } from "@/components/ui";
 import { IconTrash } from "@/components/icons";
-import { Grupo } from "../campos";
+import { Grupo, Interruptor } from "../campos";
 import { salvarParcelamento } from "../actions";
 
 function formatarTaxa(taxa: number) {
@@ -22,9 +22,10 @@ function parseTaxa(bruto: string) {
 
 // Simulação de parcelamento no cartão: o lojista informa as taxas do banco por parcela
 // e a vitrine calcula e mostra as opções sobre o preço de cada produto.
-export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
+export function ParcelamentoConfig({ inicial, mostrarInicial }: { inicial: TaxaParcela[]; mostrarInicial: boolean }) {
   const { isPending, run } = useAction();
   const [lista, setLista] = useState<TaxaParcela[]>(inicial);
+  const [mostrar, setMostrar] = useState(mostrarInicial);
   const [parcelasInput, setParcelasInput] = useState(() => String((inicial.at(-1)?.parcelas ?? 1) + 1));
   const [taxaInput, setTaxaInput] = useState("");
   const [erroLocal, setErroLocal] = useState<string | null>(null);
@@ -86,6 +87,15 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
       semPadding={lista.length > 0}
       rodape="Informe a taxa do banco em cada parcela (0% = sem juros). A vitrine exibe o valor da parcela e a taxa sobre o preço do produto."
     >
+      <div className={lista.length > 0 ? "border-b border-line px-4 py-3" : ""}>
+        <Interruptor
+          name="mostrar_parcelamento"
+          padrao={mostrar}
+          onMudar={setMostrar}
+          titulo="Mostrar na vitrine"
+          ajuda="Desligado, as taxas ficam guardadas e o cliente vê só o preço à vista."
+        />
+      </div>
       {lista.length > 0 && (
         <ul className="divide-y divide-line">
           {lista.map((item) => {
@@ -167,7 +177,7 @@ export function ParcelamentoConfig({ inicial }: { inicial: TaxaParcela[] }) {
           <button
             type="button"
             disabled={isPending}
-            onClick={() => run(() => salvarParcelamento(lista))}
+            onClick={() => run(() => salvarParcelamento(lista, mostrar))}
             className={`${btnSecondary} w-full py-3 sm:w-auto`}
           >
             <RotuloAcao pendente={isPending} ocupado="Salvando...">

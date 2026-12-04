@@ -70,6 +70,8 @@ export function PersonalizacaoForm({
   const [apresentacaoTexto, setApresentacaoTexto] = useState(config.apresentacaoTexto);
   const [horarioAtendimento, setHorarioAtendimento] = useState(config.horarioAtendimento);
   const [pagina, setPagina] = useState(config.pagina);
+  // no celular, formulário e prévia dividem a tela em abas
+  const [aba, setAba] = useState<"editar" | "previa">("editar");
   const completa = pagina.modelo === "completa";
   const dadosDaPrevia = useMemo<DadosDaPrevia>(
     () => ({
@@ -135,7 +137,7 @@ export function PersonalizacaoForm({
     </Field>
   );
   const campoDaFrase = (
-    <Field label="Texto de apresentação" hint={`${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
+    <Field label="Texto de apresentação" hint={`${completa ? "Frase curta: a capa mostra até 2 linhas. " : ""}${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
       <textarea
         name="apresentacao_texto"
         value={apresentacaoTexto}
@@ -150,9 +152,20 @@ export function PersonalizacaoForm({
 
   return (
     <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start lg:gap-10">
-      {/* no celular, o botão da prévia vem antes do formulário; no computador, a moldura fica à direita */}
-      <div className="lg:col-start-2 lg:row-start-1 lg:h-full">
-        <PreviaAoVivo dados={dadosDaPrevia} />
+      {/* no celular, as abas vêm antes do formulário; no computador, a moldura fica à direita */}
+      <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:h-full">
+        <div className="lg:hidden">
+          <Segmentado
+            rotulo="Editar ou ver a prévia"
+            valor={aba}
+            onMudar={setAba}
+            opcoes={[
+              { valor: "editar", label: "Editar" },
+              { valor: "previa", label: "Prévia" },
+            ]}
+          />
+        </div>
+        <PreviaAoVivo dados={dadosDaPrevia} aberta={aba === "previa"} />
       </div>
       <form
         // onSubmit em vez de action: o React limparia o formulário mesmo quando o salvar dá erro
@@ -161,7 +174,7 @@ export function PersonalizacaoForm({
           const formData = new FormData(e.currentTarget);
           run(() => salvarPersonalizacao(formData));
         }}
-        className="flex min-w-0 flex-col gap-7 lg:col-start-1 lg:row-start-1"
+        className={`min-w-0 flex-col gap-7 lg:col-start-1 lg:row-start-1 lg:flex ${aba === "previa" ? "hidden" : "flex"}`}
       >
         <Grupo titulo="Loja" semPadding rodape="O nome e o logo são os mesmos do app, em Configurações, Dados da empresa.">
           <LinhaLink href="/configuracoes" rotulo="Nome e logo" detalhe="Configurações" />
