@@ -111,7 +111,7 @@ export function PersonalizacaoForm({
   );
 
   const campoDoBotao = (
-    <Field label="Texto do botão" hint="Leva o cliente aos produtos. Vazio = sem botão.">
+    <Field label="Texto do botão" hint={completa ? "Leva o cliente aos produtos. Vazio, aparece Ver produtos." : "Leva o cliente aos produtos. Vazio = sem botão."}>
       <input
         name="banner_botao"
         value={bannerBotao}
@@ -129,7 +129,7 @@ export function PersonalizacaoForm({
         value={apresentacaoTitulo}
         onChange={(e) => setApresentacaoTitulo(e.target.value)}
         maxLength={APRESENTACAO_TITULO_MAX}
-        placeholder={bannerTitulo || "Produtos selecionados com entrega rápida"}
+        placeholder="Produtos selecionados com entrega rápida"
         className={inputClass}
       />
     </Field>
@@ -155,7 +155,12 @@ export function PersonalizacaoForm({
         <PreviaAoVivo dados={dadosDaPrevia} />
       </div>
       <form
-        action={(formData) => run(() => salvarPersonalizacao(formData))}
+        // onSubmit em vez de action: o React limparia o formulário mesmo quando o salvar dá erro
+        onSubmit={(e) => {
+          e.preventDefault();
+          const formData = new FormData(e.currentTarget);
+          run(() => salvarPersonalizacao(formData));
+        }}
         className="flex min-w-0 flex-col gap-7 lg:col-start-1 lg:row-start-1"
       >
         <Grupo titulo="Loja" semPadding rodape="O nome e o logo são os mesmos do app, em Configurações, Dados da empresa.">
@@ -163,10 +168,7 @@ export function PersonalizacaoForm({
         </Grupo>
 
         <input type="hidden" name="pagina" value={JSON.stringify(pagina)} />
-        <Grupo
-          titulo="Modelo da loja"
-          rodape={completa ? "Capa, seções na ordem que você escolher e rodapé completo." : "Banner, apresentação e a lista de produtos."}
-        >
+        <Grupo titulo="Modelo da loja">
           <Segmentado<ModeloPagina>
             rotulo="Modelo da loja"
             valor={pagina.modelo}
@@ -244,7 +246,7 @@ export function PersonalizacaoForm({
         </Grupo>
 
         <Grupo titulo="Topo da loja">
-          <Field label="Frase de boas vindas" hint={`Embaixo do nome da loja. ${boasVindas.length}/${BOAS_VINDAS_MAX}`}>
+          <Field label="Frase de boas vindas" hint={`${completa ? "Na capa, se o texto de apresentação estiver vazio." : "Embaixo do nome da loja."} ${boasVindas.length}/${BOAS_VINDAS_MAX}`}>
             <input
               name="boas_vindas"
               value={boasVindas}
@@ -311,7 +313,7 @@ export function PersonalizacaoForm({
           />
         </Grupo>
 
-        <Grupo titulo="Contato e rodapé" rodape="Aparece no fim da loja, com WhatsApp, pagamentos e entrega.">
+        <Grupo titulo="Contato e rodapé">
           <Interruptor
             name="mostrar_endereco"
             padrao={config.mostrarEndereco}

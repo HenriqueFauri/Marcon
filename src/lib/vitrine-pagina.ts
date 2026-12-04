@@ -56,7 +56,9 @@ export function usuarioDoFacebook(bruto: string) {
     .replace(/^(https?:\/\/)?((www|m)\.)?(facebook|fb)\.com\//i, "")
     .replace(/^@/, "")
     .replace(/[/?#].*$/, "");
-  return /^[A-Za-z0-9.]{1,50}$/.test(u) && u.toLowerCase() !== "profile.php" ? u : "";
+  // link de compartilhar, de grupo ou de outro site não é o usuário da página
+  const outroEndereco = /^(share|pages|people|groups|profile\.php)$|\.com(\.br)?$/i.test(u);
+  return /^[A-Za-z0-9.]{1,50}$/.test(u) && !outroEndereco ? u : "";
 }
 
 export function usuarioDoTiktok(bruto: string) {
@@ -65,7 +67,7 @@ export function usuarioDoTiktok(bruto: string) {
     .replace(/^(https?:\/\/)?(www\.)?tiktok\.com\//i, "")
     .replace(/^@/, "")
     .replace(/[/?#].*$/, "");
-  return /^[A-Za-z0-9._]{1,24}$/.test(u) ? u : "";
+  return /^[A-Za-z0-9._]{1,24}$/.test(u) && !/\.com(\.br)?$/i.test(u) ? u : "";
 }
 
 export function normalizarPagina(bruto: unknown): Pagina {

@@ -195,7 +195,7 @@ export function SecoesDaPagina({
   }
 
   return (
-    <Grupo titulo="Seções da loja" semPadding rodape="O rodapé fica sempre no fim: edite em Contato e rodapé.">
+    <Grupo titulo="Seções da loja" semPadding>
       <ul className="divide-y divide-line">
         {linha("capa", null)}
         {pagina.ordem.map((secao, i) => linha(secao, i))}

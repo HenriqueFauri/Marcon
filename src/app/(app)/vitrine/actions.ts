@@ -134,7 +134,11 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
       } catch {
         return { ok: false, error: "Não consegui ler as seções. Recarregue a tela." };
       }
-      const redes = lida as { facebook?: unknown; tiktok?: unknown } | null;
+      const redes = lida as { facebook?: unknown; tiktok?: unknown; diferenciais?: unknown } | null;
+      const semTitulo = (d: { titulo?: unknown; texto?: unknown } | null) =>
+        !String(d?.titulo ?? "").trim() && !!String(d?.texto ?? "").trim();
+      if (Array.isArray(redes?.diferenciais) && redes.diferenciais.some(semTitulo))
+        return { ok: false, error: "Dê um título ao diferencial que tem frase." };
       if (typeof redes?.facebook === "string" && redes.facebook.trim() && !usuarioDoFacebook(redes.facebook))
         return { ok: false, error: "Confira o usuário do Facebook." };
       if (typeof redes?.tiktok === "string" && redes.tiktok.trim() && !usuarioDoTiktok(redes.tiktok))

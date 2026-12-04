@@ -1126,8 +1126,9 @@ function CapaDaLoja({
   pedido: string | null;
 }) {
   const nome = loja.nome ?? "Loja";
-  const proprio = loja.apresentacao_titulo || banner?.titulo || null;
-  const frase = loja.apresentacao_texto || banner?.subtitulo || loja.boas_vindas;
+  // só o que o dono vê nos campos da capa: texto do banner não entra escondido
+  const proprio = loja.apresentacao_titulo || null;
+  const frase = loja.apresentacao_texto || loja.boas_vindas;
   return (
     <header id="capa" className="mx-auto max-w-3xl px-4 pt-4">
       <div className="overflow-hidden rounded-3xl bg-[var(--loja)] text-[var(--loja-texto)]">
