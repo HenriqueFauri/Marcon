@@ -161,8 +161,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                   h("span", { class: "nome" }, e.nome),
                   h("span", { class: "detalhe" }, h("span", { class: `selo-plano ${tomDoEstado(e.estado)}` }, ROTULO_ESTADO[e.estado]), " ", detalhe),
                 ),
-                retomar,
-                parar,
+                h("div", { class: "acoes-fluxo" }, retomar, parar),
               );
             }),
           ),

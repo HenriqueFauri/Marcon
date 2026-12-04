@@ -49,20 +49,26 @@ const ORIGEM = chrome.runtime.getURL("").replace(/\/$/, "");
 const WHATSAPP = "https://web.whatsapp.com/";
 const CHAVE_FLUXO = "marcon_fluxo_google"; // marca de "login com Google em andamento", vale 10 min
 
-// Painel no lado da janela quando o navegador tem a API; senão o clique no ícone abre o painel
-// embutido na própria aba do WhatsApp (conteudo.ts).
-const temPainelLateral = typeof chrome.sidePanel?.setPanelBehavior === "function";
-if (temPainelLateral) {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-} else {
-  chrome.action.onClicked.addListener(async (aba) => {
-    if (aba.id && aba.url?.startsWith(WHATSAPP)) {
-      chrome.tabs.sendMessage(aba.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 }).catch(() => {});
-    } else {
-      chrome.tabs.create({ url: WHATSAPP });
-    }
-  });
+// O clique no ícone: no WhatsApp Web e no Facebook abre o painel embutido na própria aba
+// (painel-embutido.ts). Em outro site, o painel lateral (plano B); sem a API, abre o WhatsApp Web.
+// sidePanel.open precisa do gesto do clique: é chamado direto, sem await antes.
+function abrirPainelLateral(aba: chrome.tabs.Tab) {
+  if (typeof chrome.sidePanel?.open === "function" && aba.windowId !== undefined) {
+    chrome.sidePanel.open({ windowId: aba.windowId }).catch(() => {});
+  } else {
+    chrome.tabs.create({ url: WHATSAPP });
+  }
 }
+
+chrome.action.onClicked.addListener((aba) => {
+  if (aba.id && (aba.url?.startsWith(WHATSAPP) || aba.url?.startsWith(URL_FACEBOOK))) {
+    chrome.tabs
+      .sendMessage(aba.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 })
+      .catch(() => abrirPainelLateral(aba));
+    return;
+  }
+  abrirPainelLateral(aba);
+});
 
 // ---------------------------------------------------------------------------------------------
 // Sessão
@@ -161,9 +167,10 @@ async function abaDoWhatsApp(remetente: chrome.runtime.MessageSender): Promise<n
 }
 
 // Para onde vai o clique do dono: a conversa à vista (WhatsApp Web ou Facebook). O painel embutido
-// e a barra de favoritos moram na aba do WhatsApp e falam sempre com ela.
+// mora na aba do WhatsApp ou do Facebook; a barra de favoritos, só na do WhatsApp.
 async function destinoDoClique(remetente: chrome.runtime.MessageSender): Promise<Destino> {
   if (remetente.tab?.id && remetente.tab.url?.startsWith(WHATSAPP)) return { ok: true, id: remetente.tab.id, onde: "whatsapp" };
+  if (remetente.tab?.id && remetente.tab.url?.startsWith(URL_FACEBOOK)) return { ok: true, id: remetente.tab.id, onde: "facebook" };
   const [ativa] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const daJanela = await chrome.tabs.query({ url: [`${WHATSAPP}*`, `${URL_FACEBOOK}*`], lastFocusedWindow: true });
   return escolherAba(ativa, daJanela);

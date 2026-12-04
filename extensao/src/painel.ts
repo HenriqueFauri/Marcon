@@ -231,54 +231,6 @@ function rotuloEstoque(qtd: number) {
   return h("span", { class: "estado-positivo" }, qtd === 1 ? "1 em estoque" : `${qtd} em estoque`);
 }
 
-function botaoMais(
-  nome: string,
-  opcoes: () => { rotulo: string; fazer: (fechar: () => void, item: HTMLButtonElement) => void }[],
-) {
-  const botao = h(
-    "button",
-    {
-      class: "btn-mais",
-      type: "button",
-      "aria-haspopup": "menu",
-      "aria-expanded": "false",
-      "aria-label": `Mais ações de ${nome}`,
-    },
-    icone("reticencias", 16),
-  );
-  const menu = h("div", { class: "menu-conta menu-acoes", role: "menu", hidden: "" });
-  const posicionar = () => {
-    const r = botao.getBoundingClientRect();
-    const direita = Math.max(embutido ? 68 : 8, window.innerWidth - r.right);
-    menu.style.right = `${direita}px`;
-    menu.style.left = "auto";
-    const altura = menu.offsetHeight || 160;
-    const cabeEmbaixo = window.innerHeight - r.bottom - 12 >= altura;
-    menu.style.top = cabeEmbaixo ? `${r.bottom + 6}px` : "auto";
-    menu.style.bottom = cabeEmbaixo ? "auto" : `${window.innerHeight - r.top + 6}px`;
-  };
-  const { fechar } = menuFlutuante(botao, menu, {
-    fecharAoRolar: true,
-    aoAbrir: () => {
-      menu.replaceChildren(
-        ...opcoes().map((op) => {
-          const item = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, op.rotulo);
-          item.addEventListener("click", () => op.fazer(fechar, item));
-          return item;
-        }),
-      );
-      menu.style.visibility = "hidden";
-      app.append(menu);
-      requestAnimationFrame(() => {
-        posicionar();
-        menu.style.visibility = "";
-      });
-    },
-    aoFechar: () => menu.remove(),
-  });
-  return botao;
-}
-
 function botaoInserir(texto: () => string, alvo: string) {
   const inserir = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
   inserir.addEventListener("click", async () => {
@@ -289,33 +241,33 @@ function botaoInserir(texto: () => string, alvo: string) {
   return inserir;
 }
 
-function opcaoCopiar(texto: () => string) {
-  return {
-    rotulo: "Copiar",
-    fazer: async (fechar: () => void) => {
-      fechar();
-      if (!texto().trim()) return avisar(SEM_TEXTO, true);
-      avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
-    },
-  };
+function botaoCopiar(texto: () => string, alvo: string) {
+  const copiarB = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Copiar ${alvo}` }, "Copiar");
+  copiarB.addEventListener("click", async () => {
+    if (!texto().trim()) return avisar(SEM_TEXTO, true);
+    avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
+  });
+  return copiarB;
 }
 
-function iconeFavorito(ligado?: boolean) {
-  if (!ligado) return null;
-  return h("span", { class: "fav-icone", "aria-label": "Favorito" }, icone("coracao", 12));
-}
-
-// Foto do produto direto do estoque: Anexar foto e Escolher foto ficam no menu do ⋯.
+// Foto do produto direto do estoque: Anexar foto (capa) e Fotos (n), que abre a grade embaixo do card.
 let perderSessao: (erro: string) => void = () => {};
 
-function gradeFotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFotos">) {
-  if (!p.capaPath || (p.totalFotos ?? 1) <= 1) return null;
+function fotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFotos">) {
+  if (!p.capaPath) return null;
+  const total = p.totalFotos ?? 1;
+  const anexarCapa = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar foto de ${p.nome}` }, "Anexar foto");
+  anexarCapa.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: p.capaPath!, nome: p.nome }, anexarCapa, perderSessao));
+  if (total <= 1) return { botoes: [anexarCapa], el: null };
+
+  const escolher = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-expanded": "false", "aria-label": `Escolher entre ${total} fotos de ${p.nome}` }, `Fotos (${total})`);
   const grade = h("div", { class: "fotos", hidden: "" });
   let carregou = false;
 
   async function alternar() {
     const abrir = grade.hidden;
     grade.hidden = !abrir;
+    escolher.setAttribute("aria-expanded", String(abrir));
     if (!abrir || carregou) return;
     grade.replaceChildren(h("p", { class: "detalhe" }, "Carregando..."));
     const r = await pedir<FotoProduto[]>({ tipo: "fotosProduto", produtoId: p.id });
@@ -335,7 +287,8 @@ function gradeFotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "t
     );
   }
 
-  return { el: h("div", { class: "bloco-fotos" }, grade), alternar };
+  escolher.addEventListener("click", () => void alternar());
+  return { botoes: [anexarCapa, escolher], el: h("div", { class: "bloco-fotos" }, grade) };
 }
 
 function itemProduto(p: ProdutoBusca) {
@@ -356,7 +309,7 @@ function itemProduto(p: ProdutoBusca) {
     preco = menor === Math.max(...precos) ? formatarPreco(menor) : `A partir de ${formatarPreco(menor)}`;
   }
 
-  const fotos = gradeFotosProduto(p);
+  const fotos = fotosProduto(p);
   const textoProduto = () => formatarMensagem(p);
 
   let variacoesEl: HTMLElement | null = null;
@@ -373,7 +326,7 @@ function itemProduto(p: ProdutoBusca) {
           { class: "variacao" },
           h("span", { class: "nome", title: v.nome }, v.nome),
           h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
-          h("div", { class: "acoes-topo" }, botaoInserir(textoVar, alvoVar), botaoMais(alvoVar, () => [opcaoCopiar(textoVar)])),
+          h("div", { class: "acoes-linha" }, botaoInserir(textoVar, alvoVar), botaoCopiar(textoVar, alvoVar)),
         );
       }),
     );
@@ -391,36 +344,7 @@ function itemProduto(p: ProdutoBusca) {
     variacoesEl = listaVars;
   }
 
-  const acoesTopo = h(
-    "div",
-    { class: "acoes-topo" },
-    botaoInserir(textoProduto, p.nome),
-    botaoMais(p.nome, () => [
-      opcaoCopiar(textoProduto),
-      ...(p.capaPath
-        ? [
-            {
-              rotulo: "Anexar foto",
-              fazer: (fechar: () => void, item: HTMLButtonElement) => {
-                fechar();
-                void anexarComBotao({ tipo: "anexarFoto", path: p.capaPath!, nome: p.nome }, item, perderSessao);
-              },
-            },
-          ]
-        : []),
-      ...(fotos
-        ? [
-            {
-              rotulo: `Escolher foto (${p.totalFotos ?? 1})`,
-              fazer: (fechar: () => void) => {
-                fechar();
-                void fotos.alternar();
-              },
-            },
-          ]
-        : []),
-    ]),
-  );
+  const acoesLinha = h("div", { class: "acoes-linha" }, botaoInserir(textoProduto, p.nome), botaoCopiar(textoProduto, p.nome), ...(fotos?.botoes ?? []));
 
   return h(
     "div",
@@ -434,7 +358,7 @@ function itemProduto(p: ProdutoBusca) {
       h("span", { class: "preco" }, preco),
       h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
     ),
-    acoesTopo,
+    acoesLinha,
     fotos ? fotos.el : null,
     abrirVariacoes,
     variacoesEl,
@@ -713,51 +637,59 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     });
   }
 
-  async function alternarFavorito(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; favorito?: boolean }) {
-    const novo = !alvo.favorito;
-    alvo.favorito = novo;
-    desenhar();
-    const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
-    if (!r.ok) {
-      alvo.favorito = !novo;
-      desenhar();
-      if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-      return avisar(r.erro, true);
-    }
-    avisarMudanca();
-  }
-
-  function opcaoFavorito(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; favorito?: boolean }) {
-    return {
-      rotulo: alvo.favorito ? "Tirar dos favoritos" : "Pôr nos favoritos",
-      fazer: (fechar: () => void) => {
-        fechar();
-        void alternarFavorito(qual, alvo);
-      },
+  // coração: muda na hora e volta se o banco recusar; a barra do WhatsApp recarrega. Vai no fim da linha de ações.
+  function coracao(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; titulo: string; favorito?: boolean }) {
+    const b = h("button", { class: "coracao", type: "button" }, icone("coracao", 18));
+    const pintar = () => {
+      b.setAttribute("aria-pressed", String(!!alvo.favorito));
+      b.setAttribute("aria-label", alvo.favorito ? `Tirar ${alvo.titulo} dos favoritos` : `Pôr ${alvo.titulo} nos favoritos`);
+      // sequência não vai para a barra (avança aqui no painel): o favorito dela vale para Só favoritos
+      b.title =
+        qual === "sequencia"
+          ? alvo.favorito
+            ? "Favorito: aparece em Só favoritos"
+            : "Pôr nos favoritos (Só favoritos)"
+          : alvo.favorito
+            ? "Favorito: está na barra do WhatsApp"
+            : "Pôr na barra de favoritos";
     };
+    pintar();
+    b.addEventListener("click", async () => {
+      if (b.disabled) return;
+      const novo = !alvo.favorito;
+      alvo.favorito = novo;
+      pintar();
+      b.disabled = true;
+      const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
+      b.disabled = false;
+      if (!r.ok) {
+        alvo.favorito = !novo;
+        pintar();
+        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
+        return avisar(r.erro, true);
+      }
+      avisarMudanca();
+      if (soFavoritos && !novo) desenhar();
+    });
+    return b;
   }
 
   function linhaMensagem(r: RespostaPronta, dados: RespostasDaConta["dados"]) {
     const texto = () => preencherVariaveis(r.texto, dados);
-    const acoesTopo = h(
-      "div",
-      { class: "acoes-topo" },
-      botaoInserir(texto, r.titulo),
-      botaoMais(r.titulo, () => [opcaoCopiar(texto), opcaoFavorito("mensagem", r)]),
-    );
+    const acoesLinha = h("div", { class: "acoes-linha" }, botaoInserir(texto, r.titulo), botaoCopiar(texto, r.titulo), coracao("mensagem", r));
     return h(
       "div",
       { class: "item" },
       iconeDoItem("mensagem"),
-      h("span", { class: "nome", title: r.titulo }, r.titulo, iconeFavorito(r.favorito), r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
+      h("span", { class: "nome", title: r.titulo }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
       h("div", { class: "info" }, h("span", { class: "previa" }, texto() || "Nada")),
-      acoesTopo,
+      acoesLinha,
       ...(conta?.midias ?? [])
         .filter((m) => m.resposta_id === r.id)
         .map((m) => {
           const voz = m.tipo === "audio";
-          const b = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `${voz ? rotuloAudio(false) : "Anexar"} ${m.titulo}` }, voz ? rotuloAudio(true) : "Anexar");
-          if (voz) marcarBotaoDeAudio(b, true);
+          const b = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
+          if (voz) marcarBotaoDeAudio(b, true, m.titulo);
           b.addEventListener("click", () =>
             voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
           );
@@ -768,37 +700,27 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
 
   function linhaArquivo(m: MidiaPainel) {
     const voz = m.tipo === "audio";
-    const acao = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `${voz ? rotuloAudio(false) : "Anexar"} ${m.titulo}` }, voz ? rotuloAudio(true) : "Anexar");
-    if (voz) marcarBotaoDeAudio(acao, true);
+    const acao = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
+    if (voz) marcarBotaoDeAudio(acao, true, m.titulo);
     acao.addEventListener("click", () =>
       voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
     );
-    const acoesTopo = h(
-      "div",
-      { class: "acoes-topo" },
-      acao,
-      botaoMais(m.titulo, () => [
-        ...(voz
-          ? [
-              {
-                rotulo: tocandoAudio?.id === m.id ? "Parar" : "Ouvir",
-                fazer: (fechar: () => void, item: HTMLButtonElement) => {
-                  fechar();
-                  void ouvir(m, item);
-                },
-              },
-            ]
-          : []),
-        opcaoFavorito("midia", m),
-      ]),
-    );
+    let ouvirB: HTMLButtonElement | null = null;
+    if (voz) {
+      const tocandoEste = tocandoAudio?.id === m.id;
+      const novoOuvir = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Ouvir ${m.titulo}` }, tocandoEste ? "Parar" : "Ouvir");
+      novoOuvir.addEventListener("click", () => void ouvir(m, novoOuvir));
+      if (tocandoEste && tocandoAudio) tocandoAudio.botao = novoOuvir;
+      ouvirB = novoOuvir;
+    }
+    const acoesLinha = h("div", { class: "acoes-linha" }, acao, ouvirB, coracao("midia", m));
     return h(
       "div",
       { class: "item" },
       miniaturaMidia(m),
-      h("span", { class: "nome", title: m.titulo }, m.titulo, iconeFavorito(m.favorito)),
+      h("span", { class: "nome", title: m.titulo }, m.titulo),
       h("div", { class: "info" }, h("span", { class: "detalhe" }, detalheDaMidia(m))),
-      acoesTopo,
+      acoesLinha,
     );
   }
 
@@ -810,19 +732,14 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       sequencias.comecar(s.id);
       window.scrollTo(0, 0);
     });
-    const acoesTopo = h(
-      "div",
-      { class: "acoes-topo" },
-      comecar,
-      botaoMais(s.titulo, () => [opcaoFavorito("sequencia", s)]),
-    );
+    const acoesLinha = h("div", { class: "acoes-linha" }, comecar, coracao("sequencia", s));
     return h(
       "div",
       { class: "item" },
       iconeDoItem("sequencia"),
-      h("span", { class: "nome", title: s.titulo }, s.titulo, iconeFavorito(s.favorito)),
+      h("span", { class: "nome", title: s.titulo }, s.titulo),
       h("div", { class: "info" }, h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`)),
-      acoesTopo,
+      acoesLinha,
     );
   }
 

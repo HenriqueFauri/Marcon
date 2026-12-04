@@ -4,6 +4,7 @@
 import { acompanharCaixa, anexarNoFacebook, conversaDoFacebook, inserirNoFacebook } from "./conversa-fb.ts";
 import { montarArquivo } from "./anexar.ts";
 import type { PedidoAba } from "./mensagens.ts";
+import { alternarPainel, recolherPainel } from "./painel-embutido.ts";
 
 acompanharCaixa();
 
@@ -25,6 +26,16 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
       .then(responder)
       .catch(() => responder({ ok: false, motivo: "nao-abriu" }));
     return true;
+  }
+  if (pedido.tipo === "alternarPainel") {
+    alternarPainel();
+    responder({ ok: true });
+    return false;
+  }
+  if (pedido.tipo === "recolherPainel") {
+    recolherPainel(pedido.recolhido, pedido.altura);
+    responder({ ok: true });
+    return false;
   }
   return false;
 });
