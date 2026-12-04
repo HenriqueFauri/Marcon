@@ -355,6 +355,8 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
   const pagina = useMemo(() => normalizarPagina(loja.pagina), [loja.pagina]);
   const completa = pagina.modelo === "completa";
   const comCapa = completa && !pagina.ocultas.includes("capa");
+  // o título da página é o da capa; sem ela, passa a ser o nome da loja
+  const NomeNoTopo = comCapa ? "p" : "h1";
   // na página completa os destaques são uma seção própria, que não some enquanto o cliente busca
   const destaquesDaPagina = produtos.filter((p) => p.destaque && !p.esgotado);
   // a capa já tem os botões de contato: os flutuantes só entram depois que ela sai da tela
@@ -533,7 +535,7 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
           <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur-xl">
             <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
               <LogoDaLoja url={loja.logoUrl} nome={nomeLoja} />
-              <p className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight sm:max-w-48 sm:flex-none">{nomeLoja}</p>
+              <NomeNoTopo className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight sm:max-w-48 sm:flex-none">{nomeLoja}</NomeNoTopo>
               {produtos.length > 0 && <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">{campoDeBusca}</div>}
               {ultimoPedido && !previa && (
                 <a href={`/loja/${slug}/pedido/${ultimoPedido.token}`} className="shrink-0 text-[13px] font-medium text-ink-2 underline underline-offset-2">
@@ -552,6 +554,8 @@ export function Loja({ slug, vitrine: salva, previa = false }: { slug: string; v
             </div>
           </header>
           {comCapa && <CapaDaLoja loja={loja} banner={vitrine.banner} temProdutos={produtos.length > 0} whatsapp={linkDuvida} />}
+          {/* sem capa, a frase de boas vindas continua visível */}
+          {!comCapa && loja.boas_vindas && <p className="mx-auto max-w-3xl px-4 pt-4 text-[13px] leading-snug text-ink-muted">{loja.boas_vindas}</p>}
         </>
       ) : (
         <>
@@ -1177,7 +1181,7 @@ function CapaDaLoja({
         {banner && banner.urls.length > 0 && <Carrossel key={banner.urls.join()} urls={banner.urls} formato="aspect-[5/3] sm:aspect-[5/2]" />}
         <div className="flex flex-col items-center gap-3 px-5 py-7 text-center sm:py-9">
           <h1 className="text-balance break-words text-[28px] font-bold leading-tight tracking-tight">{proprio ?? nome}</h1>
-          {frase && <p className="line-clamp-2 max-w-md break-words text-[15px] leading-relaxed opacity-90">{frase}</p>}
+          {frase && <p className="max-w-md whitespace-pre-line break-words text-[15px] leading-relaxed opacity-90">{frase}</p>}
           <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             {temProdutos && (
               <a href="#produtos" className="rounded-full bg-[var(--loja-texto)] px-5 py-3 text-[15px] font-semibold text-[var(--loja)] transition hover:opacity-90">

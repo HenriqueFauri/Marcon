@@ -4,7 +4,7 @@ import type { Diferencial, SobreALoja as Sobre } from "@/lib/vitrine-pagina";
 
 export function SobreALoja({ sobre, pagamentos }: { sobre: Sobre; pagamentos: string[] }) {
   const itens = [
-    { rotulo: "Região de entrega", valor: sobre.regiao },
+    { rotulo: "Região atendida", valor: sobre.regiao },
     { rotulo: "Envio", valor: sobre.envio },
     { rotulo: "Garantia e troca", valor: sobre.trocas },
   ].filter((i) => i.valor);

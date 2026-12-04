@@ -87,15 +87,6 @@ export function ParcelamentoConfig({ inicial, mostrarInicial }: { inicial: TaxaP
       semPadding={lista.length > 0}
       rodape="Informe a taxa do banco em cada parcela (0% = sem juros). A vitrine exibe o valor da parcela e a taxa sobre o preço do produto."
     >
-      <div className={lista.length > 0 ? "border-b border-line px-4 py-3" : ""}>
-        <Interruptor
-          name="mostrar_parcelamento"
-          padrao={mostrar}
-          onMudar={setMostrar}
-          titulo="Mostrar na vitrine"
-          ajuda="Desligado, as taxas ficam guardadas e o cliente vê só o preço à vista."
-        />
-      </div>
       {lista.length > 0 && (
         <ul className="divide-y divide-line">
           {lista.map((item) => {
@@ -172,6 +163,15 @@ export function ParcelamentoConfig({ inicial, mostrarInicial }: { inicial: TaxaP
 
         {erroLocal && <p className="text-[13px] text-danger">{erroLocal}</p>}
         {aviso && <p className="text-[13px] text-ink-muted">{aviso}</p>}
+
+        {/* perto do Salvar: a chave só vale depois de salvar */}
+        <Interruptor
+          name="mostrar_parcelamento"
+          padrao={mostrar}
+          onMudar={setMostrar}
+          titulo="Mostrar na vitrine"
+          ajuda="Desligado, as taxas ficam guardadas e o cliente vê só o preço à vista."
+        />
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button

@@ -137,7 +137,7 @@ export function PersonalizacaoForm({
     </Field>
   );
   const campoDaFrase = (
-    <Field label="Texto de apresentação" hint={`${completa ? "Frase curta: a capa mostra até 2 linhas. " : ""}${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
+    <Field label="Texto de apresentação" hint={`${completa ? "Na capa, o ideal é uma frase curta, de uma linha. " : ""}${apresentacaoTexto.length}/${APRESENTACAO_TEXTO_MAX}`}>
       <textarea
         name="apresentacao_texto"
         value={apresentacaoTexto}
