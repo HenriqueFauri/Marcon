@@ -27,7 +27,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
-| Ações de um card estreito (painel da extensão) | Uma pílula à direita no topo e o resto no `⋯` | `extensao/src/painel.ts` |
+| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim | `extensao/src/painel.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
 

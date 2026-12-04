@@ -177,9 +177,9 @@ const manifesto = {
     { matches: ["https://web.whatsapp.com/*"], js: ["config-wa.js", "wa.js", "pagina.js"], run_at: "document_start", world: "MAIN" },
   ],
   web_accessible_resources: [
-    // painel embutido, só para o navegador sem painel lateral
+    // painel embutido: o padrão no WhatsApp Web e no Facebook (o painel lateral é o plano B)
     // (só a página: o que ela carrega vem da própria extensão e não precisa ficar exposto)
-    { resources: ["painel.html"], matches: ["https://web.whatsapp.com/*"] },
+    { resources: ["painel.html"], matches: ["https://web.whatsapp.com/*", "https://www.facebook.com/*"] },
     // barra de favoritos acima da caixa de mensagem (a página carrega o resto da própria extensão)
     { resources: ["barra.html"], matches: ["https://web.whatsapp.com/*"] },
     // volta do login com Google pela aba (plano B)

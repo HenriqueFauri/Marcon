@@ -146,18 +146,12 @@ export async function comBotao<T>(botao: HTMLButtonElement, ocupado: string, faz
 }
 
 // Menu flutuante ancorado a um botão: fecha ao clicar fora ou apertar Esc (cliques dentro ficam abertos)
-export function menuFlutuante(
-  botao: HTMLButtonElement,
-  menu: HTMLElement,
-  opcoes?: { aoAbrir?: () => void; aoFechar?: () => void; fecharAoRolar?: boolean },
-) {
+export function menuFlutuante(botao: HTMLButtonElement, menu: HTMLElement) {
   function fechar() {
     menu.hidden = true;
     botao.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", fora);
     document.removeEventListener("keydown", tecla);
-    if (opcoes?.fecharAoRolar) window.removeEventListener("scroll", rolar, true);
-    opcoes?.aoFechar?.();
   }
   const fora = (e: Event) => {
     const alvo = e.target as Node | null;
@@ -169,15 +163,12 @@ export function menuFlutuante(
     fechar();
     botao.focus();
   };
-  const rolar = () => fechar();
   botao.addEventListener("click", () => {
     if (!menu.hidden) return fechar();
-    opcoes?.aoAbrir?.();
     menu.hidden = false;
     botao.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", fora);
     document.addEventListener("keydown", tecla);
-    if (opcoes?.fecharAoRolar) window.addEventListener("scroll", rolar, { capture: true, passive: true });
   });
   return { fechar };
 }

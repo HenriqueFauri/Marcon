@@ -3,7 +3,7 @@
 // 2) coloca uma foto ou PDF na prévia de anexo do WhatsApp (sem enviar);
 // 3) diz o nome da conversa aberta e, depois do clique do dono em "Enviar áudio de voz" confirmado
 //    para essa conversa, manda UM áudio de voz por pagina.ts (mundo da página, WA-JS);
-// 4) no navegador sem painel lateral, mostra ou esconde o painel embutido;
+// 4) mostra ou esconde o painel embutido (painel-embutido.ts);
 // 5) põe a barra de favoritos (página da própria extensão, num quadro) acima da caixa de mensagem,
 //    olhando só onde fica o rodapé da conversa aberta (barra-aba.ts).
 // 6) fluxos automáticos (desde a 0.6.0, só com o interruptor "Fluxos ligados" do painel): o motor
@@ -16,35 +16,7 @@ import type { PedidoAba } from "./mensagens.ts";
 import { iniciarBarra } from "./barra-aba.ts";
 import { iniciarFluxos, pararConversa, recarregarFluxos, retomarConversa, retratoDoMotor } from "./fluxos-aba.ts";
 
-const ID_PAINEL = "marcon-painel-embutido";
-
-function alternarPainel() {
-  const atual = document.getElementById(ID_PAINEL);
-  if (atual) {
-    atual.remove();
-    return;
-  }
-  const caixa = document.createElement("div");
-  caixa.id = ID_PAINEL;
-  caixa.style.cssText = [
-    "position:fixed",
-    "top:0",
-    "right:0",
-    "width:320px",
-    "max-width:100vw",
-    "height:100vh",
-    "z-index:2147483647",
-    "box-shadow:-8px 0 24px rgba(0,0,0,.18)",
-    "background:#f2f2f7",
-  ].join(";");
-  const quadro = document.createElement("iframe");
-  quadro.src = chrome.runtime.getURL("painel.html?modo=embutido");
-  quadro.allow = "clipboard-write";
-  quadro.title = "Marcon";
-  quadro.style.cssText = "border:0;width:100%;height:100%;display:block";
-  caixa.appendChild(quadro);
-  document.documentElement.appendChild(caixa);
-}
+import { alternarPainel, recolherPainel } from "./painel-embutido.ts";
 
 chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) => {
   if (remetente.id !== chrome.runtime.id) return false;
@@ -93,25 +65,7 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
     responder({ ok: true });
   }
   if (pedido.tipo === "recolherPainel") {
-    const caixa = document.getElementById(ID_PAINEL);
-    if (caixa) {
-      if (pedido.recolhido) {
-        const altura = Math.max(240, Math.min(window.innerHeight - 24, pedido.altura ?? 360));
-        caixa.style.width = "60px";
-        caixa.style.height = `${altura}px`;
-        caixa.style.top = "50%";
-        caixa.style.transform = "translateY(-50%)";
-        caixa.style.borderRadius = "26px 0 0 26px";
-        caixa.style.overflow = "hidden";
-      } else {
-        caixa.style.width = "320px";
-        caixa.style.height = "100vh";
-        caixa.style.top = "0";
-        caixa.style.transform = "";
-        caixa.style.borderRadius = "";
-        caixa.style.overflow = "";
-      }
-    }
+    recolherPainel(pedido.recolhido, pedido.altura);
     responder({ ok: true });
     return false;
   }

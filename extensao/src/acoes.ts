@@ -129,10 +129,14 @@ export const rotuloAudio = (curto = false) =>
 // rótulo trocado há menos que isto: o clique pode ter sido dado lendo o rótulo antigo
 const RECEM_TROCADO_MS = 1500;
 
-export function marcarBotaoDeAudio(botao: HTMLButtonElement, curto = false) {
+// rótulo curto: o aria-label leva o nome completo e o do item ("Enviar áudio de voz {título}")
+const nomeAcessivel = (titulo: string | null | undefined) => (titulo ? `${rotuloAudio(false)} ${titulo}` : rotuloAudio(false));
+
+export function marcarBotaoDeAudio(botao: HTMLButtonElement, curto = false, titulo?: string) {
   botao.setAttribute("data-rotulo-audio", curto ? "curto" : "longo");
+  if (titulo) botao.setAttribute("data-titulo-audio", titulo);
   botao.textContent = rotuloAudio(curto);
-  if (curto) botao.setAttribute("aria-label", rotuloAudio(false));
+  if (curto) botao.setAttribute("aria-label", nomeAcessivel(titulo));
 }
 
 export async function atualizarDestino() {
@@ -145,7 +149,7 @@ export async function atualizarDestino() {
     const texto = rotuloAudio(curto);
     if (b.disabled || b.textContent === texto) continue;
     b.textContent = texto;
-    if (curto) b.setAttribute("aria-label", rotuloAudio(false));
+    if (curto) b.setAttribute("aria-label", nomeAcessivel(b.getAttribute("data-titulo-audio")));
     b.dataset.trocadoEm = String(Date.now());
   }
   if (mudou) window.dispatchEvent(new CustomEvent("marcon-destino", { detail: destinoVisto }));
