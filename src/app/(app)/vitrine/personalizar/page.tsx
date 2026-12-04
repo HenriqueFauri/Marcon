@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { normalizarFonte } from "@/lib/vitrine-fontes";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { coresDaLoja } from "@/lib/vitrine";
@@ -54,7 +55,7 @@ export default async function VitrinePersonalizarPage() {
         bannerTitulo: vitrine.banner_titulo ?? "",
         bannerSubtitulo: vitrine.banner_subtitulo ?? "",
         bannerBotao: vitrine.banner_botao ?? "",
-        fonte: vitrine.fonte === "serif" || vitrine.fonte === "mono" ? vitrine.fonte : "padrao",
+        fonte: normalizarFonte(vitrine.fonte),
         estiloCartao:
           vitrine.estilo_cartao === "quadrado" || vitrine.estilo_cartao === "suave" ? vitrine.estilo_cartao : "arredondado",
         colunasCelular: vitrine.colunas_celular === 1 ? 1 : 2,

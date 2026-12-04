@@ -25,13 +25,13 @@ import {
   type AndamentoDoPedido,
   type ColunasCelular,
   type EstiloCartao,
-  type FonteVitrine,
   type TaxaParcela,
   TITULO_VITRINE_MAX,
   fundoEscuro,
   normalizarParcelamento,
   normalizarWhatsapp,
 } from "@/lib/vitrine";
+import { normalizarFonte } from "@/lib/vitrine-fontes";
 import { normalizarPagina, usuarioDoFacebook, usuarioDoTiktok } from "@/lib/vitrine-pagina";
 
 // Configurações da loja: endereço, WhatsApp, no ar, entrega e frete. Cria a vitrine na primeira vez.
@@ -95,8 +95,7 @@ export async function salvarPersonalizacao(formData: FormData): Promise<ActionRe
     const bannerTitulo = textoOuNull(formData, "banner_titulo");
     const bannerSubtitulo = textoOuNull(formData, "banner_subtitulo");
     const bannerBotao = textoOuNull(formData, "banner_botao");
-    const fonteBruta = texto(formData, "fonte");
-    const fonte: FonteVitrine = fonteBruta === "serif" || fonteBruta === "mono" ? fonteBruta : "padrao";
+    const fonte = normalizarFonte(texto(formData, "fonte"));
     const estiloCartaoBruto = texto(formData, "estilo_cartao");
     const estiloCartao: EstiloCartao =
       estiloCartaoBruto === "quadrado" || estiloCartaoBruto === "suave" ? estiloCartaoBruto : "arredondado";

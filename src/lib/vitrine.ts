@@ -1,3 +1,4 @@
+import type { FonteVitrine } from "./vitrine-fontes";
 import { formatBRL } from "@/lib/format";
 import { normalizarPagina, type Pagina } from "@/lib/vitrine-pagina";
 
@@ -23,7 +24,7 @@ export const INSTAGRAM_REGEX = /^[A-Za-z0-9._]{1,30}$/;
 
 export type Entrega = "ambos" | "entrega" | "retirada";
 export type Tema = "claro" | "escuro";
-export type FonteVitrine = "padrao" | "serif" | "mono";
+export type { FonteVitrine } from "./vitrine-fontes";
 export type EstiloCartao = "arredondado" | "quadrado" | "suave";
 export type ColunasCelular = 1 | 2;
 
