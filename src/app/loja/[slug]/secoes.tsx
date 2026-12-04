@@ -2,13 +2,15 @@ import type { Diferencial, SobreALoja as Sobre } from "@/lib/vitrine-pagina";
 
 // Seções da página completa. Sem conteúdo, não aparecem.
 
-export function SobreALoja({ sobre }: { sobre: Sobre }) {
+export function SobreALoja({ sobre, pagamentos }: { sobre: Sobre; pagamentos: string[] }) {
   const itens = [
-    { rotulo: "Atendemos", valor: sobre.regiao },
+    { rotulo: "Região atendida", valor: sobre.regiao },
     { rotulo: "Envio", valor: sobre.envio },
     { rotulo: "Garantia e troca", valor: sobre.trocas },
   ].filter((i) => i.valor);
   if (!sobre.texto && itens.length === 0) return null;
+  // as formas de pagamento completam o cartão, mas sozinhas não criam a seção
+  if (pagamentos.length > 0) itens.push({ rotulo: "Formas de pagamento", valor: pagamentos.join(", ") });
   return (
     <section className="mt-8" aria-label="Sobre a loja">
       <h2 className="mb-2.5 text-[15px] font-semibold">Sobre a loja</h2>

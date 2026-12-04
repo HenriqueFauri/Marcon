@@ -20,7 +20,7 @@ export default async function VitrineConfiguracoesPage() {
     base,
   ] = await Promise.all([
     supabase.auth.getUser(),
-    supabase.from("vitrines").select("slug, ativa, whatsapp, entrega, frete_fixo, parcelamento").maybeSingle(),
+    supabase.from("vitrines").select("slug, ativa, whatsapp, entrega, frete_fixo, parcelamento, mostrar_parcelamento").maybeSingle(),
     supabase.from("vitrine_regioes_frete").select("id, nome, valor").order("nome"),
     enderecoDoApp(),
   ]);
@@ -45,7 +45,7 @@ export default async function VitrineConfiguracoesPage() {
           base={base}
         />
       {vitrine && vitrine.entrega !== "retirada" && <RegioesDeFrete regioes={(regioes ?? []) as { id: string; nome: string; valor: number }[]} />}
-      {vitrine && <ParcelamentoConfig inicial={normalizarParcelamento(vitrine.parcelamento)} />}
+      {vitrine && <ParcelamentoConfig inicial={normalizarParcelamento(vitrine.parcelamento)} mostrarInicial={vitrine.mostrar_parcelamento !== false} />}
       <p className="px-4 text-[13px] text-ink-muted">
         As formas de pagamento que o cliente escolhe no pedido são as mesmas das vendas, em{" "}
         <Link href="/configuracoes" className="font-medium text-brand-text hover:underline">

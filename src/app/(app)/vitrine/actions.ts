@@ -496,7 +496,7 @@ export async function excluirRegiaoDeFrete(id: string): Promise<ActionResult> {
   }
 }
 
-export async function salvarParcelamento(parcelamentoBruto: TaxaParcela[]): Promise<ActionResult> {
+export async function salvarParcelamento(parcelamentoBruto: TaxaParcela[], mostrar: boolean): Promise<ActionResult> {
   try {
     const parcelamento = normalizarParcelamento(parcelamentoBruto);
     const supabase = await createClient();
@@ -507,7 +507,7 @@ export async function salvarParcelamento(parcelamentoBruto: TaxaParcela[]): Prom
 
     const { data, error } = await supabase
       .from("vitrines")
-      .update({ parcelamento, updated_at: new Date().toISOString() })
+      .update({ parcelamento, mostrar_parcelamento: mostrar === true, updated_at: new Date().toISOString() })
       .eq("owner_id", user.id)
       .select("slug")
       .maybeSingle();
@@ -516,7 +516,7 @@ export async function salvarParcelamento(parcelamentoBruto: TaxaParcela[]): Prom
 
     revalidatePath("/vitrine", "layout");
     revalidatePath(`/loja/${data.slug}`);
-    return ok(parcelamento.length > 0 ? "Parcelamento salvo." : "Parcelamento desativado.");
+    return ok(mostrar && parcelamento.length > 0 ? "Parcelamento salvo." : "Salvo. O parcelamento não aparece na vitrine.");
   } catch (e) {
     return falha(e);
   }
