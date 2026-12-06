@@ -1718,7 +1718,7 @@ function telaPrincipal(sessao: Sessao) {
   vendaDaConta(sessao.email);
   const campo = h("input", {
     type: "search",
-    placeholder: "Nome, SKU, marca ou código",
+    placeholder: "Nome, SKU ou marca",
     "aria-label": "Buscar produto",
     autocomplete: "off",
   });
