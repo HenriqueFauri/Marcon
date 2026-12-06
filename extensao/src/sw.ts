@@ -49,25 +49,29 @@ const ORIGEM = chrome.runtime.getURL("").replace(/\/$/, "");
 const WHATSAPP = "https://web.whatsapp.com/";
 const CHAVE_FLUXO = "marcon_fluxo_google"; // marca de "login com Google em andamento", vale 10 min
 
-// O clique no ícone: no WhatsApp Web e no Facebook abre o painel embutido na própria aba
-// (painel-embutido.ts). Em outro site, o painel lateral (plano B); sem a API, abre o WhatsApp Web.
-// sidePanel.open precisa do gesto do clique: é chamado direto, sem await antes.
-function abrirPainelLateral(aba: chrome.tabs.Tab) {
-  if (typeof chrome.sidePanel?.open === "function" && aba.windowId !== undefined) {
-    chrome.sidePanel.open({ windowId: aba.windowId }).catch(() => {});
-  } else {
-    chrome.tabs.create({ url: WHATSAPP });
+// O clique no ícone. WhatsApp Web ou Facebook: abre ou fecha o painel embutido na própria aba
+// (painel-embutido.ts). Aba aberta antes da atualização da extensão ainda não tem o script: recarrega
+// a aba e o dono clica de novo. Qualquer outro site: leva à aba do WhatsApp Web (abre uma se não houver).
+async function irParaOWhatsApp() {
+  const abas = await chrome.tabs.query({ url: `${WHATSAPP}*` });
+  const alvo = abas.find((a) => a.id !== undefined);
+  if (alvo?.id === undefined) {
+    await chrome.tabs.create({ url: WHATSAPP });
+    return;
   }
+  await chrome.tabs.update(alvo.id, { active: true });
+  if (alvo.windowId !== undefined) await chrome.windows.update(alvo.windowId, { focused: true });
 }
 
 chrome.action.onClicked.addListener((aba) => {
   if (aba.id && (aba.url?.startsWith(WHATSAPP) || aba.url?.startsWith(URL_FACEBOOK))) {
+    const id = aba.id;
     chrome.tabs
-      .sendMessage(aba.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 })
-      .catch(() => abrirPainelLateral(aba));
+      .sendMessage(id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 })
+      .catch(() => chrome.tabs.reload(id).catch(() => {}));
     return;
   }
-  abrirPainelLateral(aba);
+  irParaOWhatsApp().catch(() => {});
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -485,8 +489,9 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       if (remetente.tab?.id) chrome.tabs.sendMessage(remetente.tab.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 }).catch(() => {});
       return { ok: true, dados: null };
     case "recolherPainel":
+      // espera a aba aplicar o tamanho: o painel só mostra o menu da conta depois de o quadro crescer
       if (remetente.tab?.id) {
-        chrome.tabs
+        await chrome.tabs
           .sendMessage(
             remetente.tab.id,
             { tipo: "recolherPainel", recolhido: p.recolhido === true, altura: typeof p.altura === "number" ? p.altura : undefined } satisfies PedidoAba,

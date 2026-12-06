@@ -68,7 +68,7 @@ Decisão e regras de negócio: vault, `negocios/usemarcon/extensao-whatsapp.md`.
 | Áudio de voz | `src/ogg-opus.ts`, `src/voz.ts`, `src/pagina.ts`, `src/config-wa.ts`, WA-JS (`wa.js`) | O painel converte o áudio (gravado ou da biblioteca) para OGG/Opus mono 48 kHz (WebCodecs + páginas Ogg). A aba pergunta à página o nome da conversa aberta, o painel pede confirmação e só então a página manda UMA mensagem de voz pela WA-JS, se a conversa ainda é a mesma |
 | Volta do Google pela aba | `src/retorno.ts` | Plano B do login com Google quando o navegador não tem `chrome.identity.launchWebAuthFlow` |
 
-Permissões (mínimas): `storage`, `sidePanel`, `identity` e acesso só a `https://web.whatsapp.com/*`. Nada de chave de serviço: o banco aplica a mesma RLS do site. A conta (e-mail, plano, tema e Sair) fica no menu do topo do painel.
+Permissões (mínimas): `storage`, `identity` e acesso só a `https://web.whatsapp.com/*` e `https://www.facebook.com/*`. Sem painel lateral do navegador. Nada de chave de serviço: o banco aplica a mesma RLS do site. A conta (e-mail, plano, tema e Sair) fica no menu do topo do painel.
 
 ID fixo da extensão: `paecegdlhpfepcjinghnhgghpkidpfna` (campo `key` do manifest, gerado de `chave.json`, que só tem a chave pública).
 
