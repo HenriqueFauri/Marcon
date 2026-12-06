@@ -164,9 +164,8 @@ const manifesto = {
   icons: icones,
   action: { default_title: cfg.nome, default_icon: icones },
   background: { service_worker: "sw.js", type: "module" },
-  side_panel: { default_path: "painel.html" },
-  // storage: sessão própria. sidePanel: painel ao lado. identity: login com Google.
-  permissions: ["storage", "sidePanel", "identity"],
+  // storage: sessão própria. identity: login com Google. Sem painel lateral do navegador: o painel é embutido.
+  permissions: ["storage", "identity"],
   // Só o WhatsApp Web e o Facebook (Marketplace e Mensagens): achar a aba da conversa. Nenhum outro site.
   host_permissions: ["https://web.whatsapp.com/*", "https://www.facebook.com/*"],
   content_scripts: [
@@ -177,7 +176,7 @@ const manifesto = {
     { matches: ["https://web.whatsapp.com/*"], js: ["config-wa.js", "wa.js", "pagina.js"], run_at: "document_start", world: "MAIN" },
   ],
   web_accessible_resources: [
-    // painel embutido: o padrão no WhatsApp Web e no Facebook (o painel lateral é o plano B)
+    // painel embutido: o único painel, no WhatsApp Web e no Facebook
     // (só a página: o que ela carrega vem da própria extensão e não precisa ficar exposto)
     { resources: ["painel.html"], matches: ["https://web.whatsapp.com/*", "https://www.facebook.com/*"] },
     // barra de favoritos acima da caixa de mensagem (a página carrega o resto da própria extensão)

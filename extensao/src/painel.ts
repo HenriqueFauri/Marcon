@@ -1006,7 +1006,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       { class: "cartao" },
       h("label", { class: "linha-seletor" }, h("span", {}, "Entrada (R$)"), entradaInput),
       h("label", { class: "linha-seletor" }, h("span", {}, "Parcelas"), parcelasInput),
-      h("label", { class: "linha-seletor" }, h("span", {}, "Primeiro vencimento"), vencimentoInput),
+      h("label", { class: "linha-seletor com-data" }, h("span", {}, "Primeiro vencimento"), vencimentoInput),
     ),
   );
 
@@ -1653,7 +1653,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
           "div",
           { class: "cartao" },
           h("label", { class: "linha-seletor" }, h("span", {}, "Outros gastos (R$)"), outrosGastosInput),
-          h("label", { class: "linha-seletor" }, h("span", {}, "Data da venda"), dataInput),
+          h("label", { class: "linha-seletor com-data" }, h("span", {}, "Data da venda"), dataInput),
         ),
       ),
       resumoGrupoEl,
@@ -1847,14 +1847,37 @@ function telaPrincipal(sessao: Sessao) {
   let ajustesAbertos: HTMLElement | null = null;
   let scrollAjustes = 0;
 
-  function setRecolhido(novo: boolean) {
-    if (!embutido) return;
+  // Recolhido: a faixa é fixa (top 0, bottom 0), então scrollHeight devolveria a janela inteira.
+  // Mede o conteúdo: abas + pé + vão entre os grupos (8) + padding da faixa (16).
+  function setRecolhido(novo: boolean): Promise<unknown> {
+    if (!embutido) return Promise.resolve();
     recolhido = novo;
     document.body.classList.toggle("recolhido", novo);
     recolherBtn.title = novo ? "Abrir" : "Recolher";
     recolherBtn.setAttribute("aria-label", novo ? "Abrir" : "Recolher");
-    const altura = novo ? Math.ceil(trilho.scrollHeight) : undefined;
-    void pedir({ tipo: "recolherPainel", recolhido: novo, altura });
+    const altura = novo ? Math.ceil(trilhoAbas.offsetHeight + trilhoPe.offsetHeight + 8 + 16) : undefined;
+    return pedir({ tipo: "recolherPainel", recolhido: novo, altura });
+  }
+
+  // Abre o painel e só então mostra o menu da conta: antes de o quadro crescer, o menu ficaria cortado pelos 52 px.
+  async function abrirDoRecolhido() {
+    document.body.classList.add("abrindo-menu");
+    try {
+      await setRecolhido(false);
+      if (window.innerWidth < 200) {
+        await new Promise<void>((resolve) => {
+          const fim = () => {
+            window.removeEventListener("resize", fim);
+            clearTimeout(limite);
+            resolve();
+          };
+          const limite = setTimeout(fim, 400);
+          window.addEventListener("resize", fim);
+        });
+      }
+    } finally {
+      document.body.classList.remove("abrindo-menu");
+    }
   }
 
   function fecharAjustes(restaurarScroll = false) {
@@ -1878,6 +1901,7 @@ function telaPrincipal(sessao: Sessao) {
           click: () => {
             if (ajustesAbertos) {
               fecharAjustes(false);
+              if (embutido && recolhido) void setRecolhido(false);
               mostrar(aba);
               return;
             }
@@ -1958,16 +1982,8 @@ function telaPrincipal(sessao: Sessao) {
       "aria-label": "Recolher",
       title: "Recolher",
       on: {
-        click: async () => {
-          if (embutido) {
-            setRecolhido(!recolhido);
-            return;
-          }
-          if (carrinho.length > 0) {
-            const ok = await confirmarApagar("Fechar com venda aberta?", "Os itens desta venda saem do carrinho.", "Fechar", false);
-            if (!ok) return;
-          }
-          window.close();
+        click: () => {
+          void setRecolhido(!recolhido);
         },
       },
     },
@@ -1975,9 +1991,10 @@ function telaPrincipal(sessao: Sessao) {
   );
 
   const conta = contaNaFaixa(sessao.email, sair, abrirAjustes, () => {
-    if (embutido && recolhido) setRecolhido(false);
+    if (embutido && recolhido) void abrirDoRecolhido();
   });
-  const trilho = h("nav", { class: "trilho-nav", "aria-label": "Navegação" }, trilhoAbas, h("div", { class: "trilho-pe" }, conta.botao, recolherBtn));
+  const trilhoPe = h("div", { class: "trilho-pe" }, conta.botao, recolherBtn);
+  const trilho = h("nav", { class: "trilho-nav", "aria-label": "Navegação" }, trilhoAbas, trilhoPe);
 
   document.body.classList.add("com-trilho");
   app.replaceChildren(
