@@ -66,7 +66,10 @@ export function SecoesDaPagina({
   useEffect(() => () => encerrar.current?.(), []);
 
   function levar(secao: SecaoMovel, para: number) {
+    // durante um arraste, quem manda é o ponteiro: teclado e leitor de tela esperam
+    if (encerrar.current) return;
     const { pagina: p, onMudar: mudar } = atual.current;
+    if (!p.ordem.includes(secao)) return;
     let ordem = p.ordem;
     const destino = Math.max(0, Math.min(para, ordem.length - 1));
     while (ordem.indexOf(secao) !== destino) ordem = moverSecao(ordem, secao, destino > ordem.indexOf(secao) ? 1 : -1);
@@ -96,6 +99,7 @@ export function SecoesDaPagina({
     const maximo = caixas[caixas.length - 1].topo + caixas[caixas.length - 1].altura - (caixas[de].topo + caixas[de].altura);
     let ponteiro = e.clientY;
     let alvo = de;
+    let moveu = false; // a rolagem automática só vale depois que o dedo se mexeu
     const atualizar = () => {
       const dy = Math.min(maximo, Math.max(minimo, ponteiro + window.scrollY - inicio));
       // descendo, vale a borda de baixo da linha; subindo, a de cima. Passou do meio da vizinha, troca.
@@ -109,6 +113,7 @@ export function SecoesDaPagina({
     };
     const mover = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== dedo) return;
+      moveu = true;
       ponteiro = ev.clientY;
       atualizar();
     };
@@ -116,17 +121,25 @@ export function SecoesDaPagina({
     const rolar = window.setInterval(() => {
       const margem = 70;
       const passo = ponteiro < margem ? -14 : ponteiro > window.innerHeight - margem ? 14 : 0;
-      if (passo) {
-        window.scrollBy(0, passo);
-        atualizar();
-      }
+      if (passo && moveu) window.scrollBy(0, passo); // o evento de scroll refaz as contas
     }, 16);
+    // roda do mouse ou rolagem automática: a linha continua no lugar certo da página
+    const rolou = () => atualizar();
+    const tecla = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key === "Escape") soltar(); // cancela: a ordem fica como estava
+    };
     const soltar = (ev?: globalThis.PointerEvent) => {
       if (ev && ev.pointerId !== dedo) return;
       window.clearInterval(rolar);
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);
       window.removeEventListener("pointercancel", soltar);
+      window.removeEventListener("scroll", rolou);
+      window.removeEventListener("keydown", tecla);
+      if (ev?.type === "pointerup") {
+        ponteiro = ev.clientY; // a posição exata de onde soltou
+        atualizar();
+      }
       encerrar.current = null;
       setArraste(null);
       if (ev?.type === "pointerup" && alvo !== de) levar(secao, alvo);
@@ -134,6 +147,8 @@ export function SecoesDaPagina({
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
     window.addEventListener("pointercancel", soltar);
+    window.addEventListener("scroll", rolou, { passive: true });
+    window.addEventListener("keydown", tecla);
     encerrar.current = () => soltar();
     atualizar();
   }
