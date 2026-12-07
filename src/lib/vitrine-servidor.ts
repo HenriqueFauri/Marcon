@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizarPagina } from "@/lib/vitrine-pagina";
 import { SLUG_REGEX, type Banner, type BannerBruto, type Vitrine, type VitrineBruta } from "@/lib/vitrine";
 
 // a mesma página gera os metadados e a tela: com cache, a consulta roda uma vez por pedido
@@ -45,7 +46,9 @@ async function montarVitrine(bruta: VitrineBruta, bannerBruto: BannerBruto | nul
       const { data: logo } = await admin.storage.from("logo-empresa").createSignedUrl(bruta.loja.logo_path, 3600);
       logoUrl = logo?.signedUrl ?? null;
     }
-    if (bannerBruto && (bannerBruto.paths.length > 0 || bannerBruto.titulo)) {
+    // na página completa o texto do botão vale para a capa, mesmo sem imagem nem título
+    const botaoDaCapa = normalizarPagina(bruta.loja.pagina).modelo === "completa" && !!bannerBruto?.botao;
+    if (bannerBruto && (bannerBruto.paths.length > 0 || bannerBruto.titulo || botaoDaCapa)) {
       const { data: assinadas } =
         bannerBruto.paths.length > 0
           ? await admin.storage.from("vitrine-banner").createSignedUrls(bannerBruto.paths, 3600)

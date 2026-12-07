@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { PREVIA_DADOS, PREVIA_PRONTA, type DadosDaPrevia } from "@/lib/vitrine";
-import { btnSecondary } from "@/components/ui";
 
 const LARGO = "(min-width: 1024px)";
 const assinarLargura = (avisar: () => void) => {
@@ -12,11 +11,10 @@ const assinarLargura = (avisar: () => void) => {
 };
 
 // A loja de verdade (/previa-da-loja) num iframe, com o que está no formulário por cima do salvo.
-// Computador: moldura de celular fixa ao lado do formulário. Celular: botão que abre em tela cheia.
+// Computador: moldura de celular fixa ao lado do formulário. Celular: aba "Prévia", no lugar do formulário.
 // Um iframe só por vez, para não carregar a loja duas vezes.
-export function PreviaAoVivo({ dados }: { dados: DadosDaPrevia }) {
+export function PreviaAoVivo({ dados, aberta }: { dados: DadosDaPrevia; aberta: boolean }) {
   const largo = useSyncExternalStore(assinarLargura, () => window.matchMedia(LARGO).matches, () => false);
-  const [aberta, setAberta] = useState(false);
   const iframe = useRef<HTMLIFrameElement>(null);
   const atual = useRef(dados);
 
@@ -38,16 +36,6 @@ export function PreviaAoVivo({ dados }: { dados: DadosDaPrevia }) {
     return () => window.removeEventListener("message", receber);
   }, [enviar]);
 
-  // tela cheia no celular: trava a rolagem da página de trás
-  useEffect(() => {
-    if (!aberta || largo) return;
-    const antes = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = antes;
-    };
-  }, [aberta, largo]);
-
   const loja = <iframe ref={iframe} src="/previa-da-loja" title="Prévia da loja" className="h-full w-full border-0 bg-canvas" />;
 
   if (largo) {
@@ -62,23 +50,7 @@ export function PreviaAoVivo({ dados }: { dados: DadosDaPrevia }) {
     );
   }
 
-  return (
-    <>
-      <button type="button" onClick={() => setAberta(true)} className={`${btnSecondary} w-full py-3`}>
-        Ver prévia da loja
-      </button>
-      {aberta && (
-        <div role="dialog" aria-modal="true" aria-label="Prévia da loja" className="fixed inset-0 z-50 flex flex-col bg-canvas">
-          <div className="glass flex items-center justify-between border-b border-line px-4 pb-2.5 pt-[max(env(safe-area-inset-top),0.625rem)]">
-            <span className="w-12" />
-            <span className="text-[17px] font-semibold text-ink">Prévia</span>
-            <button type="button" onClick={() => setAberta(false)} className="w-12 text-right text-[17px] font-semibold text-brand-text">
-              OK
-            </button>
-          </div>
-          <div className="min-h-0 flex-1">{loja}</div>
-        </div>
-      )}
-    </>
-  );
+  return aberta ? (
+    <div className="hairline h-[min(720px,calc(100dvh-14rem))] overflow-hidden rounded-3xl bg-surface">{loja}</div>
+  ) : null;
 }

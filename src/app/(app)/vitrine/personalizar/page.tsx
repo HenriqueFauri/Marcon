@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { normalizarFonte } from "@/lib/vitrine-fontes";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { coresDaLoja } from "@/lib/vitrine";
+import { normalizarPagina } from "@/lib/vitrine-pagina";
 import { Card, btnPrimary } from "@/components/ui";
 import { BannerImagens } from "../banner-imagens";
 import { PersonalizacaoForm } from "./personalizacao-form";
@@ -53,6 +55,14 @@ export default async function VitrinePersonalizarPage() {
         bannerTitulo: vitrine.banner_titulo ?? "",
         bannerSubtitulo: vitrine.banner_subtitulo ?? "",
         bannerBotao: vitrine.banner_botao ?? "",
+        fonte: normalizarFonte(vitrine.fonte),
+        estiloCartao:
+          vitrine.estilo_cartao === "quadrado" || vitrine.estilo_cartao === "suave" ? vitrine.estilo_cartao : "arredondado",
+        colunasCelular: vitrine.colunas_celular === 1 ? 1 : 2,
+        apresentacaoTitulo: vitrine.apresentacao_titulo ?? "",
+        apresentacaoTexto: vitrine.apresentacao_texto ?? "",
+        horarioAtendimento: vitrine.horario_atendimento ?? "",
+        pagina: normalizarPagina(vitrine.pagina),
       }}
       temEndereco={!!(meta.empresa_endereco as string | undefined)}
       bannerImagens={<BannerImagens imagens={imagens} habilitado />}

@@ -1,4 +1,6 @@
+import type { FonteVitrine } from "./vitrine-fontes";
 import { formatBRL } from "@/lib/format";
+import { normalizarPagina, type Pagina } from "@/lib/vitrine-pagina";
 
 // Vitrine pública (função vitrine_publica, migrations 0025 e 0026): só o que o cliente deve ver.
 // Sem imports de servidor: a tela de configuração e o carrinho também usam (a busca fica em vitrine-servidor.ts).
@@ -12,6 +14,9 @@ export const BANNER_MAX_IMAGENS = 3;
 export const BANNER_TITULO_MAX = 60;
 export const BANNER_SUBTITULO_MAX = 120;
 export const BANNER_BOTAO_MAX = 24;
+export const APRESENTACAO_TITULO_MAX = 80;
+export const APRESENTACAO_TEXTO_MAX = 320;
+export const HORARIO_ATENDIMENTO_MAX = 80;
 // texto próprio do produto na loja (migration 0043); os limites também estão no banco
 export const TITULO_VITRINE_MAX = 120;
 export const DESCRICAO_VITRINE_MAX = 3000;
@@ -19,6 +24,36 @@ export const INSTAGRAM_REGEX = /^[A-Za-z0-9._]{1,30}$/;
 
 export type Entrega = "ambos" | "entrega" | "retirada";
 export type Tema = "claro" | "escuro";
+export type { FonteVitrine } from "./vitrine-fontes";
+export type EstiloCartao = "arredondado" | "quadrado" | "suave";
+export type ColunasCelular = 1 | 2;
+
+export interface TaxaParcela {
+  parcelas: number;
+  taxa: number;
+}
+
+export function normalizarParcelamento(bruto: unknown): TaxaParcela[] {
+  if (!Array.isArray(bruto)) return [];
+  const mapa = new Map<number, number>();
+  for (const item of bruto) {
+    if (!item || typeof item !== "object") continue;
+    const parcelas = Number((item as { parcelas?: unknown }).parcelas);
+    const taxa = Number((item as { taxa?: unknown }).taxa);
+    if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > 18) continue;
+    if (!Number.isFinite(taxa) || taxa < 0 || taxa >= 100) continue;
+    mapa.set(parcelas, Math.round(taxa * 100) / 100);
+  }
+  return Array.from(mapa.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([parcelas, taxa]) => ({ parcelas, taxa }));
+}
+
+export function calcularParcela(preco: number, item: TaxaParcela) {
+  const total = Math.round(preco * (1 + item.taxa / 100) * 100) / 100;
+  const valorParcela = Math.round((total / item.parcelas) * 100) / 100;
+  return { parcelas: item.parcelas, taxa: item.taxa, valorParcela, total };
+}
 
 export const ENTREGAS: { valor: Entrega; titulo: string; ajuda: string }[] = [
   { valor: "ambos", titulo: "Os dois", ajuda: "O cliente escolhe no pedido." },
@@ -83,6 +118,18 @@ export const PALETAS: { id: string; nome: string; descricao: string; cores: Core
     nome: "Noite",
     descricao: "Escuro com índigo",
     cores: { destaque: "#a5b4fc", botao: "#6366f1", fundo: "#0b0b12", texto: "#ececf1", faixa: "#4f46e5" },
+  },
+  {
+    id: "terracota",
+    nome: "Terracota",
+    descricao: "Gelo com terracota",
+    cores: { destaque: "#d45f30", botao: "#d45f30", fundo: "#f4f4f6", texto: "#1c1917", faixa: "#b84a1e" },
+  },
+  {
+    id: "grafite",
+    nome: "Grafite",
+    descricao: "Escuro com dourado suave",
+    cores: { destaque: "#eab308", botao: "#eab308", fundo: "#111113", texto: "#f4f4f5", faixa: "#27272a" },
   },
 ];
 
@@ -234,6 +281,14 @@ export interface VitrineBruta {
     endereco: string | null;
     formas_pagamento: string[];
     ref: string | null;
+    parcelamento?: TaxaParcela[];
+    fonte?: FonteVitrine;
+    estilo_cartao?: EstiloCartao;
+    colunas_celular?: ColunasCelular;
+    apresentacao_titulo?: string | null;
+    apresentacao_texto?: string | null;
+    horario_atendimento?: string | null;
+    pagina?: unknown; // ler sempre com normalizarPagina
   };
   produtos: VitrineProdutoBruto[];
 }
@@ -373,6 +428,13 @@ export interface DadosDaPrevia {
   boasVindas: string;
   anuncio: string;
   instagram: string;
+  fonte: FonteVitrine;
+  estiloCartao: EstiloCartao;
+  colunasCelular: ColunasCelular;
+  apresentacaoTitulo: string;
+  apresentacaoTexto: string;
+  horarioAtendimento: string;
+  pagina: Pagina; // como está no formulário, ainda sem normalizar
   banner: Banner;
 }
 
@@ -390,6 +452,13 @@ export function aplicarPrevia(vitrine: Vitrine, d: DadosDaPrevia): Vitrine {
       boas_vindas: d.boasVindas.trim() || null,
       anuncio: d.anuncio.trim() || null,
       instagram: d.instagram.trim().replace(/^@/, "") || null,
+      fonte: d.fonte,
+      estilo_cartao: d.estiloCartao,
+      colunas_celular: d.colunasCelular,
+      apresentacao_titulo: d.apresentacaoTitulo.trim() || null,
+      apresentacao_texto: d.apresentacaoTexto.trim() || null,
+      horario_atendimento: d.horarioAtendimento.trim() || null,
+      pagina: normalizarPagina(d.pagina),
     },
     banner: d.banner,
   };
