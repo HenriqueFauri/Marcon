@@ -4,8 +4,11 @@ import "@xyflow/react/dist/style.css";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BaseEdge,
   Background,
   Controls,
+  EdgeLabelRenderer,
+  getSmoothStepPath,
   Handle,
   MarkerType,
   Position,
@@ -16,17 +19,18 @@ import {
   type Connection,
   type Edge,
   type EdgeChangeset,
+  type EdgeProps,
   type Node,
   type NodeChangeset,
   type NodeProps,
 } from "@xyflow/react";
 import { Grupo, Interruptor } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
-import { IconDuplicar, IconPlus } from "@/components/icons";
+import { IconDuplicar, IconPlus, IconX } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { Badge, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { Badge, PageHeader, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import {
   LIMITE_NOS,
   LIMITE_TITULO_FLUXO,
@@ -62,7 +66,11 @@ type DadosDoNo = { no: No };
 type NoDoCanvas = Node<DadosDoNo, "passo">;
 
 // O que os nós do canvas precisam ler sem passar pelos dados de cada um
-const Contexto = createContext<{ erros: Map<string, string[]>; nomes: Parameters<typeof resumoDoNo>[1] }>({ erros: new Map(), nomes: {} });
+const Contexto = createContext<{ erros: Map<string, string[]>; nomes: Parameters<typeof resumoDoNo>[1]; desligarLigacao: (id: string) => void }>({
+  erros: new Map(),
+  nomes: {},
+  desligarLigacao: () => {},
+});
 
 function paraCanvas(g: Grafo): { nodes: NoDoCanvas[]; edges: Edge[] } {
   return {
@@ -123,6 +131,35 @@ function Passo({ id, data, selected }: NodeProps<NoDoCanvas>) {
 }
 
 const TIPOS_DE_NO = { passo: Passo };
+
+// Ligação com o botão de desligar no meio, só quando está escolhida (1 toque, sem teclado)
+function LigacaoEditavel({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, selected }: EdgeProps) {
+  const { desligarLigacao } = useContext(Contexto);
+  const [caminho, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  return (
+    <>
+      <BaseEdge id={id} path={caminho} markerEnd={markerEnd} interactionWidth={24} />
+      {selected && (
+        <EdgeLabelRenderer>
+          <button
+            type="button"
+            className="nodrag nopan flex h-11 w-11 items-center justify-center"
+            style={{ pointerEvents: "all", position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            aria-label="Desligar esta ligação"
+            title="Desligar esta ligação"
+            onClick={() => desligarLigacao(id)}
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-danger shadow-sm ring-1 ring-line">
+              <IconX width={14} height={14} />
+            </span>
+          </button>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+const TIPOS_DE_LIGACAO = { ligacao: LigacaoEditavel };
 
 function hora(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -187,7 +224,7 @@ function Editor({
     }),
     [catalogo],
   );
-  const contexto = useMemo(() => ({ erros, nomes }), [erros, nomes]);
+  const contexto = useMemo(() => ({ erros, nomes, desligarLigacao }), [erros, nomes]);
   const noEscolhido = nodes.find((n) => n.id === escolhido)?.data.no ?? null;
 
   // aviso ao sair com mudança sem salvar
@@ -217,6 +254,11 @@ function Editor({
     setNodes((atual) => atual.map((n) => (n.id === no.id ? { ...n, data: { no } } : n)));
     // saída que sumiu (caminho tirado) leva a ligação junto
     setEdges((atual) => atual.filter((e) => e.source !== no.id || validas.has(e.sourceHandle ?? "proximo")));
+    setMudou(true);
+  }
+
+  function desligarLigacao(id: string) {
+    setEdges((atual) => atual.filter((e) => e.id !== id));
     setMudou(true);
   }
 
@@ -306,7 +348,7 @@ function Editor({
   }
 
   const ligacoesComSeta = useMemo(
-    () => edges.map((e) => ({ ...e, type: "smoothstep", markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } })),
+    () => edges.map((e) => ({ ...e, type: "ligacao", markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } })),
     [edges],
   );
 
@@ -350,6 +392,41 @@ function Editor({
         </p>
       ))}
       <FormularioDoPasso key={noEscolhido.id} no={noEscolhido} catalogo={catalogo} onMudar={mudarNo} />
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium text-ink-2">Saídas</span>
+        <div className="hairline flex flex-col divide-y divide-line overflow-hidden rounded-2xl">
+          {saidasDoNo(noEscolhido).map((s) => {
+            const ligacao = edges.find((e) => e.source === noEscolhido.id && (e.sourceHandle ?? "proximo") === s.id);
+            const destino = ligacao ? nodes.find((n) => n.id === ligacao.target)?.data.no : undefined;
+            const varias = saidasDoNo(noEscolhido).length > 1;
+            const rotuloSaida = varias ? s.rotulo : null;
+            if (!ligacao || !destino) {
+              return (
+                <div key={s.id} className="flex flex-col px-3 py-2.5">
+                  {rotuloSaida && <span className="text-[13px] text-ink-muted">{rotuloSaida}</span>}
+                  <span className="text-[15px] text-ink-muted">Fim do fluxo</span>
+                </div>
+              );
+            }
+            const resumo = resumoDoNo(destino, nomes);
+            const texto = `${ROTULO_NO[destino.tipo]}${resumo ? `: ${resumo}` : ""}`;
+            return (
+              <div key={s.id} className="flex items-center gap-1 pr-1">
+                <button type="button" onClick={() => escolher(destino.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    {rotuloSaida && <span className="text-[13px] text-ink-muted">{rotuloSaida}</span>}
+                    <span className="truncate text-[15px] text-ink">{texto.length > 40 ? `${texto.slice(0, 39).trimEnd()}…` : texto}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-lg text-ink-faint">›</span>
+                </button>
+                <button type="button" onClick={() => desligarLigacao(ligacao.id)} className={`${btnIcon} text-danger`} aria-label={`Desligar ${rotuloSaida ?? "esta saída"}`}>
+                  <IconX width={16} height={16} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
       {noEscolhido.tipo !== "iniciar" && (
         <button type="button" onClick={() => apagarNo(noEscolhido.id)} className="self-start text-[15px] text-danger hover:opacity-80">
           Apagar passo
@@ -417,6 +494,7 @@ function Editor({
                 nodes={nodes}
                 edges={ligacoesComSeta}
                 nodeTypes={TIPOS_DE_NO}
+                edgeTypes={TIPOS_DE_LIGACAO}
                 onNodesChange={aoMudarNos}
                 onEdgesChange={aoMudarLigacoes}
                 onConnect={ligarPassos}
@@ -444,7 +522,7 @@ function Editor({
               </ReactFlow>
             </div>
             <p className="px-4 text-[13px] leading-snug text-ink-muted">
-              Arraste de uma bolinha à outra para ligar os passos.
+              Arraste de uma bolinha à outra para ligar. Toque numa ligação para desligar.
             </p>
           </section>
 

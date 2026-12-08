@@ -3,7 +3,9 @@
 // relógio). Assim os testes rodam o mesmo motor contra um WhatsApp falso e um relógio falso.
 //
 // Regras (travas pedidas pelo dono, 29/11/2026):
-// - só roda com o interruptor geral "Fluxos ligados" e o fluxo ligado e válido (validarGrafo);
+// - começa sozinho só com o interruptor geral "Fluxos ligados"; à mão (iniciarManual), com confirmação do
+//   dono, roda mesmo com o geral desligado. Desligar o interruptor (ligar(false)) para TUDO. Sempre com o
+//   fluxo ligado no app e válido (validarGrafo);
 // - uma execução por vez por conversa; o mesmo fluxo não recomeça para o mesmo contato antes do
 //   intervalo do fluxo (padrão 24 h), conferido aqui e no banco;
 // - o dono escrever na conversa pausa a execução daquela conversa;
@@ -72,6 +74,7 @@ export interface PortaWhatsApp {
 }
 
 export type RecusaInicio = "repetido" | "ocupada" | "limite" | "desligado" | "erro";
+export type RecusaManual = RecusaInicio | "proibida" | "grupo" | "invalido" | "fechado";
 export type RecusaEnvio = "limite-dia" | "limite-execucao" | "intervalo" | "parada" | "fluxo-desligado" | "erro";
 
 export interface PortaBanco {
@@ -123,6 +126,8 @@ export interface Execucao {
   pausadaEm: number | null;
   idsEnviados: string[];
   ultimoPasso: string;
+  // iniciada à mão pelo dono (confirmação): segue com o interruptor geral desligado
+  manual?: boolean;
   marca?: number; // última ação do motor nesta conversa (para ver o que o dono escreveu depois dela)
 }
 
@@ -220,6 +225,11 @@ export class Motor {
     return this.ligado;
   }
 
+  // a execução anda: com o geral ligado, ou se foi iniciada à mão
+  private ativa(e: Execucao) {
+    return this.ligado || e.manual === true;
+  }
+
   // ---- configuração
 
   definirFluxos(lista: FluxoAtivo[]) {
@@ -234,7 +244,7 @@ export class Motor {
     this.ligado = ligado;
     const agora = this.relogio.agora();
     for (const e of [...this.estado.execucoes]) {
-      if (!ligado) await this.encerrar(e, "interrompida", MOTIVO.desligado);
+      if (!ligado && !e.manual) await this.encerrar(e, "interrompida", MOTIVO.desligado);
       else if (e.enviando) await this.encerrar(e, "interrompida", MOTIVO.recarregouEnviando);
       else if (!e.grafo.nos.some((n) => n.id === e.no)) await this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
       else if (e.estado === "pausada") {
@@ -297,7 +307,7 @@ export class Motor {
 
   async retomar(conversa: string) {
     const e = this.porConversa(conversa);
-    if (!e || e.estado !== "pausada" || !this.ligado) return;
+    if (!e || e.estado !== "pausada" || !this.ativa(e)) return;
     e.estado = "rodando";
     e.pausadaEm = null;
     this.anotar(e, "Retomado");
@@ -344,12 +354,14 @@ export class Motor {
       return;
     }
 
-    if (!this.ligado) return;
+    // com o geral desligado, só a execução iniciada à mão ouve o cliente; nunca começa fluxo novo
+    if (!this.ligado && !atual?.manual) return;
     if (agora - m.em > this.idadeMaxima) return; // mensagem antiga (histórico carregando)
     if (atual) {
       if (atual.estado === "aguardando") await this.responder(atual, m.texto);
       return; // rodando, esperando ou pausada: a mensagem não muda nada
     }
+    if (!this.ligado) return;
     if (this.iniciando.has(chave)) return;
 
     for (const f of this.fluxos) {
@@ -360,9 +372,26 @@ export class Motor {
       if (!bateIniciar(ini.dados, { texto: m.texto, conversa: m.conversa, salvo: m.salvo }, new Date(agora))) continue;
       const ultimo = this.estado.inicios[`${f.id}|${chave}`];
       if (ultimo && agora - ultimo < f.reiniciarHoras * 3600 * 1000) return; // já rodou há pouco
-      await this.comecar(f, grafo, ini, m, chave);
+      await this.comecar(f, grafo, ini, m, chave, false);
       return; // um fluxo por mensagem: o primeiro que bate
     }
+  }
+
+  // Início à mão: o dono escolheu a conversa e confirmou. O Iniciar não filtra (regras, dias, horário,
+  // salvos); só valem grupo (se o Iniciar ligou grupos) e o intervalo para recomeçar com o mesmo contato.
+  async iniciarManual(f: FluxoAtivo, alvo: { conversa: string; nome: string }): Promise<{ ok: true } | { ok: false; motivo: RecusaManual }> {
+    if (this.fechado) return { ok: false, motivo: "fechado" };
+    const tipo = tipoDaConversa(alvo.conversa);
+    if (tipo === "proibida") return { ok: false, motivo: "proibida" };
+    const grafo = lerGrafo(f.grafo);
+    if (!validarGrafo(grafo).ok) return { ok: false, motivo: "invalido" };
+    const ini = grafo.nos.find((n) => n.tipo === "iniciar");
+    if (!ini || ini.tipo !== "iniciar") return { ok: false, motivo: "invalido" };
+    if (tipo === "grupo" && ini.dados.grupos === false) return { ok: false, motivo: "grupo" };
+    if (this.porConversa(alvo.conversa) || this.iniciando.has(alvo.conversa)) return { ok: false, motivo: "ocupada" };
+    const ultimo = this.estado.inicios[`${f.id}|${alvo.conversa}`];
+    if (ultimo && this.relogio.agora() - ultimo < f.reiniciarHoras * 3600 * 1000) return { ok: false, motivo: "repetido" };
+    return this.comecar(f, grafo, ini, { conversa: alvo.conversa, nome: alvo.nome }, alvo.conversa, true);
   }
 
   // ---- interno
@@ -385,7 +414,14 @@ export class Motor {
     if (this.eventos.length > 50) this.eventos.shift();
   }
 
-  private async comecar(f: FluxoAtivo, grafo: Grafo, ini: No, m: MensagemRecebida, chave: string) {
+  private async comecar(
+    f: FluxoAtivo,
+    grafo: Grafo,
+    ini: No,
+    m: { conversa: string; nome: string; apelido?: string },
+    chave: string,
+    manual: boolean,
+  ): Promise<{ ok: true } | { ok: false; motivo: RecusaInicio }> {
     this.iniciando.add(chave);
     try {
       const agora = this.relogio.agora();
@@ -409,18 +445,20 @@ export class Motor {
         pausadaEm: null,
         idsEnviados: [],
         ultimoPasso: "Começou",
+        ...(manual ? { manual: true } : {}),
       };
       const r = await this.banco.iniciar({ id: e.id, fluxoId: f.id, conversa: e.conversa, chave, nome: e.nome, no: e.no, passo: e.ultimoPasso });
       if (!r.ok) {
         if (r.motivo === "repetido") this.estado.inicios[`${f.id}|${chave}`] = agora;
-        return;
+        return { ok: false, motivo: r.motivo };
       }
       this.estado.inicios[`${f.id}|${chave}`] = agora;
       this.limparInicios(agora);
       this.estado.execucoes.push(e);
-      this.anotar(e, `Começou: ${f.titulo}`);
+      this.anotar(e, manual ? `Iniciado por você: ${f.titulo}` : `Começou: ${f.titulo}`);
       await this.gravar();
       void this.rodar(e.id);
+      return { ok: true };
     } finally {
       this.iniciando.delete(chave);
     }
@@ -466,7 +504,7 @@ export class Motor {
     this.timers.delete(id);
     if (this.fechado) return;
     const e = this.porId(id);
-    if (!e || !this.ligado) return;
+    if (!e || !this.ativa(e)) return;
     const no = e.grafo.nos.find((n) => n.id === e.no);
     if (!no) return this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
     if (e.estado === "esperando") return this.seguir(e, no, "proximo");
@@ -480,7 +518,7 @@ export class Motor {
     try {
       for (;;) {
         const e = this.porId(id);
-        if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return;
+        if (!e || e.estado !== "rodando" || !this.ativa(e) || this.fechado) return;
         const no = e.grafo.nos.find((n) => n.id === e.no);
         if (!no) return await this.encerrar(e, "interrompida", MOTIVO.fluxoMudou);
         e.passos += 1;
@@ -541,7 +579,7 @@ export class Motor {
     const espera = this.estado.ultimoEnvio + this.intervaloMs - this.relogio.agora();
     if (espera > 0) await new Promise<void>((ok) => this.relogio.agendar(espera, ok));
     let e = this.porId(id);
-    if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return false;
+    if (!e || e.estado !== "rodando" || !this.ativa(e) || this.fechado) return false;
     if (e.enviados >= LIMITE_ENVIOS_EXECUCAO) {
       await this.encerrar(e, "interrompida", MOTIVO.limiteExecucao);
       return false;
@@ -549,7 +587,7 @@ export class Motor {
 
     const conteudo = await this.banco.conteudo(no).catch(() => null);
     e = this.porId(id);
-    if (!e || e.estado !== "rodando" || !this.ligado || this.fechado) return false;
+    if (!e || e.estado !== "rodando" || !this.ativa(e) || this.fechado) return false;
     const rotulo = ROTULO_NO[no.tipo];
     if (!conteudo) {
       // item apagado ou sem dado: o passo sai, como na sequência
@@ -590,7 +628,7 @@ export class Motor {
     // 2b) falha fechada: o dono pode ter pausado, parado ou desligado enquanto o banco respondia.
     // Nesse caso não envia (o registro fica como tentativa; nunca manda por cima do dono).
     const depois = this.porId(id);
-    if (!depois || depois.estado !== "rodando" || !this.ligado || this.fechado) {
+    if (!depois || depois.estado !== "rodando" || !this.ativa(depois) || this.fechado) {
       e.enviando = null;
       this.estado.ultimoEnvio = this.relogio.agora(); // a reserva conta como envio no intervalo
       await this.gravar();
@@ -600,7 +638,7 @@ export class Motor {
     // a conversa fica pausada para o dono decidir; nada fica na fila para sair depois.
     const conectada = this.wa.conectada ? await this.wa.conectada().catch(() => false) : true;
     const aindaRodando = this.porId(id);
-    if (!conectada || !aindaRodando || aindaRodando.estado !== "rodando" || !this.ligado || this.fechado) {
+    if (!conectada || !aindaRodando || aindaRodando.estado !== "rodando" || !this.ativa(aindaRodando) || this.fechado) {
       e.enviando = null;
       this.estado.ultimoEnvio = this.relogio.agora();
       if (!conectada && aindaRodando && aindaRodando.estado === "rodando" && !this.fechado) {

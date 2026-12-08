@@ -359,6 +359,7 @@ body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
 .chip-audio svg { color: var(--positive); }
 .chip-imagem svg, .chip-video svg { color: var(--danger); }
 .chip-documento svg { color: var(--ink-2); }
+.chip-fluxo svg { color: var(--info); }
 .chip-sequencia svg { color: var(--brand-text); }
 .seq-info { flex: 1; min-width: 0; padding: 0 8px; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seq-acao { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }

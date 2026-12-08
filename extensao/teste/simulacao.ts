@@ -236,7 +236,7 @@ function barra() {
 
 (window as unknown as { marcon: unknown }).marcon = {
   barra,
-  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraSequencias: true } }),
+  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraSequencias: true, barraFluxos: true } }),
   inserir,
   inserirTexto: inserirLivre,
   anexar,

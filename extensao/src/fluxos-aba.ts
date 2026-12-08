@@ -4,7 +4,7 @@
 // - estado: chrome.storage.local (sobrevive a recarregar a página);
 // - relógio: Date.now e setTimeout.
 // Só uma aba do WhatsApp roda o motor (trava do navegador, navigator.locks). Com o interruptor
-// "Fluxos ligados" desligado, a página nem passa mensagens adiante.
+// "Fluxos ligados" desligado, a página só passa mensagens adiante enquanto houver fluxo iniciado à mão.
 import { Motor, type Conteudo, type EstadoGuardado, type FluxoAtivo, type MensagemRecebida, type PortaBanco, type PortaWhatsApp, type ResultadoEnvio } from "./motor.ts";
 import { falarComPagina } from "./voz.ts";
 import { paraOggOpus, codificaOpus } from "./ogg-opus.ts";
@@ -89,10 +89,16 @@ const guardado = {
 let motor: Motor | null = null;
 let ligado = false;
 let escutando = false;
+// o último pedido de escuta que a página aceitou
+let escutaPedida = false;
+
+// a página escuta com o geral ligado ou enquanto houver fluxo iniciado à mão
+const precisaEscutar = () => ligado || !!motor?.execucoes().some((e) => e.manual);
 
 function avisarMudanca() {
   if (!motor) return;
   const execs = motor.execucoes();
+  if (precisaEscutar() !== escutaPedida) void ajustarEscuta();
   void pedirAoSw({ tipo: "motorMudou", ligado, rodando: execs.filter((e) => e.estado !== "pausada").length, pausados: execs.filter((e) => e.estado === "pausada").length });
 }
 
@@ -111,6 +117,7 @@ export function retratoDoMotor(): RetratoMotor {
       acordarEm: e.acordarEm,
       enviados: e.enviados,
       iniciadaEm: e.iniciadaEm,
+      manual: e.manual === true,
     })),
     eventos: (motor?.eventos ?? []).slice(-20).reverse(),
   };
@@ -121,21 +128,38 @@ async function carregarFluxos(): Promise<FluxoAtivo[]> {
   return r.ok ? r.dados : [];
 }
 
-// A página só passa mensagens adiante quando o interruptor está ligado. Espera a WA-JS ficar pronta,
-// sem desistir: tenta de novo com espera crescente (2 s, 4 s... até 1 minuto).
+// A página só passa mensagens adiante com o interruptor ligado ou com fluxo iniciado à mão rodando.
+// Espera a WA-JS ficar pronta, sem desistir: tenta de novo com espera crescente (2 s, 4 s... até 1
+// minuto). Um ajuste por vez: pedido que chega no meio refaz no fim, com o valor de então.
+let ajustando = false;
+let reajustar = false;
 async function ajustarEscuta() {
-  await tentarSemDesistir(
-    async () => {
-      const r = await falarComPagina("escutar", { ligado }, 5000);
-      if (r.ok) {
-        escutando = r.escutando === true;
-        avisarMudanca();
-      }
-      return r.ok;
-    },
-    (ms) => new Promise((ok) => setTimeout(ok, ms)),
-    () => motor !== null,
-  );
+  if (ajustando) {
+    reajustar = true;
+    return;
+  }
+  ajustando = true;
+  try {
+    do {
+      reajustar = false;
+      const quer = precisaEscutar();
+      await tentarSemDesistir(
+        async () => {
+          const r = await falarComPagina("escutar", { ligado: quer }, 5000);
+          if (r.ok) {
+            escutando = r.escutando === true;
+            escutaPedida = quer;
+            avisarMudanca();
+          }
+          return r.ok;
+        },
+        (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        () => motor !== null,
+      );
+    } while (reajustar);
+  } finally {
+    ajustando = false;
+  }
 }
 
 function aoMensagem(ev: MessageEvent) {
@@ -200,6 +224,7 @@ async function rodarMotor(): Promise<void> {
   motor.fecharSemEncerrar();
   motor = null;
   escutando = false;
+  escutaPedida = false;
   await falarComPagina("escutar", { ligado: false }, 5000);
 }
 
@@ -213,6 +238,14 @@ async function mudarLigado(novo: boolean) {
 
 export async function recarregarFluxos() {
   if (motor && ligado) motor.definirFluxos(await carregarFluxos());
+}
+
+// Início à mão: só esta aba, a que roda o motor. A escuta liga sozinha (avisarMudanca confere).
+export async function dispararManual(f: FluxoAtivo, conversa: string, nome: string): Promise<{ ok: true } | { ok: false; motivo: string }> {
+  if (!motor) return { ok: false, motivo: "sem-motor" };
+  const r = await motor.iniciarManual(f, { conversa, nome });
+  if (r.ok) void ajustarEscuta();
+  return r;
 }
 
 export async function pararConversa(conversa: string) {

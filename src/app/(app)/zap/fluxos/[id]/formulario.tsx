@@ -127,33 +127,61 @@ function Escolha({ titulo, valor, opcoes, vazio, onMudar }: { titulo: string; va
 
 function EscolhaProduto({ valor, produtos, onMudar }: { valor: string; produtos: Catalogo["produtos"]; onMudar: (id: string) => void }) {
   const [busca, setBusca] = useState("");
+  const [aberto, setAberto] = useState(false);
   const atual = produtos.find((p) => p.id === valor);
   const termo = normalizarTexto(busca);
-  const achados = termo ? produtos.filter((p) => normalizarTexto(p.nome).includes(termo)).slice(0, 8) : [];
+  const filtrados = termo ? produtos.filter((p) => normalizarTexto(p.nome).includes(termo)) : produtos;
+  // sem produto escolhido a lista já aparece; com produto, ao focar ou tocar na busca
+  const achados = !atual || aberto || termo ? filtrados.slice(0, 12) : [];
+  const semProdutos = produtos.length === 0;
+  const fechar = () => {
+    setBusca("");
+    setAberto(false);
+  };
   return (
-    <div className="flex flex-col gap-1.5">
+    <div
+      className="flex flex-col gap-1.5"
+      onKeyDown={(e) => e.key === "Escape" && fechar()}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false);
+      }}
+    >
       <span className={rotulo}>Produto</span>
       {atual && <p className="text-[15px] text-ink">{atual.nome}</p>}
       {valor && !atual && <p className="text-[13px] text-warning">Produto apagado ou inativo. Escolha outro.</p>}
-      <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={atual ? "Trocar produto" : "Buscar produto"} aria-label="Buscar produto" className={inputClass} />
-      {termo && achados.length === 0 && <span className="text-[13px] text-ink-muted">Nenhum produto ativo com esse nome.</span>}
+      <input
+        type="search"
+        value={busca}
+        onChange={(e) => setBusca(e.target.value)}
+        onFocus={() => setAberto(true)}
+        onClick={() => setAberto(true)}
+        disabled={semProdutos}
+        placeholder={atual ? "Trocar produto" : "Buscar produto"}
+        aria-label="Buscar produto"
+        className={inputClass}
+      />
+      {semProdutos && <span className="text-[13px] text-ink-muted">Nenhum produto ativo.</span>}
+      {!semProdutos && termo && achados.length === 0 && <span className="text-[13px] text-ink-muted">Nenhum produto ativo com esse nome.</span>}
       {achados.length > 0 && (
-        <div className="hairline flex flex-col overflow-hidden rounded-2xl">
+        <div className="hairline flex max-h-[312px] flex-col overflow-y-auto rounded-2xl">
           {achados.map((p) => (
             <button
               key={p.id}
               type="button"
+              aria-current={p.id === valor ? "true" : undefined}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 onMudar(p.id);
-                setBusca("");
+                fechar();
               }}
-              className="border-t border-line px-3 py-2.5 text-left text-[15px] text-ink first:border-t-0 hover:bg-fill/60"
+              className={`border-t border-line px-3 py-2.5 text-left text-[15px] text-ink first:border-t-0 hover:bg-fill/60${p.id === valor ? " font-medium" : ""}`}
             >
               {p.nome}
             </button>
           ))}
         </div>
       )}
+      {achados.length > 0 && filtrados.length > 12 && <span className="text-[13px] text-ink-muted">Mostrando 12 de {filtrados.length}. Digite para filtrar.</span>}
       <span className="text-[13px] leading-snug text-ink-muted">Vai o nome, o preço e se está disponível. Nunca a quantidade.</span>
     </div>
   );

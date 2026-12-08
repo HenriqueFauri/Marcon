@@ -8,7 +8,7 @@ import { formatarMensagem } from "./formatar.ts";
 import { produtoPorId } from "./busca.ts";
 import { BUCKET_MIDIAS } from "./midias.ts";
 import { paraBase64 } from "./base64.ts";
-import { lerGrafo, type EstadoExecucao, type No, type TipoEnvio } from "../../src/lib/fluxos.ts";
+import { lerGrafo, validarGrafo, type EstadoExecucao, type No, type TipoEnvio } from "../../src/lib/fluxos.ts";
 import type { FluxoAtivo, RecusaEnvio, RecusaInicio } from "./motor.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +28,16 @@ export async function fluxosAtivos(db: SupabaseClient): Promise<Resposta<FluxoAt
     ok: true,
     dados: (data ?? []).map((f) => ({ id: f.id as string, titulo: f.titulo as string, grafo: f.grafo, reiniciarHoras: Number(f.reiniciar_horas) || 24 })),
   };
+}
+
+// O fluxo que o dono quer iniciar à mão, lido com o login dele. Só fluxo ligado e válido.
+export async function fluxoParaDisparo(db: SupabaseClient, id: string): Promise<{ ok: true; fluxo: FluxoAtivo } | { ok: false; motivo: "erro" | "desligado" | "invalido" }> {
+  if (!UUID.test(id)) return { ok: false, motivo: "erro" };
+  const { data, error } = await db.from("fluxos").select("id, titulo, ativo, grafo, reiniciar_horas").eq("id", id).maybeSingle();
+  if (error || !data) return { ok: false, motivo: "erro" };
+  if (data.ativo === false) return { ok: false, motivo: "desligado" };
+  if (!validarGrafo(lerGrafo(data.grafo)).ok) return { ok: false, motivo: "invalido" };
+  return { ok: true, fluxo: { id: data.id as string, titulo: data.titulo as string, grafo: data.grafo, reiniciarHoras: Number(data.reiniciar_horas) || 24 } };
 }
 
 export async function iniciarExecucao(
