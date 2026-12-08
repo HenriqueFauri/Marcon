@@ -1029,18 +1029,46 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     atualizarResumo();
   });
 
+  // Mais opções: Desconto, Outros gastos e Data da venda ficam recolhidos; abre sozinho quando algum tem valor
+  const linhaDesconto = h("label", { class: "linha-seletor" }, h("span", {}, "Desconto (R$)"), descontoInput);
+  const linhaOutros = h("label", { class: "linha-seletor" }, h("span", {}, "Outros gastos (R$)"), outrosGastosInput);
+  const linhaData = h("label", { class: "linha-seletor com-data" }, h("span", {}, "Data da venda"), dataInput);
+  const detalheMaisEl = h("span", { class: "detalhe" });
+  const linhaMais = h("button", { class: "linha-mais", type: "button", "aria-expanded": "false", "aria-controls": "vender-extras" }, h("span", {}, "Mais opções"), detalheMaisEl, icone("abaixo", 16));
+  const extrasEl = h("div", { class: "cartao", id: "vender-extras", hidden: "" }, linhaDesconto, linhaOutros, linhaData);
+  let extrasFechadosPeloDono = false;
+  function mostrarExtras(aberto: boolean) {
+    extrasEl.hidden = !aberto;
+    linhaMais.setAttribute("aria-expanded", String(aberto));
+  }
+  linhaMais.addEventListener("click", () => {
+    extrasFechadosPeloDono = !extrasEl.hidden;
+    mostrarExtras(extrasEl.hidden);
+    atualizarMais();
+  });
+  // o que está valendo, para nada ficar escondido sem aviso
+  function atualizarMais() {
+    const valendo: string[] = [];
+    if (emCentavos(lerCampoDinheiro(descontoInput)) > 0) valendo.push("Desconto");
+    if (emCentavos(lerCampoDinheiro(outrosGastosInput)) > 0) valendo.push("Outros gastos");
+    if (dataEditada) valendo.push("Data");
+    if (valendo.length === 0) extrasFechadosPeloDono = false;
+    else if (extrasEl.hidden && !extrasFechadosPeloDono) mostrarExtras(true);
+    detalheMaisEl.textContent = extrasEl.hidden ? valendo.join(", ") : "";
+  }
+
   // Cliente
   const campoCliente = h("input", { class: "campo-linha", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
   const sugestoes = h("div", {});
   const clienteRodape = h("p", { class: "grupo-rodape", hidden: "" }, "");
 
-  // Topo e Resumo
-  const topoTituloEl = h("span", { class: "detalhe" }, "Total · 0 itens");
-  const totalEl = h("span", { class: "total" }, formatarPreco(0));
-  const pilulaLucroEl = h("span", { class: "pilula-lucro", hidden: "" }, "");
+  // Resumo e rodapé; Cliente, Pagamento, Resumo e rodapé só aparecem com item no carrinho
   const resumoGrupoEl = h("section", { class: "grupo" });
   const erroEl = h("p", { class: "erro-campo", role: "alert" });
-  const confirmar = h("button", { class: "btn btn-principal", type: "button" }, "Registrar venda · R$ 0,00");
+  const confirmar = h("button", { class: "btn btn-principal", type: "button" }, "Registrar venda");
+  const grupoCliente = h("section", { class: "grupo" });
+  const grupoPagamento = h("section", { class: "grupo" });
+  const rodapeEl = h("div", { class: "rodape-venda glass" }, erroEl, confirmar);
 
   // ---- busca e catálogo de produtos
   let ultimo = 0;
@@ -1224,11 +1252,10 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function desenharItens() {
     const titulo = carrinho.length === 0 ? "Carrinho" : carrinho.length === 1 ? "Carrinho · 1 item" : `Carrinho · ${carrinho.length} itens`;
     if (carrinho.length === 0) {
-      itensEl.replaceChildren(
-        h("h2", { class: "grupo-titulo" }, titulo),
-        h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Carrinho vazio"), "Toque num produto acima para adicionar.")),
-      );
+      itensEl.replaceChildren();
+      itensEl.hidden = true;
     } else {
+      itensEl.hidden = false;
       itensEl.replaceChildren(
         h("h2", { class: "grupo-titulo" }, titulo),
         h("div", { class: "cartao" }, ...carrinho.map(linhaCarrinho)),
@@ -1453,18 +1480,14 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const custoCent = itens.reduce((s, i) => s + i.quantidade * emCentavos(i.custo), 0);
     const lucroCent = totalCent - custoCent - gastosCent;
     const total = totalCent / 100;
-    const unidades = carrinho.reduce((s, i) => s + i.quantidade, 0);
 
-    topoTituloEl.textContent = unidades === 1 ? "Total · 1 item" : `Total · ${unidades} itens`;
-    totalEl.textContent = validos ? formatarPreco(total) : "Confira os preços";
-
-    if (carrinho.length > 0 && validos) {
-      pilulaLucroEl.hidden = false;
-      pilulaLucroEl.className = lucroCent < 0 ? "pilula-lucro prejuizo" : "pilula-lucro";
-      pilulaLucroEl.textContent = lucroCent < 0 ? `Prejuízo de ${formatarPreco(Math.abs(lucroCent) / 100)}` : `Lucro de ${formatarPreco(lucroCent / 100)}`;
-    } else {
-      pilulaLucroEl.hidden = true;
-    }
+    // carrinho vazio: só a busca e os produtos; o resto fica guardado, escondido
+    const vazio = carrinho.length === 0;
+    grupoCliente.hidden = vazio;
+    grupoPagamento.hidden = vazio;
+    resumoGrupoEl.hidden = vazio;
+    rodapeEl.hidden = vazio;
+    atualizarMais();
 
     const linhasResumo: HTMLElement[] = [
       h("div", { class: "linha-resumo" }, h("span", { class: "detalhe" }, "Subtotal"), h("span", {}, formatarPreco(subtotalCent / 100))),
@@ -1496,7 +1519,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 
     if (!enviando) {
       confirmar.disabled = carrinho.length === 0 || !validos;
-      confirmar.textContent = carrinho.length && validos ? `Registrar venda · ${formatarPreco(total)}` : "Registrar venda · R$ 0,00";
+      confirmar.textContent = carrinho.length === 0 ? "Registrar venda" : validos ? `Registrar venda · ${formatarPreco(total)}` : "Confira os preços";
     }
     erroEl.textContent = "";
   }
@@ -1513,6 +1536,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     entradaInput.value = "";
     parcelasInput.value = "2";
     dataEditada = false;
+    extrasFechadosPeloDono = false;
+    mostrarExtras(false);
     dataInput.max = hojeBrasilISO();
     dataInput.value = hojeBrasilISO();
     vencimentoInput.value = somarMeses(dataInput.value, 1);
@@ -1634,29 +1659,24 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       },
     );
     blocoPrazo.hidden = tipoPagamento !== "a_prazo";
+    grupoCliente.replaceChildren(h("h2", { class: "grupo-titulo" }, "Cliente"), h("div", { class: "cartao" }, campoCliente, sugestoes), clienteRodape);
+    grupoPagamento.replaceChildren(
+      h("h2", { class: "grupo-titulo" }, "Pagamento"),
+      tipoSeg,
+      blocoPrazo,
+      h("div", { class: "cartao" }, forma.linha, canal.linha),
+      linhaMais,
+      extrasEl,
+    );
 
     el.replaceChildren(
       h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Vender"))),
-      h("div", { class: "resumo" }, topoTituloEl, totalEl, pilulaLucroEl),
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Produtos"), h("div", { class: "busca" }, iconeLupa(), campoBusca), listaProdutosEl),
       itensEl,
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Cliente"), h("div", { class: "cartao" }, campoCliente, sugestoes), clienteRodape),
-      h(
-        "section",
-        { class: "grupo" },
-        h("h2", { class: "grupo-titulo" }, "Pagamento"),
-        tipoSeg,
-        blocoPrazo,
-        h("div", { class: "cartao" }, forma.linha, canal.linha, h("label", { class: "linha-seletor" }, h("span", {}, "Desconto (R$)"), descontoInput)),
-        h(
-          "div",
-          { class: "cartao" },
-          h("label", { class: "linha-seletor" }, h("span", {}, "Outros gastos (R$)"), outrosGastosInput),
-          h("label", { class: "linha-seletor com-data" }, h("span", {}, "Data da venda"), dataInput),
-        ),
-      ),
+      grupoCliente,
+      grupoPagamento,
       resumoGrupoEl,
-      h("div", { class: "rodape-venda" }, erroEl, confirmar),
+      rodapeEl,
     );
     desenharItens();
     desenharProdutos();

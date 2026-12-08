@@ -94,6 +94,7 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
 - Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, pílula para botões e chips.
 - Campos: `.campo` (caixa) ou `.campo-linha` e `.seletor` (dentro do cartão). Todo campo tem foco visível. Nada de classe nova de campo.
 - Largura: aberto 372 (52 + 320), recolhido 52. Proibido `@media` de largura abaixo de 372: ajuste de painel estreito vai em `body.com-trilho`.
+- Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 320px.
 - Cores só por token; o tema Escuro é conferido no painel embutido aberto e recolhido.
 
 ## Glossário

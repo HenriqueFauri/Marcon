@@ -135,6 +135,7 @@ const TIPOS_DE_NO = { passo: Passo };
 // Ligação com o botão de desligar no meio, só quando está escolhida (1 toque, sem teclado)
 function LigacaoEditavel({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, selected }: EdgeProps) {
   const { desligarLigacao } = useContext(Contexto);
+  const parar = (e: React.SyntheticEvent) => e.stopPropagation();
   const [caminho, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   return (
     <>
@@ -144,10 +145,15 @@ function LigacaoEditavel({ id, sourceX, sourceY, targetX, targetY, sourcePositio
           <button
             type="button"
             className="nodrag nopan flex h-11 w-11 items-center justify-center"
-            style={{ pointerEvents: "all", position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            style={{ pointerEvents: "all", position: "absolute", zIndex: 1001, transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             aria-label="Desligar esta ligação"
             title="Desligar esta ligação"
-            onClick={() => desligarLigacao(id)}
+            onPointerDown={parar}
+            onMouseDown={parar}
+            onClick={(e) => {
+              e.stopPropagation();
+              desligarLigacao(id);
+            }}
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-danger shadow-sm ring-1 ring-line">
               <IconX width={14} height={14} />
