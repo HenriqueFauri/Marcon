@@ -40,7 +40,7 @@ import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, confirmarApagar, cr
 import { secaoFluxos } from "./painel-fluxos.ts";
 import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
 import { SEM_TEXTO, anexarComBotao, confirmarComecoDeSequencia, atualizarDestino, baixarArquivo, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
-import { aplicarTema, avisarMudanca, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
+import { aplicarTema, avisarMudanca, CHAVE_TEMA_ABA, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
 import {
   INICIO,
   acaoAtual,
@@ -62,6 +62,8 @@ const embutido = new URLSearchParams(location.search).get("modo") === "embutido"
 
 // Tema como no app: Claro por padrão, Escuro só com a escolha do dono (guardada neste navegador)
 aplicarTema(temaGuardado(), false);
+// espelha o tema para o painel embutido nascer escuro (o script da aba não lê o localStorage daqui)
+chrome.storage.local.set({ [CHAVE_TEMA_ABA]: temaGuardado() }).catch(() => {});
 
 // Topo antes de entrar (ou enquanto carrega): a marca do Marcon
 function topo() {
@@ -161,8 +163,8 @@ function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () 
 
 function telaEntrar(erroInicial?: string) {
   document.body.classList.remove("com-trilho", "recolhido");
-  const email = h("input", { class: "campo", type: "email", placeholder: "Email", autocomplete: "username", "aria-label": "Email" });
-  const senha = h("input", { class: "campo", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
+  const email = h("input", { class: "campo-linha", type: "email", placeholder: "Email", autocomplete: "username", "aria-label": "Email" });
+  const senha = h("input", { class: "campo-linha", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
   const erro = h("p", { class: "erro-campo", role: "alert" }, erroInicial ?? "");
   const botao = h("button", { class: "btn btn-principal", type: "submit" }, "Entrar");
   const google = h(
@@ -904,7 +906,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   // SelectOuTexto: cadastrados + sugestões ainda não cobertas + "Outro (digitar)"
   function criarSelectOuTexto(rotulo: string, placeholderOutro: string, sugestoesLista: readonly string[], aoMudar: () => void) {
     const sel = h("select", { class: "seletor", "aria-label": rotulo });
-    const outroInput = h("input", { class: "campo campo-pequeno", type: "text", placeholder: placeholderOutro, "aria-label": `${rotulo} (digitar)`, maxlength: "60", hidden: "" });
+    const outroInput = h("input", { class: "campo", type: "text", placeholder: placeholderOutro, "aria-label": `${rotulo} (digitar)`, maxlength: "60", hidden: "" });
     let opcoesAtuais: Opcao[] = [];
 
     function popular(opcoes: Opcao[], valorInicial?: { id?: string | null; sug?: string | null }) {
@@ -1028,7 +1030,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   });
 
   // Cliente
-  const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
+  const campoCliente = h("input", { class: "campo-linha", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
   const sugestoes = h("div", {});
   const clienteRodape = h("p", { class: "grupo-rodape", hidden: "" }, "");
 

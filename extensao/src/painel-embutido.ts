@@ -1,8 +1,26 @@
 // Painel embutido na própria aba (WhatsApp Web e Facebook): uma caixa fixa à direita com a página
 // painel.html da extensão num quadro. Não empurra a página. Aberto: 372px. Recolhido: 52px.
+import { CHAVE_TEMA_ABA } from "./ajustes.ts";
+
 const ID_PAINEL = "marcon-painel-embutido";
 const LARGURA_ABERTO = 372;
 const LARGURA_RECOLHIDO = 52;
+// mesmo --canvas de src/design/tokens.css (o teste confere): a caixa precisa da cor antes de o CSS do quadro carregar
+export const FUNDO = { light: "#f2f2f7", dark: "#000000" } as const;
+
+// tema do dono, espelhado pelo painel em chrome.storage.local (o localStorage do painel não chega à aba)
+let tema: keyof typeof FUNDO = "light";
+function guardarTema(v: unknown) {
+  tema = v === "dark" ? "dark" : "light";
+  const caixa = document.getElementById(ID_PAINEL);
+  if (caixa) caixa.style.background = FUNDO[tema];
+}
+if (typeof chrome !== "undefined" && chrome.storage?.local) {
+  chrome.storage.local.get(CHAVE_TEMA_ABA).then((r) => guardarTema(r[CHAVE_TEMA_ABA]), () => {});
+  chrome.storage.onChanged.addListener((mudou, area) => {
+    if (area === "local" && mudou[CHAVE_TEMA_ABA]) guardarTema(mudou[CHAVE_TEMA_ABA].newValue);
+  });
+}
 
 export function alternarPainel(): void {
   const atual = document.getElementById(ID_PAINEL);
@@ -21,13 +39,15 @@ export function alternarPainel(): void {
     "height:100vh",
     "z-index:2147483647",
     "box-shadow:-8px 0 24px rgba(0,0,0,.18)",
-    "background:#f2f2f7",
+    `background:${FUNDO[tema]}`,
   ].join(";");
   const quadro = document.createElement("iframe");
   quadro.src = chrome.runtime.getURL("painel.html?modo=embutido");
   quadro.allow = "clipboard-write";
   quadro.title = "Marcon";
-  quadro.style.cssText = "border:0;width:100%;height:100%;display:block";
+  // invisível até o painel.js aplicar o tema (load): nem a caixa nem o quadro piscam claro
+  quadro.style.cssText = "border:0;width:100%;height:100%;display:block;visibility:hidden";
+  quadro.addEventListener("load", () => { quadro.style.visibility = "visible"; });
   caixa.appendChild(quadro);
   document.documentElement.appendChild(caixa);
 }

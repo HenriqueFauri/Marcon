@@ -65,6 +65,8 @@ export function ouvirMudanca(fazer: () => void) {
 
 // Tema como no app: Claro por padrão, Escuro só com a escolha do dono (painel e barra, mesma origem)
 export const CHAVE_TEMA = "marcon-tema";
+// espelho do tema em chrome.storage.local: o script da aba (painel embutido) não lê o localStorage das páginas da extensão
+export const CHAVE_TEMA_ABA = "marcon_tema";
 export function temaAtual(): "light" | "dark" {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
@@ -74,6 +76,7 @@ export function aplicarTema(tema: "light" | "dark", guardar = true) {
   if (guardar) {
     try {
       localStorage.setItem(CHAVE_TEMA, tema);
+      chrome.storage.local.set({ [CHAVE_TEMA_ABA]: tema }).catch(() => {});
     } catch {
       // sem armazenamento: vale só enquanto a página está aberta
     }

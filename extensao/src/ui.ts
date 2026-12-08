@@ -66,11 +66,6 @@ export function cabecalhoEditor(voltarPara: string, titulo: string, aoVoltar: ()
   );
 }
 
-// Campo com rótulo dentro do cartão (como o Field do app)
-export function campoComRotulo(rotulo: string, campo: HTMLElement, dica?: HTMLElement | string) {
-  return h("label", { class: "campo-rotulado" }, h("span", { class: "rotulo-campo" }, rotulo), campo, dica ? (typeof dica === "string" ? h("span", { class: "dica" }, dica) : dica) : null);
-}
-
 // Segmentado (escolha dentro de formulário), o mesmo jeito do Segmentado do app
 export function segmentado<T extends string>(rotulo: string, opcoes: { valor: T; rotulo: string }[], valor: T, aoMudar: (v: T) => void) {
   const el = h("div", { class: "segmentado", role: "radiogroup", "aria-label": rotulo });
