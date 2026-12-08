@@ -6,7 +6,7 @@ import type { MidiaPainel } from "../src/midias-db.ts";
 import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
 import type { MidiaDaResposta } from "../src/respostas-db.ts";
-import type { PassoSequencia, Sequencia } from "../src/sequencias.ts";
+import { montarRoteiro, type PassoSequencia, type Sequencia } from "../src/sequencias.ts";
 
 const produtos: ProdutoBusca[] = [
   {
@@ -172,11 +172,17 @@ function gestao(p: Pedido): unknown {
     case "favoritos": {
       const msgs = [...conta.respostas].sort((a, b) => a.ordem - b.ordem).filter((r) => r.favorito);
       const arqs = midiasFalsas.filter((m) => m.favorito);
+      const seqs = conta.sequencias.filter((s) => s.favorito);
+      const respostas = conta.respostas.map((r) => ({ id: r.id, titulo: r.titulo, texto: r.texto }));
+      const arquivos = midiasFalsas.map((m) => ({ id: m.id, tipo: m.tipo, titulo: m.titulo }));
       return {
         ok: true,
         dados: [
           ...msgs.map((r) => ({ tipo: "mensagem", id: r.id, titulo: r.titulo, texto: preencherVariaveis(r.texto, conta.dados) })),
           ...arqs.map((m) => ({ tipo: m.tipo, id: m.id, titulo: m.titulo })),
+          ...seqs
+            .map((s) => ({ tipo: "sequencia", id: s.id, titulo: s.titulo, roteiro: montarRoteiro(s, conta.passos, respostas, arquivos, (t) => preencherVariaveis(t, conta.dados)) }))
+            .filter((s) => s.roteiro.passos.length > 0),
         ],
       };
     }

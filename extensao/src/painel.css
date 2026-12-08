@@ -355,7 +355,13 @@ body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip:hover:not(:disabled) { background: var(--fill-strong); }
 .chip:disabled, .chip.ocupado { opacity: 0.55; cursor: progress; }
-.chip svg { color: var(--brand-text); }
+.chip-mensagem svg { color: var(--warning); }
+.chip-audio svg { color: var(--positive); }
+.chip-imagem svg, .chip-video svg { color: var(--danger); }
+.chip-documento svg { color: var(--ink-2); }
+.chip-sequencia svg { color: var(--brand-text); }
+.seq-info { flex: 1; min-width: 0; padding: 0 8px; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seq-acao { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .barra-vazia { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .esconder-barra { width: 30px; height: 30px; flex: none; }
 .corpo-barra .confirmar-fundo { align-items: flex-end; padding: 8px; background: transparent; }
@@ -369,12 +375,17 @@ body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
 .interruptor input:checked + .trilho { background: var(--positive); }
 .interruptor input:checked + .trilho::after { transform: translateX(20px); }
 .interruptor input:focus-visible + .trilho { box-shadow: 0 0 0 4px rgba(212, 95, 48, 0.3); }
+.interruptor[hidden] { display: none; }
 .interruptor.compacto { padding: 4px 4px 4px 16px; }
 .interruptor.compacto .nome { font-size: 15px; }
 
 /* Lista única de itens: filtros por tipo (duas fileiras de três) e coração */
 .filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 16px; background: var(--fill); }
 .filtros button { border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 500; padding: 7px 2px; cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Painel embutido aberto em 372 px (faixa de 52 + 320 de conteúdo): linhas que podem passar de 320 quebram */
+body.com-trilho .controles { flex-wrap: wrap; row-gap: 6px; }
+body.com-trilho .linha-seq { flex-wrap: wrap; row-gap: 6px; }
+body.com-trilho .linha-seq > .info { flex: 1 1 160px; }
 /* Painel embutido (a partir de 288 px: faixa de 52 + 236 de conteúdo; 248 px é o aberto padrão, ver o bloco de 260 px abaixo). A media query mede o quadro: o painel lateral de 360 px ou mais não muda. */
 @media (max-width: 320px) {
   .filtros button { font-size: 11px; padding: 6px 0; letter-spacing: -0.02em; }

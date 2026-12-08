@@ -105,11 +105,11 @@ export function filtrarItens<T extends Item>(lista: T[], termo: string, filtro: 
     .map((x) => x.i);
 }
 
-// Barra de favoritos acima da caixa do WhatsApp: só o que vai direto para a conversa com um clique
-// (mensagem insere o texto, foto, vídeo e documento abrem a prévia, áudio vai como voz depois da
-// confirmação). Sequência fica no painel, onde o dono avança passo a passo.
+// Barra de favoritos embaixo da caixa do WhatsApp: mensagem insere o texto, foto, vídeo e documento
+// abrem a prévia, áudio vai como voz depois da confirmação e a sequência abre a confirmação e avança
+// passo a passo, um clique por ação.
 export function favoritosDaBarra<T extends Item>(lista: T[], limite = 30): T[] {
-  return lista.filter((i) => i.favorito && i.tipo !== "sequencia").slice(0, limite);
+  return lista.filter((i) => i.favorito).slice(0, limite);
 }
 
 // Nome da cópia ao duplicar: "Pix (cópia)", "Pix (cópia 2)" se já existe, sem passar do limite do

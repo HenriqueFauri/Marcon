@@ -6,7 +6,7 @@ import type { Resposta } from "./mensagens.ts";
 import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "./respostas.ts";
 import { favoritosDaBarra, juntarItens } from "../../src/lib/itens-whatsapp.ts";
 import type { TipoMidia } from "./midias.ts";
-import type { MidiaResumo, PassoSequencia, Sequencia } from "./sequencias.ts";
+import { montarRoteiro, type MidiaResumo, type PassoSequencia, type Roteiro, type Sequencia } from "./sequencias.ts";
 
 // mídia ligada a uma resposta (parte 3): aparece junto dela, com o botão Anexar
 export interface MidiaDaResposta {
@@ -97,23 +97,27 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
 
 // ---------------------------------------------------------------------------------------------
 // Barra de favoritos (acima da caixa do WhatsApp): mensagens com o texto já preenchido e arquivos.
-// Sequência fica de fora (avança no painel, passo a passo). Leve: só o que é favorito.
+// Sequência favorita entra com o roteiro já montado (a barra avança passo a passo). Leve: só o que é favorito.
 
 export interface FavoritoDaBarra {
-  tipo: "mensagem" | TipoMidia;
+  tipo: "mensagem" | TipoMidia | "sequencia";
   id: string;
   titulo: string;
   // mensagem: o texto pronto para a caixa, com as variáveis preenchidas
   texto?: string;
+  // sequência: os passos prontos (textos com as variáveis preenchidas)
+  roteiro?: Roteiro;
 }
 
 export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): Promise<Resposta<FavoritoDaBarra[]>> {
   const { data: sessao } = await db.auth.getSession();
   if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
-  const [{ data: usuario }, respostas, midias, vitrine] = await Promise.all([
+  const [{ data: usuario }, respostas, midias, seqs, vitrine] = await Promise.all([
     db.auth.getUser(),
     db.from("respostas_prontas").select("id, titulo, texto, atalho").eq("favorito", true).order("ordem").order("created_at").limit(30),
     db.from("midias").select("id, tipo, titulo, nome_arquivo").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
+    // sem a tabela (banco sem a 0076) ou com erro, a barra segue sem sequência
+    db.from("sequencias").select("id, titulo, ordem, favorito").eq("favorito", true).order("ordem").order("created_at").limit(30),
     linkDaVitrine(db, baseLoja),
   ]);
   if (respostas.error && midias.error) return { ok: false, erro: "Não deu para carregar os favoritos." };
@@ -128,14 +132,45 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
   };
   const msgs = (respostas.data ?? []) as { id: string; titulo: string; texto: string; atalho: string | null }[];
   const arqs = (midias.data ?? []) as { id: string; tipo: TipoMidia; titulo: string; nome_arquivo: string }[];
-  const itens = favoritosDaBarra(juntarItens(msgs.map((m) => ({ ...m, favorito: true })), arqs.map((m) => ({ ...m, favorito: true })), []));
+  // roteiro de cada sequência favorita: só os passos delas, com as respostas e os arquivos que citam
+  const sequencias = seqs.error ? [] : ((seqs.data ?? []) as Sequencia[]);
+  const roteiros = new Map<string, Roteiro>();
+  if (sequencias.length > 0) {
+    const ids = sequencias.map((s) => s.id);
+    const passosRes = await db.from("sequencia_passos").select("id, sequencia_id, ordem, texto, resposta_id, midia_id").in("sequencia_id", ids).order("ordem").order("created_at");
+    if (!passosRes.error) {
+      const passos = (passosRes.data ?? []) as PassoSequencia[];
+      const respIds = [...new Set(passos.map((p) => p.resposta_id).filter((x): x is string => !!x))];
+      const midIds = [...new Set(passos.map((p) => p.midia_id).filter((x): x is string => !!x))];
+      const [rr, mm] = await Promise.all([
+        respIds.length ? db.from("respostas_prontas").select("id, titulo, texto").in("id", respIds) : Promise.resolve({ data: [], error: null }),
+        midIds.length ? db.from("midias").select("id, tipo, titulo").in("id", midIds) : Promise.resolve({ data: [], error: null }),
+      ]);
+      const respostasDosPassos = rr.error ? [] : ((rr.data ?? []) as { id: string; titulo: string; texto: string }[]);
+      const arquivosDosPassos = mm.error ? [] : ((mm.data ?? []) as MidiaResumo[]);
+      for (const s of sequencias) {
+        const r = montarRoteiro(s, passos, respostasDosPassos, arquivosDosPassos, (t) => preencherVariaveis(t, dados));
+        // sequência sem passos não entra na barra
+        if (r.passos.length > 0) roteiros.set(s.id, r);
+      }
+    }
+  }
+  const itens = favoritosDaBarra(
+    juntarItens(
+      msgs.map((m) => ({ ...m, favorito: true })),
+      arqs.map((m) => ({ ...m, favorito: true })),
+      sequencias.filter((s) => roteiros.has(s.id)).map((s) => ({ id: s.id, titulo: s.titulo, favorito: true })),
+    ),
+  );
   const porId = new Map(msgs.map((m) => [m.id, m]));
   return {
     ok: true,
-    dados: itens.map((i) =>
+    dados: itens.map((i): FavoritoDaBarra =>
       i.tipo === "mensagem"
         ? { tipo: "mensagem", id: i.id, titulo: i.titulo, texto: preencherVariaveis(porId.get(i.id)?.texto ?? "", dados) }
-        : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo },
+        : i.tipo === "sequencia"
+          ? { tipo: "sequencia", id: i.id, titulo: i.titulo, roteiro: roteiros.get(i.id) }
+          : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo },
     ),
   };
 }

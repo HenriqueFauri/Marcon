@@ -44,7 +44,7 @@ test("busca sem acento no nome, no texto, no tipo e pelo /atalho", () => {
 });
 
 test("barra de favoritos: sem sequência e com limite", () => {
-  assert.deepEqual(favoritosDaBarra(itens).map((i) => i.id), ["r1", "m1", "m3"]);
+  assert.deepEqual(favoritosDaBarra(itens).map((i) => i.id), ["r1", "m1", "m3", "s1"]);
   assert.equal(favoritosDaBarra(itens, 2).length, 2);
 });
 

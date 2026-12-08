@@ -1,13 +1,19 @@
 // Barra de favoritos na aba do WhatsApp: um quadro (iframe) com a página barra.html da extensão,
-// posto por cima da página, logo acima da caixa de mensagem da conversa aberta. Não entra no DOM do
-// WhatsApp (fica num contêiner próprio, como o painel embutido) e só olha onde está o rodapé da
-// conversa (#main footer) para se posicionar. Não lê mensagens. Some sem conversa aberta, com o
-// interruptor desligado (Ajustes) ou sem login (a própria barra pede altura 0).
+// posto logo ABAIXO da caixa de mensagem da conversa aberta. Para abrir lugar, a caixa sobe 48px: uma
+// única regra de estilo (marcon-barra-reserva) em #main footer, que sai sozinha quando a barra some.
+// Se o WhatsApp mudar o layout e a caixa não subir, a regra sai e a barra volta para cima da caixa
+// (nunca cobre a caixa). O quadro fica num contêiner próprio, fora do DOM do WhatsApp, e só olha onde
+// está o rodapé da conversa. Não lê mensagens. Some sem conversa aberta, com o interruptor desligado
+// (Ajustes) ou sem login (a própria barra pede altura 0).
 import { CHAVE_AJUSTES, normalizarAjustes } from "./ajustes.ts";
 
 const ID_BARRA = "marcon-barra-favoritos";
+const ID_RESERVA = "marcon-barra-reserva";
+const ID_PAINEL = "marcon-painel-embutido";
 const ALTURA_PADRAO = 48;
-const ALTURA_MAXIMA = 320;
+// cabe a confirmação da sequência (cresce para cima, presa na borda de baixo)
+const ALTURA_MAXIMA = 360;
+const LARGURA_PAINEL_ABERTO = 372;
 
 let ligada = true;
 // começa escondida: a barra diz o tamanho quando carrega (e altura 0 sem login)
@@ -15,6 +21,9 @@ let alturaPedida = 0;
 let larguraPedida = 0;
 let quadro: HTMLIFrameElement | null = null;
 let caixa: HTMLDivElement | null = null;
+// a reserva não subiu a caixa neste rodapé: a barra fica acima dela
+let semReserva = false;
+let rodapeVisto: HTMLElement | null = null;
 
 // rodapé da conversa aberta (onde fica a caixa de mensagem); a simulação local usa data-marcon-caixa
 function rodape(doc: Document = document): HTMLElement | null {
@@ -36,27 +45,72 @@ function criar() {
   document.documentElement.appendChild(caixa);
 }
 
-// encaixa a barra acima do rodapé, do tamanho dos chips; some sem conversa, desligada ou sem login.
+function tirarReserva() {
+  document.getElementById(ID_RESERVA)?.remove();
+}
+
+// põe a reserva e confere se a caixa subiu cerca de 48px; se não subiu, tira e volta ao fallback
+function porReserva(r: HTMLElement): boolean {
+  if (document.getElementById(ID_RESERVA)) return true;
+  const antes = r.getBoundingClientRect().bottom;
+  const estilo = document.createElement("style");
+  estilo.id = ID_RESERVA;
+  estilo.textContent = `#main footer { margin-bottom: ${ALTURA_PADRAO}px !important }`;
+  document.head.appendChild(estilo);
+  // a leitura força o layout: o retângulo já vem com a regra
+  const depois = r.getBoundingClientRect().bottom;
+  if (antes - depois < ALTURA_PADRAO / 2) {
+    estilo.remove();
+    return false;
+  }
+  return true;
+}
+
+function esconder() {
+  if (caixa) caixa.style.display = "none";
+  tirarReserva();
+}
+
+// encaixa a barra embaixo da caixa, do tamanho dos chips; some sem conversa, desligada ou sem login.
 // Desligada, nem olha o rodapé.
 export function posicionar() {
   const r = ligada ? rodape() : null;
+  // outro rodapé (trocou de conversa ou o WhatsApp refez a tela): tenta a reserva de novo
+  if (r !== rodapeVisto) {
+    rodapeVisto = r;
+    semReserva = false;
+  }
   // o quadro nasce escondido na primeira conversa aberta: carrega e diz o tamanho (altura 0 sem login)
   if (r && !caixa) criar();
-  if (!r || alturaPedida <= 0) {
-    if (caixa) caixa.style.display = "none";
-    return;
+  if (!r || alturaPedida <= 0) return esconder();
+  let ret = r.getBoundingClientRect();
+  if (ret.width < 200) return esconder();
+  // reserva só vale com o rodapé do WhatsApp (#main footer): a simulação usa outro elemento
+  const dosApp = r.matches("#main footer");
+  let embaixo = false;
+  if (dosApp && !semReserva) {
+    embaixo = porReserva(r);
+    if (!embaixo) semReserva = true;
+    ret = r.getBoundingClientRect();
+  } else if (!dosApp || semReserva) {
+    tirarReserva();
   }
-  const ret = r.getBoundingClientRect();
-  if (ret.width < 200 || ret.top <= 0) {
-    caixa!.style.display = "none";
-    return;
-  }
-  const altura = Math.min(alturaPedida, ALTURA_MAXIMA, Math.max(ALTURA_PADRAO, ret.top));
+  if (!embaixo && ret.top <= 0) return esconder();
+  // largura: a da caixa, a que a barra pediu e, com o painel embutido aberto, o espaço até ele
+  const painel = document.getElementById(ID_PAINEL);
+  const painelAberto = !!painel && painel.getBoundingClientRect().width >= LARGURA_PAINEL_ABERTO - 8;
+  const espaco = painelAberto ? window.innerWidth - LARGURA_PAINEL_ABERTO - ret.left - 8 : Infinity;
+  const largura = Math.max(120, Math.min(ret.width, Math.max(160, larguraPedida), espaco));
+  // preso pela borda de baixo: quando cresce (confirmação, avisos), cresce para cima
+  const bottom = embaixo ? Math.max(0, window.innerHeight - ret.bottom - ALTURA_PADRAO) : Math.max(0, window.innerHeight - ret.top);
+  const teto = Math.max(ALTURA_PADRAO, window.innerHeight - bottom);
+  const altura = Math.min(alturaPedida, ALTURA_MAXIMA, teto);
   Object.assign(caixa!.style, {
     display: "block",
     left: `${ret.left}px`,
-    width: `${Math.min(ret.width, Math.max(160, larguraPedida))}px`,
-    top: `${ret.top - altura}px`,
+    width: `${largura}px`,
+    top: "auto",
+    bottom: `${bottom}px`,
     height: `${altura}px`,
   });
 }
@@ -74,7 +128,7 @@ export function iniciarBarra() {
     ligada = normalizarAjustes(mudou[CHAVE_AJUSTES].newValue).barra;
     posicionar();
   });
-  // só o nosso quadro muda a altura (confirmação do áudio e avisos sobem por cima da conversa)
+  // só o nosso quadro muda a altura (confirmação do áudio, da sequência e avisos sobem por cima da conversa)
   window.addEventListener("message", (ev) => {
     const d = ev.data as { fonte?: string; altura?: unknown } | undefined;
     if (!quadro || ev.source !== quadro.contentWindow || d?.fonte !== "marcon-barra") return;
