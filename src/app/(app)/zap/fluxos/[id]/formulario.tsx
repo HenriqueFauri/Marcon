@@ -169,6 +169,7 @@ function EscolhaProduto({ valor, produtos, onMudar }: { valor: string; produtos:
               key={p.id}
               type="button"
               aria-current={p.id === valor ? "true" : undefined}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 onMudar(p.id);
                 fechar();
