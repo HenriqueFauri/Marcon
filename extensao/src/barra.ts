@@ -144,7 +144,8 @@ function linhaSequencia(s: { roteiro: Roteiro; pos: Posicao }) {
   principal.addEventListener("click", async () => {
     if (seqOcupada || !seq) return;
     seqOcupada = true;
-    principal.disabled = true;
+    // texto desabilita aqui; áudio e mídia (anexarComBotao) recusam se já vier disabled
+    if (acao.tipo === "texto") principal.disabled = true;
     pularB.disabled = true;
     const deu = await agir(acao, principal);
     seqOcupada = false;
@@ -181,7 +182,6 @@ function desenharChips() {
 
 let carregando = false;
 async function carregar() {
-  if (carregando) return;
   if (carregando) return;
   carregando = true;
   const r = await pedir<FavoritoDaBarra[]>({ tipo: "favoritos" });
