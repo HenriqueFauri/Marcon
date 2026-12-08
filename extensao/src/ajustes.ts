@@ -7,12 +7,14 @@ export interface Ajustes {
   perguntarAudio: boolean;
   // barra de favoritos acima da caixa de mensagem do WhatsApp (padrão: ligada)
   barra: boolean;
+  // sequências favoritas aparecem na barra (padrão: sim)
+  barraSequencias: boolean;
 }
 
 export const CHAVE_AJUSTES = "marcon_ajustes";
 // muda quando o dono salva algo no painel (favorito, item novo): a barra recarrega
 export const CHAVE_MUDANCA = "marcon_itens_mudaram";
-export const PADRAO: Ajustes = { perguntarAudio: true, barra: true };
+export const PADRAO: Ajustes = { perguntarAudio: true, barra: true, barraSequencias: true };
 // interruptor geral dos fluxos automáticos (padrão: desligado). Fica fora dos Ajustes de propósito:
 // é a trava principal, mostrada em destaque no topo da aba Fluxos do painel.
 export const CHAVE_FLUXOS_LIGADOS = "marcon_fluxos_ligados";
@@ -22,6 +24,7 @@ export function normalizarAjustes(bruto: unknown): Ajustes {
   return {
     perguntarAudio: typeof o.perguntarAudio === "boolean" ? o.perguntarAudio : PADRAO.perguntarAudio,
     barra: typeof o.barra === "boolean" ? o.barra : PADRAO.barra,
+    barraSequencias: typeof o.barraSequencias === "boolean" ? o.barraSequencias : PADRAO.barraSequencias,
   };
 }
 

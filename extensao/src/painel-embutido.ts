@@ -1,7 +1,7 @@
 // Painel embutido na própria aba (WhatsApp Web e Facebook): uma caixa fixa à direita com a página
-// painel.html da extensão num quadro. Não empurra a página. Aberto: 300px. Recolhido: 52px.
+// painel.html da extensão num quadro. Não empurra a página. Aberto: 372px. Recolhido: 52px.
 const ID_PAINEL = "marcon-painel-embutido";
-const LARGURA_ABERTO = 300;
+const LARGURA_ABERTO = 372;
 const LARGURA_RECOLHIDO = 52;
 
 export function alternarPainel(): void {

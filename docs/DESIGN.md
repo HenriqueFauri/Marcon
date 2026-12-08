@@ -27,7 +27,8 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
-| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim | `extensao/src/painel.ts` |
+| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim; painel de 372px (faixa de 52 + 320 de conteúdo) | `extensao/src/painel.ts` |
+| Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
 
@@ -89,6 +90,7 @@ Use sempre a palavra da esquerda.
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
 - **Selos (`Badge`):** com moderação. Se o mesmo selo aparece em quase todo item, troque por texto discreto na linha de detalhe.
+- **Painel da extensão:** 320px úteis, perto do celular de 390px. Testar em 320px de conteúdo e com o recolhido de 52px.
 - **Inputs de data:** já corrigidos globalmente para o iPhone em `globals.css`; não dar largura fixa.
 
 ## Tipografia e espaçamento

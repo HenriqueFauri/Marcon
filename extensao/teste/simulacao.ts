@@ -230,12 +230,13 @@ function barra() {
   if (!el || el.style.display === "none") return { visivel: false };
   const r = el.getBoundingClientRect();
   const f = document.querySelector("#main footer")!.getBoundingClientRect();
-  return { visivel: true, encostaNaCaixa: Math.abs(r.bottom - f.top) < 2, mesmaLargura: Math.abs(r.width - f.width) < 2, altura: r.height };
+  // embaixo da caixa (com a reserva) ou, no fallback, encostada em cima dela
+  return { visivel: true, abaixoDaCaixa: r.top >= f.bottom - 2, encostaNaCaixa: Math.abs(r.bottom - f.top) < 2, mesmaLargura: Math.abs(r.width - f.width) < 2, altura: r.height };
 }
 
 (window as unknown as { marcon: unknown }).marcon = {
   barra,
-  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v } }),
+  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraSequencias: true } }),
   inserir,
   inserirTexto: inserirLivre,
   anexar,
