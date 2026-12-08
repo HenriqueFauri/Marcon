@@ -24,13 +24,13 @@ import {
   type NodeChangeset,
   type NodeProps,
 } from "@xyflow/react";
-import { Grupo, Interruptor } from "@/components/ajustes";
+import { Grupo, Interruptor, ItemEscolha, ListaEscolha } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
 import { IconDuplicar, IconPlus, IconX } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { Badge, PageHeader, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { Badge, Field, PageHeader, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import {
   LIMITE_NOS,
   LIMITE_TITULO_FLUXO,
@@ -392,9 +392,8 @@ function Editor({
         </p>
       ))}
       <FormularioDoPasso key={noEscolhido.id} no={noEscolhido} catalogo={catalogo} onMudar={mudarNo} />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink-2">Saídas</span>
-        <div className="hairline flex flex-col divide-y divide-line overflow-hidden rounded-2xl">
+      <Field as="div" label="Saídas">
+        <ListaEscolha>
           {saidasDoNo(noEscolhido).map((s) => {
             const ligacao = edges.find((e) => e.source === noEscolhido.id && (e.sourceHandle ?? "proximo") === s.id);
             const destino = ligacao ? nodes.find((n) => n.id === ligacao.target)?.data.no : undefined;
@@ -412,21 +411,21 @@ function Editor({
             const texto = `${ROTULO_NO[destino.tipo]}${resumo ? `: ${resumo}` : ""}`;
             return (
               <div key={s.id} className="flex items-center gap-1 pr-1">
-                <button type="button" onClick={() => escolher(destino.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left">
+                <ItemEscolha onEscolher={() => escolher(destino.id)}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     {rotuloSaida && <span className="text-[13px] text-ink-muted">{rotuloSaida}</span>}
                     <span className="truncate text-[15px] text-ink">{texto.length > 40 ? `${texto.slice(0, 39).trimEnd()}…` : texto}</span>
                   </span>
                   <span aria-hidden="true" className="text-lg text-ink-faint">›</span>
-                </button>
+                </ItemEscolha>
                 <button type="button" onClick={() => desligarLigacao(ligacao.id)} className={`${btnIcon} text-danger`} aria-label={`Desligar ${rotuloSaida ?? "esta saída"}`}>
                   <IconX width={16} height={16} />
                 </button>
               </div>
             );
           })}
-        </div>
-      </div>
+        </ListaEscolha>
+      </Field>
       {noEscolhido.tipo !== "iniciar" && (
         <button type="button" onClick={() => apagarNo(noEscolhido.id)} className="self-start text-[15px] text-danger hover:opacity-80">
           Apagar passo
@@ -526,18 +525,15 @@ function Editor({
             </p>
           </section>
 
-          <section id="painel-do-passo" className="hidden scroll-mt-4 flex-col gap-2 lg:flex">
-            <h2 className="px-4 text-[13px] uppercase text-ink-muted">{noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Ajustes do fluxo"}</h2>
-            <div className="hairline rounded-3xl bg-surface p-4 sm:p-5">
-              {noEscolhido ? (
-                formularioDoPasso
-              ) : (
-                <div className="flex flex-col gap-5">
-                  {ajustesCampos}
-                </div>
-              )}
-            </div>
-          </section>
+          <Grupo id="painel-do-passo" titulo={noEscolhido ? ROTULO_NO[noEscolhido.tipo] : "Ajustes do fluxo"} className="hidden scroll-mt-4 lg:block">
+            {noEscolhido ? (
+              formularioDoPasso
+            ) : (
+              <div className="flex flex-col gap-5">
+                {ajustesCampos}
+              </div>
+            )}
+          </Grupo>
         </div>
 
         <div className="lg:hidden">
@@ -612,14 +608,9 @@ function Editor({
           {GRUPOS_DE_PASSOS.map((g) => (
             <section key={g.titulo}>
               <h3 className="mb-1.5 px-1 text-[13px] uppercase text-ink-muted">{g.titulo}</h3>
-              <div className="hairline overflow-hidden rounded-2xl">
+              <ListaEscolha>
                 {g.tipos.map(({ tipo, ajuda }) => (
-                  <button
-                    key={tipo}
-                    type="button"
-                    onClick={() => adicionar(tipo)}
-                    className="flex w-full items-center gap-3 border-t border-line px-3 py-2.5 text-left first:border-t-0 hover:bg-fill/60"
-                  >
+                  <ItemEscolha key={tipo} onEscolher={() => adicionar(tipo)}>
                     <span aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${VISUAL_NO[tipo].tom}`}>
                       {VISUAL_NO[tipo].icone(17)}
                     </span>
@@ -627,9 +618,9 @@ function Editor({
                       <span className="text-[15px] font-medium text-ink">{ROTULO_NO[tipo]}</span>
                       <span className="text-[13px] text-ink-muted">{ajuda}</span>
                     </span>
-                  </button>
+                  </ItemEscolha>
                 ))}
-              </div>
+              </ListaEscolha>
             </section>
           ))}
           {escolhido && <p className="px-1 text-[13px] text-ink-muted">O passo novo entra embaixo do escolhido, já ligado nele.</p>}

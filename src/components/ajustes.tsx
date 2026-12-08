@@ -13,6 +13,7 @@ export function Grupo({
   children,
   semPadding = false,
   className = "",
+  id,
 }: {
   titulo?: ReactNode;
   rodape?: ReactNode;
@@ -21,9 +22,11 @@ export function Grupo({
   semPadding?: boolean;
   // classe da seção inteira (ex.: "lg:hidden" para um grupo só do celular)
   className?: string;
+  // âncora da seção (ex.: o painel do passo no editor de fluxo)
+  id?: string;
 }) {
   return (
-    <section className={className || undefined}>
+    <section id={id} className={className || undefined}>
       {titulo && <h2 className="mb-1.5 px-4 text-[13px] uppercase text-ink-muted">{titulo}</h2>}
       <div className={`hairline overflow-hidden rounded-3xl bg-surface ${semPadding ? "" : "flex flex-col gap-4 p-4 sm:p-5"}`}>
         {children}
@@ -163,5 +166,69 @@ export function LinhaInfo({ rotulo, valor }: { rotulo: ReactNode; valor: ReactNo
       <span className="min-w-0 flex-1 truncate text-ink">{rotulo}</span>
       <span className="max-w-[55%] truncate text-ink-muted">{valor}</span>
     </div>
+  );
+}
+
+// Linha de formulário no estilo iOS: rótulo à esquerda, valor à direita (use com valorLinha, de ui.tsx).
+export function LinhaCampo({ rotulo, children, extra }: { rotulo: ReactNode; children: ReactNode; extra?: ReactNode }) {
+  return (
+    <div className="border-t border-line first:border-t-0">
+      <label className="flex items-center justify-between gap-4 py-3">
+        <span className="shrink-0 text-[17px] text-ink">{rotulo}</span>
+        <span className="min-w-0 flex-1">{children}</span>
+      </label>
+      {extra && <div className="pb-3">{extra}</div>}
+    </div>
+  );
+}
+
+// Lista para escolher um item (produto, passo, saída), dentro de cartão, folha ou Modal. Nunca cinza por dentro.
+export function ListaEscolha({
+  children,
+  as = "div",
+  rolagem = false,
+  className = "",
+  rotulo,
+}: {
+  children: ReactNode;
+  as?: "div" | "ul";
+  rolagem?: boolean;
+  className?: string;
+  rotulo?: string;
+}) {
+  const Tag = as;
+  return (
+    <Tag
+      aria-label={rotulo}
+      className={`hairline flex flex-col divide-y divide-line overflow-hidden rounded-2xl ${rolagem ? "max-h-[312px] overflow-y-auto" : ""} ${className}`.trim()}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+export function ItemEscolha({
+  onEscolher,
+  atual = false,
+  children,
+  disabled = false,
+}: {
+  onEscolher: () => void;
+  atual?: boolean;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-current={atual ? "true" : undefined}
+      // o toque no Safari não rouba o foco do campo: a lista não fecha antes do clique
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onEscolher}
+      className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-[15px] text-ink transition enabled:hover:bg-fill/60 active:bg-fill disabled:opacity-50 ${atual ? "font-medium" : ""}`.trim()}
+    >
+      {children}
+    </button>
   );
 }

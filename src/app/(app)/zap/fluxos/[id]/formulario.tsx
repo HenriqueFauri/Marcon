@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Interruptor, Segmentado } from "@/components/ajustes";
+import { Interruptor, ItemEscolha, ListaEscolha, Segmentado } from "@/components/ajustes";
 import { IconX } from "@/components/icons";
-import { btnIcon, btnSmallNeutro, inputClass } from "@/components/ui";
+import { Field, btnIcon, btnSmallNeutro, inputClass } from "@/components/ui";
 import {
   AGUARDAR_MAX_S,
   AGUARDAR_MIN_S,
@@ -31,18 +31,6 @@ export interface Catalogo {
   produtos: { id: string; nome: string }[];
 }
 
-const rotulo = "text-[13px] font-medium text-ink-2";
-
-function Campo({ titulo, children, dica }: { titulo: string; children: React.ReactNode; dica?: string }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className={rotulo}>{titulo}</span>
-      {children}
-      {dica && <span className="text-[13px] leading-snug text-ink-muted">{dica}</span>}
-    </label>
-  );
-}
-
 // Tempo em segundos, escrito em segundos, minutos ou horas
 const UNIDADES = [
   { valor: "s", label: "segundos", fator: 1 },
@@ -58,8 +46,7 @@ function Duracao({ titulo, segundos, min, max, onMudar }: { titulo: string; segu
   const [unidade, setUnidade] = useState<(typeof UNIDADES)[number]>(unidadeDe(segundos));
   const [texto, setTexto] = useState(String(segundos / unidade.fator));
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className={rotulo}>{titulo}</span>
+    <Field as="div" label={titulo}>
       <div className="flex gap-2">
         <input
           type="number"
@@ -92,7 +79,7 @@ function Duracao({ titulo, segundos, min, max, onMudar }: { titulo: string; segu
           ))}
         </select>
       </div>
-    </div>
+    </Field>
   );
 }
 
@@ -112,7 +99,7 @@ function SeletorModo({ valor, onMudar, semNaoContem }: { valor: ModoRegra; onMud
 function Escolha({ titulo, valor, opcoes, vazio, onMudar }: { titulo: string; valor: string; opcoes: { id: string; nome: string }[]; vazio: string; onMudar: (id: string) => void }) {
   const apagado = valor && !opcoes.some((o) => o.id === valor);
   return (
-    <Campo titulo={titulo} dica={opcoes.length === 0 ? vazio : apagado ? "O item escolhido foi apagado. Escolha outro." : undefined}>
+    <Field label={titulo} hint={opcoes.length === 0 ? vazio : apagado ? "O item escolhido foi apagado. Escolha outro." : undefined}>
       <select value={apagado ? "" : valor} onChange={(e) => onMudar(e.target.value)} className={inputClass} disabled={opcoes.length === 0}>
         <option value="">Escolher</option>
         {opcoes.map((o) => (
@@ -121,7 +108,7 @@ function Escolha({ titulo, valor, opcoes, vazio, onMudar }: { titulo: string; va
           </option>
         ))}
       </select>
-    </Campo>
+    </Field>
   );
 }
 
@@ -140,13 +127,13 @@ function EscolhaProduto({ valor, produtos, onMudar }: { valor: string; produtos:
   };
   return (
     <div
-      className="flex flex-col gap-1.5"
       onKeyDown={(e) => e.key === "Escape" && fechar()}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false);
       }}
     >
-      <span className={rotulo}>Produto</span>
+      <Field as="div" label="Produto" hint="Vai o nome, o preço e se está disponível. Nunca a quantidade.">
+      <div className="flex flex-col gap-1.5">
       {atual && <p className="text-[15px] text-ink">{atual.nome}</p>}
       {valor && !atual && <p className="text-[13px] text-warning">Produto apagado ou inativo. Escolha outro.</p>}
       <input
@@ -163,34 +150,40 @@ function EscolhaProduto({ valor, produtos, onMudar }: { valor: string; produtos:
       {semProdutos && <span className="text-[13px] text-ink-muted">Nenhum produto ativo.</span>}
       {!semProdutos && termo && achados.length === 0 && <span className="text-[13px] text-ink-muted">Nenhum produto ativo com esse nome.</span>}
       {achados.length > 0 && (
-        <div className="hairline flex max-h-[312px] flex-col overflow-y-auto rounded-2xl">
+        <ListaEscolha rolagem rotulo="Produtos">
           {achados.map((p) => (
-            <button
+            <ItemEscolha
               key={p.id}
-              type="button"
-              aria-current={p.id === valor ? "true" : undefined}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
+              atual={p.id === valor}
+              onEscolher={() => {
                 onMudar(p.id);
                 fechar();
               }}
-              className={`border-t border-line px-3 py-2.5 text-left text-[15px] text-ink first:border-t-0 hover:bg-fill/60${p.id === valor ? " font-medium" : ""}`}
             >
               {p.nome}
-            </button>
+            </ItemEscolha>
           ))}
-        </div>
+        </ListaEscolha>
       )}
       {achados.length > 0 && filtrados.length > 12 && <span className="text-[13px] text-ink-muted">Mostrando 12 de {filtrados.length}. Digite para filtrar.</span>}
-      <span className="text-[13px] leading-snug text-ink-muted">Vai o nome, o preço e se está disponível. Nunca a quantidade.</span>
+      </div>
+      </Field>
     </div>
   );
 }
 
 function TextoComVariaveis({ titulo, valor, max, linhas, onMudar }: { titulo: string; valor: string; max: number; linhas: number; onMudar: (t: string) => void }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className={rotulo}>{titulo}</span>
+    <Field
+      as="div"
+      label={titulo}
+      hint={
+        <>
+          {valor.length} de {max}. Linha com variável sem dado na conta sai do texto.
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
       <textarea value={valor} onChange={(e) => onMudar(e.target.value)} maxLength={max} rows={linhas} aria-label={titulo} className={`${inputClass} resize-y`} />
       <div className="flex flex-wrap gap-1.5">
         {VARIAVEIS.map((v) => (
@@ -199,10 +192,8 @@ function TextoComVariaveis({ titulo, valor, max, linhas, onMudar }: { titulo: st
           </button>
         ))}
       </div>
-      <span className="text-[13px] text-ink-muted">
-        {valor.length} de {max}. Linha com variável sem dado na conta sai do texto.
-      </span>
-    </div>
+      </div>
+    </Field>
   );
 }
 
@@ -214,8 +205,18 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
       const d = no.dados;
       return (
         <div className="flex flex-col gap-5">
+          <Field
+            as="div"
+            label="Quando a mensagem do cliente"
+            hint={
+              d.regras.some((r) => !r.texto.trim())
+                ? "Escreva a palavra de cada condição ou tire a vazia no x."
+                : !d.regras.some((r) => r.modo !== "nao_contem")
+                  ? "Falta pelo menos uma palavra com é igual a, contém ou começa com. Só “não contém” não começa o fluxo."
+                  : "Começa se bater em qualquer uma (e em nenhum “não contém”). Palavras inteiras, sem diferenciar maiúsculas e acentos."
+            }
+          >
           <div className="flex flex-col gap-2">
-            <span className={rotulo}>Quando a mensagem do cliente</span>
             {d.regras.map((r, i) => (
               <div key={i} className="flex items-center gap-2">
                 <SeletorModo valor={r.modo} onMudar={(m) => mudar({ regras: d.regras.map((x, j) => (j === i ? { ...x, modo: m } : x)) })} />
@@ -237,21 +238,14 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
                 Adicionar condição
               </button>
             )}
-            <span className="text-[13px] leading-snug text-ink-muted">
-              {d.regras.some((r) => !r.texto.trim())
-                ? "Escreva a palavra de cada condição ou tire a vazia no x."
-                : !d.regras.some((r) => r.modo !== "nao_contem")
-                  ? "Falta pelo menos uma palavra com é igual a, contém ou começa com. Só “não contém” não começa o fluxo."
-                  : "Começa se bater em qualquer uma (e em nenhum “não contém”). Palavras inteiras, sem diferenciar maiúsculas e acentos."}
-            </span>
           </div>
+          </Field>
           <div className="flex flex-col gap-4">
             <Interruptor key={`s${no.id}`} name="salvos" padrao={d.salvos} titulo="Contatos salvos" onMudar={(v) => mudar({ salvos: v })} />
             <Interruptor key={`n${no.id}`} name="naoSalvos" padrao={d.naoSalvos} titulo="Contatos não salvos" onMudar={(v) => mudar({ naoSalvos: v })} />
             <Interruptor key={`g${no.id}`} name="grupos" padrao={d.grupos} titulo="Grupos" ajuda="Status e listas de transmissão ficam sempre de fora." onMudar={(v) => mudar({ grupos: v })} />
           </div>
-          <div className="flex flex-col gap-2">
-            <span className={rotulo}>Dias</span>
+          <Field as="div" label="Dias">
             <div className="grid grid-cols-7 gap-1">
               {DIAS_DA_SEMANA.map((nome, i) => {
                 const ligado = d.dias.includes(i);
@@ -268,14 +262,14 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
                 );
               })}
             </div>
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Campo titulo="Das">
+            <Field label="Das">
               <input type="time" value={d.de} onChange={(e) => e.target.value && mudar({ de: e.target.value })} className={inputClass} />
-            </Campo>
-            <Campo titulo="Até">
+            </Field>
+            <Field label="Até">
               <input type="time" value={d.ate} onChange={(e) => e.target.value && mudar({ ate: e.target.value })} className={inputClass} />
-            </Campo>
+            </Field>
           </div>
           <span className="-mt-3 text-[13px] leading-snug text-ink-muted">Horário de Brasília. Das 22:00 até 06:00 atravessa a noite.</span>
         </div>
@@ -305,8 +299,12 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
       return (
         <div className="flex flex-col gap-5">
           <Duracao key={`c${no.id}`} titulo="Esperar a resposta por até" segundos={d.segundos} min={AGUARDAR_MIN_S} max={AGUARDAR_MAX_S} onMudar={(s) => mudar({ segundos: s })} />
+          <Field
+            as="div"
+            label="Caminhos pela resposta (opcional)"
+            hint="Cada caminho vira uma saída no passo. A resposta que não bate em nenhum vai por “Respondeu outra coisa”."
+          >
           <div className="flex flex-col gap-2">
-            <span className={rotulo}>Caminhos pela resposta (opcional)</span>
             {d.ramos.map((r) => (
               <div key={r.id} className="flex items-center gap-2">
                 <SeletorModo semNaoContem valor={r.modo} onMudar={(m) => mudar({ ramos: d.ramos.map((x) => (x.id === r.id ? { ...x, modo: m as typeof r.modo } : x)) })} />
@@ -328,23 +326,21 @@ export function FormularioDoPasso({ no, catalogo, onMudar }: { no: No; catalogo:
                 Adicionar caminho
               </button>
             )}
-            <span className="text-[13px] leading-snug text-ink-muted">Cada caminho vira uma saída no passo. A resposta que não bate em nenhum vai por “Respondeu outra coisa”.</span>
           </div>
+          </Field>
         </div>
       );
     }
     case "aleatorio":
       return (
-        <div className="flex flex-col gap-2">
-          <span className={rotulo}>Caminhos</span>
+        <Field as="div" label="Caminhos" hint="Sorteio com a mesma chance para cada caminho.">
           <Segmentado
             rotulo="Número de caminhos"
             valor={String(no.dados.caminhos)}
             opcoes={Array.from({ length: LIMITE_CAMINHOS - MIN_CAMINHOS + 1 }, (_, i) => ({ valor: String(i + MIN_CAMINHOS), label: String(i + MIN_CAMINHOS) }))}
             onMudar={(v) => mudar({ caminhos: Number(v) })}
           />
-          <span className="text-[13px] leading-snug text-ink-muted">Sorteio com a mesma chance para cada caminho.</span>
-        </div>
+        </Field>
       );
     case "texto":
       return <TextoComVariaveis titulo="Texto" valor={no.dados.texto} max={LIMITE_TEXTO_NO} linhas={5} onMudar={(t) => mudar({ texto: t })} />;

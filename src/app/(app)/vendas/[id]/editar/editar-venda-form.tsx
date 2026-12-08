@@ -5,18 +5,16 @@ import { useRouter } from "next/navigation";
 import type { CanalVenda, Cliente, FormaPagamento, Venda, VendaItem } from "@/types/domain";
 import { formatBRL } from "@/lib/format";
 import { useAction } from "@/components/use-action";
-import { btnPrimary, inputClass } from "@/components/ui";
-import { Grupo } from "@/components/ajustes";
+import { btnPrimary, inputClass, valorLinha } from "@/components/ui";
+import { Grupo, LinhaCampo } from "@/components/ajustes";
 import { editarVenda } from "../../actions";
 import {
   CANAIS_SUGERIDOS,
   FORMAS_SUGERIDAS,
-  Linha,
   SelectOuTexto,
   emTexto,
   mascaraDinheiro,
   paraNumero,
-  valorLinha,
 } from "../../novo/venda-form";
 
 export function EditarVendaForm({
@@ -177,9 +175,9 @@ export function EditarVendaForm({
             vazio="Escolher"
             sugestoes={CANAIS_SUGERIDOS}
           />
-          <Linha rotulo="Data da venda">
+          <LinhaCampo rotulo="Data da venda">
             <input type="date" value={data} max={hoje} required onChange={(e) => setData(e.target.value)} className={valorLinha} />
-          </Linha>
+          </LinhaCampo>
         </div>
       </Grupo>
 

@@ -195,24 +195,32 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof BADG
   );
 }
 
+// Valor da linha de formulário (LinhaCampo): à direita, sem caixa. Foco visível no teclado com sublinhado.
+export const valorLinha =
+  "w-full min-w-0 cursor-pointer bg-transparent text-right [text-align-last:right] text-[17px] text-ink-2 outline-none placeholder:text-ink-muted focus:text-ink focus-visible:underline decoration-brand underline-offset-4";
+
 export function Field({
   label,
   hint,
   children,
   className = "",
+  as = "label",
 }: {
   label: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
   className?: string;
+  // "div" quando o bloco tem botões ou mais de um controle (rótulo não pode envolver botões)
+  as?: "label" | "div";
 }) {
   // <label> envolvendo o controle associa o rótulo sem precisar de ids
+  const Tag = as;
   return (
-    <label className={`block min-w-0 ${className}`}>
+    <Tag className={`block min-w-0 ${className}`}>
       <span className="mb-1.5 block text-[13px] font-medium text-ink-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-ink-muted">{hint}</span>}
-    </label>
+      {hint && <span className="mt-1.5 block text-[13px] leading-snug text-ink-muted">{hint}</span>}
+    </Tag>
   );
 }
 
