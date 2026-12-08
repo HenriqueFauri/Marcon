@@ -4,6 +4,8 @@
 
 Antes de criar ou mudar qualquer tela, leia `docs/DESIGN.md` (padrão Apple e minimalista do Marcon, decidido pelo dono). Siga as peças e regras de lá; telas fora do padrão são retrabalho.
 
+- Design system único: cores só em `src/design/tokens.css` (app e extensão usam o mesmo arquivo). Peças só do kit listado em `docs/DESIGN.md` (`ui.tsx`, `ajustes.tsx`, `search-input.tsx`, `modal.tsx`; na extensão, as classes de `painel.css`). Proibido criar classe de input, wrapper de rótulo, cartão ou lista local. PR que toca tela ou `painel.css` confere 375 e 1280 (ou 372 e 52 na extensão), claro e escuro.
+
 # Ambientes (Staging e produção)
 
 Leia `docs/AMBIENTES.md` antes de mexer em deploy, migration, variável de ambiente ou banco.

@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { montarCss } from "./css.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -38,7 +39,7 @@ if (args.includes("--simulacao")) {
   await build({ entryPoints: { "fluxos-sim": join(aqui, "teste", "fluxos-sim.ts") }, bundle: true, format: "esm", target: "chrome120", outdir: saida, define: { __AMBIENTE__: '"staging"', __SUPABASE_URL__: '""', __SUPABASE_ANON__: '""', __BASE_LOJA__: '"https://marcon-staging.vercel.app"' } });
   cpSync(join(aqui, "teste", "fluxos.html"), join(saida, "fluxos.html"));
   cpSync(join(aqui, "teste", "simulacao.html"), join(saida, "index.html"));
-  cpSync(join(aqui, "src", "painel.css"), join(saida, "painel.css"));
+  writeFileSync(join(saida, "painel.css"), montarCss(aqui));
   cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
   copiarFontes(saida);
   writeFileSync(
@@ -146,7 +147,8 @@ await build({
   outdir: saida,
   define,
 });
-for (const f of ["painel.html", "barra.html", "painel.css", "retorno.html"]) cpSync(join(aqui, "src", f), join(saida, f));
+for (const f of ["painel.html", "barra.html", "retorno.html"]) cpSync(join(aqui, "src", f), join(saida, f));
+writeFileSync(join(saida, "painel.css"), montarCss(aqui));
 cpSync(join(aqui, "icones"), join(saida, "icones"), { recursive: true });
 copiarFontes(saida);
 // WA-JS (Apache 2.0): funções internas do WhatsApp Web, usadas para o áudio de voz e os fluxos (pagina.ts)

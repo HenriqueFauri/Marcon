@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconChevronLeft, IconDocumento, IconList, IconMensagem, IconSearch } from "@/components/icons";
+import { IconChevronLeft, IconDocumento, IconList, IconMensagem } from "@/components/icons";
 import { Modal } from "@/components/modal";
+import { CampoBusca } from "@/components/search-input";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
 import { EmptyState, Field, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
@@ -360,17 +361,7 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
           </Grupo>
         )}
 
-        <div className="relative">
-          <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" width={16} height={16} />
-          <input
-            type="search"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por nome, texto ou /atalho"
-            aria-label="Buscar por nome, texto ou /atalho"
-            className={`${inputClass} pl-9`}
-          />
-        </div>
+        <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar por nome, texto ou /atalho" />
 
         {termo ? (
           achados.length === 0 ? (

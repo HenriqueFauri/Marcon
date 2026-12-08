@@ -6,9 +6,10 @@ import type { CanalVenda, Cliente, FormaPagamento } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
 import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda-rapida";
 import { useAction } from "@/components/use-action";
-import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
-import { Grupo, Segmentado } from "@/components/ajustes";
-import { IconPencil, IconPlus, IconSearch, IconTrash } from "@/components/icons";
+import { Field, btnGhost, btnPrimary, inputClass, valorLinha } from "@/components/ui";
+import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
+import { CampoBusca } from "@/components/search-input";
+import { IconPencil, IconPlus, IconTrash } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { registrarVenda } from "../actions";
 import { FotoProduto } from "@/components/foto-produto";
@@ -68,22 +69,6 @@ function nomeCompleto(v: Vendavel) {
   return v.rotulo ? `${v.produto_nome} (${v.rotulo})` : v.produto_nome;
 }
 
-// Linha de formulário no estilo iOS: rótulo à esquerda, valor à direita.
-export function Linha({ rotulo, children, extra }: { rotulo: string; children: React.ReactNode; extra?: React.ReactNode }) {
-  return (
-    <div className="border-t border-line first:border-t-0">
-      <label className="flex items-center justify-between gap-4 py-3">
-        <span className="shrink-0 text-[17px] text-ink">{rotulo}</span>
-        <span className="min-w-0 flex-1">{children}</span>
-      </label>
-      {extra && <div className="pb-3">{extra}</div>}
-    </div>
-  );
-}
-
-export const valorLinha =
-  "w-full min-w-0 cursor-pointer bg-transparent text-right [text-align-last:right] text-[17px] text-ink-2 outline-none placeholder:text-ink-muted focus:text-ink";
-
 // Campo "escolha da lista ou digite": select com os cadastrados + texto livre.
 // Com `sugestoes`, vira sempre uma lista de escolha: os cadastrados, depois as sugestões
 // que ainda não estão cadastradas e "Outro" (aí sim aparece o campo de texto).
@@ -116,7 +101,7 @@ export function SelectOuTexto({
     const digitando = !id && (outro || (texto !== "" && !extras.includes(texto)));
     const valor = id || (digitando ? "__outro" : texto ? `sug:${texto}` : "");
     return (
-      <Linha
+      <LinhaCampo
         rotulo={label}
         extra={
           digitando ? (
@@ -164,12 +149,12 @@ export function SelectOuTexto({
           ))}
           <option value="__outro">Outro (digitar)</option>
         </select>
-      </Linha>
+      </LinhaCampo>
     );
   }
 
   return (
-    <Linha
+    <LinhaCampo
       rotulo={label}
       extra={
         opcoes.length > 0 && !id ? (
@@ -195,7 +180,7 @@ export function SelectOuTexto({
       ) : (
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={placeholder} className={valorLinha} />
       )}
-    </Linha>
+    </LinhaCampo>
   );
 }
 
@@ -560,18 +545,7 @@ export function VendaForm({
         <Grupo titulo="Produtos" className="[&>div]:overflow-visible">
           {/* a busca gruda no topo enquanto a lista rola com a página (sem rolagem dentro da rolagem) */}
           <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-2 bg-surface py-2">
-            <div className="relative">
-              <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" width={16} height={16} />
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar produto, marca ou SKU..."
-                aria-label="Buscar produto"
-                id="buscar-produto"
-                className={`${inputClass} pl-9`}
-              />
-            </div>
+            <CampoBusca id="buscar-produto" valor={busca} onMudar={setBusca} placeholder="Buscar produto, marca ou SKU..." rotulo="Buscar produto" />
           </div>
 
           <ListaProdutos
@@ -716,7 +690,7 @@ export function VendaForm({
             </div>
 
             {tipoPagamento === "a_prazo" && (
-              <Linha
+              <LinhaCampo
                 rotulo="Entrada paga agora (R$)"
                 extra={<p className="text-[13px] text-ink-muted">Entra no caixa hoje. O que sobrar vira as parcelas.</p>}
               >
@@ -727,7 +701,7 @@ export function VendaForm({
                   placeholder="0,00"
                   className={valorLinha}
                 />
-              </Linha>
+              </LinhaCampo>
             )}
 
             {tipoPagamento === "a_prazo" && (
@@ -780,7 +754,7 @@ export function VendaForm({
               vazio="Escolher"
               sugestoes={CANAIS_SUGERIDOS}
             />
-            <Linha rotulo="Desconto (R$)">
+            <LinhaCampo rotulo="Desconto (R$)">
               <input
                 inputMode="numeric"
                 value={desconto}
@@ -788,8 +762,8 @@ export function VendaForm({
                 placeholder="0,00"
                 className={valorLinha}
               />
-            </Linha>
-            <Linha
+            </LinhaCampo>
+            <LinhaCampo
               rotulo="Outros gastos (R$)"
               extra={
                 <p className="text-[13px] text-ink-muted">
@@ -804,10 +778,10 @@ export function VendaForm({
                 placeholder="0,00"
                 className={valorLinha}
               />
-            </Linha>
-            <Linha rotulo="Data da venda">
+            </LinhaCampo>
+            <LinhaCampo rotulo="Data da venda">
               <input type="date" value={data} max={hoje} onChange={(e) => mudarData(e.target.value)} className={valorLinha} />
-            </Linha>
+            </LinhaCampo>
           </div>
         </Grupo>
 
