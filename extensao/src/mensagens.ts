@@ -2,6 +2,7 @@ import type { ProdutoBusca } from "./formatar.ts";
 import type { VendaRapida } from "../../src/lib/venda-rapida.ts";
 import type { ArquivoAnexo } from "./base64.ts";
 import type { EstadoExecucao, No, TipoEnvio } from "../../src/lib/fluxos.ts";
+import type { FluxoAtivo } from "./motor.ts";
 
 export type Alvo = { ok: true; onde: "whatsapp" | "facebook"; aba: number; conversa: string | null } | { ok: false; mensagem: string };
 
@@ -49,7 +50,9 @@ export type Pedido =
   | { tipo: "pararFluxo"; conversa: string }
   | { tipo: "retomarFluxo"; conversa: string }
   | { tipo: "recarregarFluxos" }
-  | { tipo: "encerrarExecucao"; id: string };
+  | { tipo: "encerrarExecucao"; id: string }
+  // início à mão (0.7.8): o dono confirmou a conversa; o motivo da recusa volta para a tela traduzir
+  | { tipo: "dispararFluxo"; fluxoId: string; conversa: string; nome: string };
 
 // Pedidos do motor dos fluxos (script da aba do WhatsApp) ao service worker. Só estes: o script da aba
 // não pede mais nada.
@@ -69,7 +72,7 @@ export interface RetratoMotor {
   ligado: boolean;
   escutando: boolean; // a WA-JS está passando as mensagens
   conexao: string; // modo da conexão do WhatsApp nesta aba ("MAIN" = conectada; "CONFLICT" = aberta em outra aba)
-  execucoes: { conversa: string; nome: string; fluxo: string; estado: EstadoExecucao; passo: string; acordarEm: number | null; enviados: number; iniciadaEm: number }[];
+  execucoes: { conversa: string; nome: string; fluxo: string; estado: EstadoExecucao; passo: string; acordarEm: number | null; enviados: number; iniciadaEm: number; manual: boolean }[];
   eventos: { em: number; conversa: string; nome: string; texto: string }[];
 }
 
@@ -101,7 +104,8 @@ export type PedidoAba =
   | { tipo: "fluxosEstado" }
   | { tipo: "pararFluxo"; conversa: string }
   | { tipo: "retomarFluxo"; conversa: string }
-  | { tipo: "recarregarFluxos" };
+  | { tipo: "recarregarFluxos" }
+  | { tipo: "dispararFluxo"; fluxo: FluxoAtivo; conversa: string; nome: string };
 
 export function pedir<T>(p: Pedido): Promise<Resposta<T>> {
   return new Promise((resolve) => {

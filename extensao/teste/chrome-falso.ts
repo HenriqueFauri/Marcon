@@ -183,9 +183,13 @@ function gestao(p: Pedido): unknown {
           ...seqs
             .map((s) => ({ tipo: "sequencia", id: s.id, titulo: s.titulo, roteiro: montarRoteiro(s, conta.passos, respostas, arquivos, (t) => preencherVariaveis(t, conta.dados)) }))
             .filter((s) => s.roteiro.passos.length > 0),
+          // fluxo favorito e ligado (a simulação do painel mostra o chip)
+          { tipo: "fluxo", id: "fl1", titulo: "Preço" },
         ],
       };
     }
+    case "dispararFluxo":
+      return { ok: true, dados: { ok: true } };
     default:
       return undefined;
   }

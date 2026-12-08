@@ -4,7 +4,7 @@
 import { pedir, type Alvo, type ResultadoAnexar } from "./mensagens.ts";
 import { deBase64, paraBase64, type ArquivoAnexo } from "./base64.ts";
 import { codificaOpus, paraOggOpus } from "./ogg-opus.ts";
-import { lerAjustes } from "./ajustes.ts";
+import { CHAVE_FLUXOS_LIGADOS, lerAjustes } from "./ajustes.ts";
 import { paraWav } from "./wav.ts";
 import { TEXTO_INCERTO } from "./conversa-fb.ts";
 import type { Onde } from "./destino.ts";
@@ -289,6 +289,114 @@ export async function confirmarComecoDeSequencia(titulo: string, passos: number,
   const sim = await confirmarSequencia(titulo, passos, nome, rascunho);
   aoAbrir?.fechar();
   return sim;
+}
+
+// Confirmação ao iniciar um fluxo à mão: para quem vai e o que muda. As mensagens saem sozinhas depois
+// do clique, com as esperas do fluxo. true só no clique em Iniciar.
+export function confirmarFluxo(titulo: string, nome: string, rascunho: boolean, geralDesligado: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const fundo = h("div", { class: "confirmar-fundo" });
+    const curto = nome.length > 40 ? `${nome.slice(0, 39)}…` : nome;
+    const iniciar = h("button", { class: "btn btn-principal botao-para", type: "button" }, `Iniciar com ${curto}`);
+    const cancelar = h("button", { class: "btn btn-secundario", type: "button" }, "Cancelar");
+    const fechar = (ok: boolean) => {
+      fundo.remove();
+      document.removeEventListener("keydown", tecla);
+      resolve(ok);
+    };
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar(false);
+    iniciar.addEventListener("click", () => fechar(true));
+    cancelar.addEventListener("click", () => fechar(false));
+    fundo.append(
+      h(
+        "div",
+        { class: "confirmar", role: "dialog", "aria-modal": "true", "aria-label": "Confirmar o início do fluxo" },
+        h("strong", {}, "Iniciar fluxo?"),
+        h("span", { class: "detalhe" }, titulo),
+        h("span", { class: "confirmar-para" }, "Para: ", h("b", {}, nome)),
+        h("span", { class: "detalhe" }, "As mensagens saem sozinhas, com as esperas do fluxo. Escrever na conversa pausa."),
+        geralDesligado ? h("span", { class: "detalhe" }, "Só este fluxo roda. Os automáticos seguem desligados.") : null,
+        rascunho ? h("span", { class: "confirmar-aviso" }, "Tem texto na caixa. Se você enviar, o fluxo pausa.") : null,
+        iniciar,
+        cancelar,
+      ),
+    );
+    document.body.append(fundo);
+    document.addEventListener("keydown", tecla);
+    cancelar.focus();
+  });
+}
+
+// Pede a conversa aberta e mostra a confirmação. Facebook: não roda. O id que o dono viu na confirmação
+// é o que vai para o motor (trocar de conversa depois não muda o destino).
+export async function confirmarInicioDeFluxo(titulo: string, aoAbrir?: { abrir: () => void; fechar: () => void }): Promise<{ conversa: string; nome: string } | null> {
+  const onde = await pedir<Onde | null>({ tipo: "destino" });
+  if (!onde.ok) {
+    avisar(onde.erro, true);
+    return null;
+  }
+  if (onde.dados === "facebook") {
+    avisar("Fluxo só roda no WhatsApp Web.", true);
+    return null;
+  }
+  const c = await pedir<{ id: string; nome: string; rascunho?: boolean }>({ tipo: "conversaAberta" });
+  if (!c.ok) {
+    avisar(c.erro, true);
+    return null;
+  }
+  // lido direto do armazenamento da extensão: leve (sem o histórico do painel)
+  let geralDesligado = false;
+  try {
+    geralDesligado = (await chrome.storage.local.get(CHAVE_FLUXOS_LIGADOS))[CHAVE_FLUXOS_LIGADOS] !== true;
+  } catch {
+    // sem armazenamento: não mostra o aviso extra
+  }
+  aoAbrir?.abrir();
+  const sim = await confirmarFluxo(titulo, c.dados.nome, c.dados.rascunho === true, geralDesligado);
+  aoAbrir?.fechar();
+  return sim ? { conversa: c.dados.id, nome: c.dados.nome } : null;
+}
+
+// Texto do aviso vermelho para cada recusa do início à mão
+export function mensagemDeFalhaFluxo(motivo: string, titulo: string, nome: string): string {
+  switch (motivo) {
+    case "desligado":
+      return `Ligue o fluxo ${titulo} para iniciar.`;
+    case "invalido":
+      return "Arrume o fluxo no Marcon antes de iniciar.";
+    case "sem-motor":
+      return "Abra o WhatsApp Web neste navegador para iniciar.";
+    case "ocupada":
+      return `${nome} já tem um fluxo rodando. Pare ele na aba Fluxos antes.`;
+    case "repetido":
+      return `Este fluxo já rodou com ${nome} há pouco.`;
+    case "limite":
+      return "Chegou ao limite de 300 fluxos por dia.";
+    case "proibida":
+      return "Fluxo não roda em status, lista de transmissão nem canal.";
+    case "grupo":
+      return "Este fluxo não vale para grupos. Ligue grupos no Iniciar do fluxo.";
+    default:
+      return "Não deu para iniciar o fluxo. Tente de novo.";
+  }
+}
+
+// Fluxo completo do clique em Iniciar: confirma com o dono, pede o início e avisa o resultado.
+// true quando o fluxo começou.
+export async function iniciarFluxoComConfirmacao(fluxoId: string, titulo: string, aoAbrir?: { abrir: () => void; fechar: () => void }): Promise<boolean> {
+  const alvo = await confirmarInicioDeFluxo(titulo, aoAbrir);
+  if (!alvo) return false;
+  const r = await pedir<{ ok: true } | { ok: false; motivo: string }>({ tipo: "dispararFluxo", fluxoId, conversa: alvo.conversa, nome: alvo.nome });
+  if (!r.ok) {
+    avisar(r.erro, true);
+    return false;
+  }
+  if (!r.dados.ok) {
+    avisar(mensagemDeFalhaFluxo(r.dados.motivo, titulo, alvo.nome), true);
+    return false;
+  }
+  avisar(`Fluxo iniciado com ${alvo.nome}.`);
+  return true;
 }
 
 export async function enviarAudioDeVoz(

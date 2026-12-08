@@ -6,6 +6,7 @@ import { pedir, type RetratoMotor } from "./mensagens.ts";
 import type { HistoricoFluxos } from "./fluxos-db.ts";
 import { LIMITE_ENVIOS_DIA, ROTULO_ESTADO, type EstadoExecucao } from "../../src/lib/fluxos.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, confirmarApagar, h } from "./ui.ts";
+import { iniciarFluxoComConfirmacao } from "./acoes.ts";
 
 interface DadosPainel {
   ligado: boolean;
@@ -13,7 +14,7 @@ interface DadosPainel {
   historico: HistoricoFluxos;
 }
 
-function chave(rotulo: string, ligado: boolean, aoMudar: (v: boolean) => void, ajuda?: string, destaque = false) {
+function chave(rotulo: string, ligado: boolean, aoMudar: (v: boolean) => void, ajuda?: string, destaque = false, extra?: HTMLElement) {
   const entrada = h("input", { type: "checkbox", role: "switch" });
   entrada.checked = ligado;
   entrada.addEventListener("change", () => aoMudar(entrada.checked));
@@ -21,6 +22,7 @@ function chave(rotulo: string, ligado: boolean, aoMudar: (v: boolean) => void, a
     "label",
     { class: destaque ? "interruptor interruptor-geral" : "interruptor compacto" },
     h("span", { class: "info" }, h("span", { class: "nome" }, rotulo), ajuda ? h("span", { class: "detalhe" }, ajuda) : null),
+    extra ?? null,
     entrada,
     h("span", { class: "trilho", "aria-hidden": "true" }),
   );
@@ -112,7 +114,9 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
             : execs.length
               ? `${execs.length === 1 ? "1 conversa" : `${execs.length} conversas`} com fluxo agora.`
               : "Esperando mensagens."
-        : "Desligado: nada sai sozinho.",
+        : execs.some((e) => e.manual)
+          ? "Desligado: só os fluxos que você iniciou estão rodando."
+          : "Desligado: nada sai sozinho.",
       true,
     );
     geral.classList.toggle("ligado", d.ligado);
@@ -151,7 +155,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                 await pedir({ tipo: "retomarFluxo", conversa: e.conversa });
                 carregar(true);
               });
-              const detalhe = [e.fluxo, e.passo, e.estado === "esperando" || e.estado === "aguardando" ? (e.acordarEm ? `falta ${falta(e.acordarEm)}` : "") : ""].filter(Boolean).join(" · ");
+              const detalhe = [e.fluxo, e.passo, e.estado === "esperando" || e.estado === "aguardando" ? (e.acordarEm ? `falta ${falta(e.acordarEm)}` : "") : "", e.manual ? "iniciado por você" : ""].filter(Boolean).join(" · ");
               return h(
                 "div",
                 { class: "linha-seq" },
@@ -179,13 +183,32 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
           "div",
           { class: "cartao" },
           ...(fluxos.length
-            ? fluxos.map((f) =>
-                chave(f.titulo, f.ativo, async (v) => {
-                  const r = await pedir({ tipo: "ligarFluxo", id: f.id, ativo: v });
-                  if (!r.ok) avisar(r.erro, true);
-                  carregar(true);
-                }),
-              )
+            ? fluxos.map((f) => {
+                const iniciar = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Iniciar ${f.titulo} nesta conversa` }, "Iniciar");
+                iniciar.addEventListener("click", async (ev) => {
+                  // dentro do label do interruptor: nunca mexe nele
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  if (iniciar.disabled) return;
+                  if (!f.ativo) return avisar(`Ligue o fluxo ${f.titulo} para iniciar.`, true);
+                  iniciar.disabled = true;
+                  const ok = await iniciarFluxoComConfirmacao(f.id, f.titulo);
+                  iniciar.disabled = false;
+                  if (ok) carregar(true);
+                });
+                return chave(
+                  f.titulo,
+                  f.ativo,
+                  async (v) => {
+                    const r = await pedir({ tipo: "ligarFluxo", id: f.id, ativo: v });
+                    if (!r.ok) avisar(r.erro, true);
+                    carregar(true);
+                  },
+                  undefined,
+                  false,
+                  iniciar,
+                );
+              })
             : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie o primeiro no Marcon. Ele aparece aqui para ligar.")]),
         ),
       ),

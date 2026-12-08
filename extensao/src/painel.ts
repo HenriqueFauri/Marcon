@@ -2036,11 +2036,15 @@ function telaAjustes(aoVoltar: () => void) {
     );
     const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }));
     const seqBarra = interruptor("Sequências na barra", a.barraSequencias, (v) => gravarAjustes({ barraSequencias: v }), undefined, true);
+    const fluxosBarra = interruptor("Fluxos na barra", a.barraFluxos, (v) => gravarAjustes({ barraFluxos: v }), undefined, true);
     seqBarra.hidden = !a.barra;
-    barra.querySelector("input")?.addEventListener("change", (e) => (seqBarra.hidden = !(e.target as HTMLInputElement).checked));
+    fluxosBarra.hidden = !a.barra;
+    barra.querySelector("input")?.addEventListener("change", (e) => {
+      seqBarra.hidden = fluxosBarra.hidden = !(e.target as HTMLInputElement).checked;
+    });
     corpo.append(
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra, seqBarra)),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra, seqBarra, fluxosBarra)),
     );
   });
   return corpo;

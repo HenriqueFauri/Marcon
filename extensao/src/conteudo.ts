@@ -14,7 +14,7 @@ import { anexarArquivo, montarArquivo } from "./anexar.ts";
 import { falarComPagina } from "./voz.ts";
 import type { PedidoAba } from "./mensagens.ts";
 import { iniciarBarra } from "./barra-aba.ts";
-import { iniciarFluxos, pararConversa, recarregarFluxos, retomarConversa, retratoDoMotor } from "./fluxos-aba.ts";
+import { dispararManual, iniciarFluxos, pararConversa, recarregarFluxos, retomarConversa, retratoDoMotor } from "./fluxos-aba.ts";
 
 import { alternarPainel, recolherPainel } from "./painel-embutido.ts";
 
@@ -54,6 +54,10 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
   if (pedido.tipo === "pararFluxo" || pedido.tipo === "retomarFluxo") {
     const conversa = String(pedido.conversa ?? "");
     (pedido.tipo === "pararFluxo" ? pararConversa(conversa) : retomarConversa(conversa)).then(() => responder({ ok: true, dados: retratoDoMotor() }));
+    return true;
+  }
+  if (pedido.tipo === "dispararFluxo") {
+    dispararManual(pedido.fluxo, String(pedido.conversa ?? ""), String(pedido.nome ?? "")).then((r) => responder({ ok: true, dados: r }));
     return true;
   }
   if (pedido.tipo === "recarregarFluxos") {

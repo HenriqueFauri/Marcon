@@ -9,10 +9,10 @@ import { dadosDaConta } from "./conta-db.ts";
 import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import { PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
-import { atualizarExecucao, conteudoDoNo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
+import { atualizarExecucao, conteudoDoNo, fluxoParaDisparo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
 import { dadosDasVariaveis } from "./respostas-db.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
-import { lerGrafo, validarGrafo } from "../../src/lib/fluxos.ts";
+import { lerGrafo, tipoDaConversa, validarGrafo } from "../../src/lib/fluxos.ts";
 import type { DadosDaConta } from "./respostas.ts";
 import { mensagemDeFalha, type ResultadoInsercao } from "./inserir.ts";
 import { mensagemDeFalhaAnexo, type ResultadoAnexo } from "./anexar.ts";
@@ -376,6 +376,27 @@ async function pedirAoMotor(pedido: PedidoAba): Promise<RetratoMotor | null> {
   return null;
 }
 
+// Início à mão: o sw confere o fluxo com o login do dono e passa à aba que roda o motor
+type ResultadoDisparo = { ok: true } | { ok: false; motivo: string };
+async function dispararFluxo(p: { fluxoId: string; conversa: string; nome: string }): Promise<Resposta<ResultadoDisparo>> {
+  const { data: sessao } = await supabase.auth.getSession();
+  if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
+  const conversa = String(p.conversa ?? "");
+  if (tipoDaConversa(conversa) === "proibida") return { ok: true, dados: { ok: false, motivo: "proibida" } };
+  const lido = await fluxoParaDisparo(supabase, String(p.fluxoId ?? ""));
+  if (!lido.ok) return { ok: true, dados: { ok: false, motivo: lido.motivo } };
+  const nome = String(p.nome ?? "").slice(0, 80);
+  const abas = await chrome.tabs.query({ url: WHATSAPP + "*" });
+  for (const aba of abas) {
+    if (!aba.id) continue;
+    const r = (await chrome.tabs
+      .sendMessage(aba.id, { tipo: "dispararFluxo", fluxo: lido.fluxo, conversa, nome } satisfies PedidoAba, { frameId: 0 })
+      .catch(() => null)) as Resposta<ResultadoDisparo> | null;
+    if (r?.ok && !(r.dados.ok === false && r.dados.motivo === "sem-motor")) return r;
+  }
+  return { ok: true, dados: { ok: false, motivo: "sem-motor" } };
+}
+
 function erroDoGrafo(bruto: unknown): string | null {
   const v = validarGrafo(lerGrafo(bruto));
   return v.ok ? null : "Arrume o fluxo no app antes de ligar: " + v.erros[0].mensagem;
@@ -483,6 +504,8 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return { ok: true, dados: await pedirAoMotor({ tipo: p.tipo, conversa: String(p.conversa ?? "") }) };
     case "recarregarFluxos":
       return { ok: true, dados: await pedirAoMotor({ tipo: "recarregarFluxos" }) };
+    case "dispararFluxo":
+      return dispararFluxo(p);
     case "encerrarExecucao":
       return atualizarExecucao(supabase, String(p.id ?? ""), { estado: "interrompida", no: null, passo: "Encerrado no painel", motivo: "Encerrado por você no painel." });
     case "fecharPainel":

@@ -8,7 +8,7 @@
 import { pedir } from "./mensagens.ts";
 import type { FavoritoDaBarra } from "./respostas-db.ts";
 import { aplicarTema, CHAVE_TEMA, gravarAjustes, lerAjustes, ouvirAjustes, ouvirMudanca, temaGuardado } from "./ajustes.ts";
-import { anexarComBotao, bytesDaMidia, confirmarComecoDeSequencia, enviarAudioDeVoz, inserirNaConversa } from "./acoes.ts";
+import { anexarComBotao, bytesDaMidia, confirmarComecoDeSequencia, enviarAudioDeVoz, iniciarFluxoComConfirmacao, inserirNaConversa } from "./acoes.ts";
 import { INICIO, acaoAtual, depoisDaAcao, pular, rotuloDaAcao, rotuloProgresso, terminou, type Acao, type Posicao, type Roteiro } from "./sequencias.ts";
 import { avisar, criarAviso, h } from "./ui.ts";
 import { icone, type NomeIcone } from "./icones.ts";
@@ -52,6 +52,7 @@ new MutationObserver(ajustarAltura).observe(aviso, { attributes: true, attribute
 window.setInterval(ajustarAltura, 700);
 
 const ICONE: Record<FavoritoDaBarra["tipo"], NomeIcone> = {
+  fluxo: "fluxo",
   sequencia: "lista",
   mensagem: "mensagem",
   audio: "onda",
@@ -60,6 +61,7 @@ const ICONE: Record<FavoritoDaBarra["tipo"], NomeIcone> = {
   documento: "documento",
 };
 const ACAO: Record<FavoritoDaBarra["tipo"], string> = {
+  fluxo: "Iniciar fluxo",
   sequencia: "Começar sequência",
   mensagem: "Pôr na caixa",
   audio: "Enviar áudio de voz",
@@ -94,6 +96,13 @@ function chip(f: FavoritoDaBarra) {
   const b = h("button", { class: `chip chip-${f.tipo}`, type: "button", "aria-label": `${ACAO[f.tipo]}: ${f.titulo}`, title: `${ACAO[f.tipo]}: ${f.titulo}` }, icone(ICONE[f.tipo], 15), h("span", {}, f.titulo));
   b.addEventListener("click", async () => {
     if (b.disabled) return;
+    if (f.tipo === "fluxo") {
+      // a barra não entra em modo nenhum: quem anda é o motor
+      b.disabled = true;
+      await iniciarFluxoComConfirmacao(f.id, f.titulo, ACOES_AUDIO);
+      b.disabled = false;
+      return;
+    }
     if (f.tipo === "sequencia") {
       const roteiro = f.roteiro;
       if (!roteiro || roteiro.passos.length === 0) return;
@@ -170,10 +179,11 @@ function desenharLinha() {
 
 let favoritos: FavoritoDaBarra[] | null = null;
 let comSequencias = true;
+let comFluxos = true;
 function desenharChips() {
   if (!favoritos) return;
   // Ajustes: sequências fora da barra somem antes de desenhar
-  const lista = favoritos.filter((f) => comSequencias || f.tipo !== "sequencia");
+  const lista = favoritos.filter((f) => (comSequencias || f.tipo !== "sequencia") && (comFluxos || f.tipo !== "fluxo"));
   chips.replaceChildren(
     ...(lista.length > 0 ? lista.map(chip) : [h("span", { class: "detalhe barra-vazia" }, "Toque no coração de um item no painel do Marcon e ele aparece aqui.")]),
   );
@@ -201,10 +211,12 @@ document.getElementById("app")!.replaceChildren(h("div", { class: "barra" }, avi
 desenharLinha();
 lerAjustes().then((a) => {
   comSequencias = a.barraSequencias;
+  comFluxos = a.barraFluxos;
   desenharChips();
 });
 ouvirAjustes((a) => {
   comSequencias = a.barraSequencias;
+  comFluxos = a.barraFluxos;
   desenharChips();
 });
 

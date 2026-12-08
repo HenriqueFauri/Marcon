@@ -702,3 +702,152 @@ test("reabrir com a leitura da conversa falhando: pausa e não envia", async () 
   assert.equal(m2.execucoes()[0]?.estado, "pausada");
   assert.equal(s2.banco.estadoDa(C1), "pausada");
 });
+
+// ---------------------------------------------------------------------------------------------
+// Início à mão (0.7.8): o dono escolhe a conversa e confirma; roda mesmo com o geral desligado
+
+async function prepararManual(grafo: Grafo, opcoes = {}, fluxos?: FluxoAtivo[]) {
+  const s = montar(opcoes);
+  const lista = fluxos ?? [fluxo(grafo)];
+  for (const f of lista) s.banco.ativos.add(f.id);
+  const motor = s.criar();
+  await motor.abrir(false, lista);
+  return { ...s, motor, lista };
+}
+
+test("manual com o geral desligado anda por Esperar e envia tudo", async () => {
+  const g = linhaSimples();
+  const { motor, wa, relogio, lista } = await prepararManual(g);
+  const r = await motor.iniciarManual(lista[0], { conversa: C1, nome: "Maria" });
+  assert.deepEqual(r, { ok: true });
+  await relogio.passar(0);
+  assert.deepEqual(wa.textos(), ["Oi! Loja Teste"]);
+  assert.equal(motor.execucoes()[0].manual, true);
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(), ["Oi! Loja Teste", "Segue o catálogo"]);
+  assert.equal(motor.execucoes().length, 0, "terminou");
+});
+
+test("manual com o geral desligado: Aguardar com resposta e sem resposta", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}, ["texto", { texto: "Quer o catálogo?" }]).nos,
+      { id: "ag", tipo: "aguardar", x: 0, y: 0, dados: { segundos: 300, ramos: [{ id: "s", modo: "contem", texto: "sim" }] } },
+      { id: "sim", tipo: "texto", x: 0, y: 0, dados: { texto: "Mandando!" } },
+      { id: "outra", tipo: "texto", x: 0, y: 0, dados: { texto: "Não entendi" } },
+      { id: "nada", tipo: "texto", x: 0, y: 0, dados: { texto: "Estou por aqui" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "p1" },
+      { id: "b", de: "p1", saida: "proximo", para: "ag" },
+      { id: "c", de: "ag", saida: "ramo:s", para: "sim" },
+      { id: "d", de: "ag", saida: "respondeu", para: "outra" },
+      { id: "e", de: "ag", saida: "nao_respondeu", para: "nada" },
+    ],
+  };
+  const { motor, wa, relogio, lista } = await prepararManual(g);
+  await motor.iniciarManual(lista[0], { conversa: C1, nome: "Maria" });
+  await relogio.passar(1000);
+  assert.equal(motor.execucoes()[0].estado, "aguardando");
+  await motor.receber(msgCliente(relogio, "sim, quero", C1));
+  await relogio.passar(10_000);
+  assert.deepEqual(wa.textos(C1), ["Quer o catálogo?", "Mandando!"]);
+
+  await motor.iniciarManual(lista[0], { conversa: C2, nome: "João" });
+  await relogio.passar(10_000);
+  await relogio.passar(300_000);
+  assert.deepEqual(wa.textos(C2), ["Quer o catálogo?", "Estou por aqui"]);
+});
+
+test("manual com o geral desligado: Aleatório segue o caminho sorteado", async () => {
+  const g: Grafo = {
+    versao: 1,
+    nos: [
+      ...emLinha({}).nos,
+      { id: "al", tipo: "aleatorio", x: 0, y: 0, dados: { caminhos: 2 } },
+      { id: "t1", tipo: "texto", x: 0, y: 0, dados: { texto: "caminho um" } },
+      { id: "t2", tipo: "texto", x: 0, y: 0, dados: { texto: "caminho dois" } },
+    ],
+    ligacoes: [
+      { id: "a", de: "ini", saida: "proximo", para: "al" },
+      { id: "b", de: "al", saida: "c1", para: "t1" },
+      { id: "c", de: "al", saida: "c2", para: "t2" },
+    ],
+  };
+  const { motor, wa, relogio, lista } = await prepararManual(g, { sorteio: () => 0.99 });
+  await motor.iniciarManual(lista[0], { conversa: C1, nome: "Maria" });
+  await relogio.passar(1000);
+  assert.deepEqual(wa.textos(), ["caminho dois"]);
+});
+
+test("com o geral desligado, mensagem do cliente não começa fluxo automático", async () => {
+  const { motor, wa, relogio } = await prepararManual(linhaSimples());
+  await motor.receber(msgCliente(relogio, "preço", C1));
+  await relogio.passar(60_000);
+  assert.equal(wa.envios.length, 0);
+  assert.equal(motor.execucoes().length, 0);
+});
+
+test("o dono escrever pausa a execução manual", async () => {
+  const { motor, wa, relogio, lista } = await prepararManual(linhaSimples());
+  await motor.iniciarManual(lista[0], { conversa: C1, nome: "Maria" });
+  await relogio.passar(1000);
+  await motor.receber(msgMinha(relogio, "deixa comigo", C1));
+  assert.equal(motor.execucoes()[0].estado, "pausada");
+  await relogio.passar(60_000);
+  assert.deepEqual(wa.textos(), ["Oi! Loja Teste"]);
+});
+
+test("ligar(false) encerra a execução manual; abrir(false) mantém a manual e encerra a automática", async () => {
+  const s = await preparar(linhaSimples());
+  // automática em C2 e manual em C1, as duas esperando
+  await s.motor.receber(msgCliente(s.relogio, "preço", C2));
+  await s.motor.iniciarManual(s.lista[0], { conversa: C1, nome: "Maria" });
+  await s.relogio.passar(2000);
+  assert.equal(s.motor.execucoes().length, 2);
+
+  const reaberto = s.criar();
+  await reaberto.abrir(false, s.lista);
+  assert.deepEqual(reaberto.execucoes().map((e) => e.conversa), [C1], "só a manual segue");
+  assert.equal(s.banco.estadoDa(C2), "interrompida");
+
+  await reaberto.ligar(false);
+  assert.equal(reaberto.execucoes().length, 0, "desligar o interruptor para tudo");
+  assert.equal(s.banco.estadoDa(C1), "interrompida");
+  assert.equal(s.banco.execucoes.find((x) => x.conversa === C1)?.motivo, MOTIVO.desligado);
+});
+
+test("recusas do início à mão: proibida, grupo, ocupada, repetido, inválido e o motivo do banco", async () => {
+  const { motor, relogio, lista, banco } = await prepararManual(linhaSimples());
+  const f = lista[0];
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: "status@broadcast", nome: "x" }), { ok: false, motivo: "proibida" });
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: "120363000000000000@g.us", nome: "Grupo" }), { ok: false, motivo: "grupo" });
+
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: C1, nome: "Maria" }), { ok: true });
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: C1, nome: "Maria" }), { ok: false, motivo: "ocupada" });
+
+  await motor.parar(C1);
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: C1, nome: "Maria" }), { ok: false, motivo: "repetido" }, "dentro do intervalo do fluxo");
+  await relogio.passar(25 * 3600_000);
+  assert.deepEqual(await motor.iniciarManual(f, { conversa: C1, nome: "Maria" }), { ok: true });
+
+  const invalido: FluxoAtivo = { id: "fx", titulo: "Quebrado", grafo: { versao: 1, nos: [], ligacoes: [] }, reiniciarHoras: 24 };
+  assert.deepEqual(await motor.iniciarManual(invalido, { conversa: C2, nome: "João" }), { ok: false, motivo: "invalido" });
+
+  // o banco recusa (fluxo desligado no app): o motivo volta igual
+  const deslig = fluxo(linhaSimples(), "f2");
+  assert.deepEqual(await motor.iniciarManual(deslig, { conversa: C2, nome: "João" }), { ok: false, motivo: "desligado" });
+  banco.ativos.add("f2");
+  banco.cairRede = true;
+  assert.deepEqual(await motor.iniciarManual(deslig, { conversa: C2, nome: "João" }), { ok: false, motivo: "erro" });
+});
+
+test("manual em grupo vale quando o Iniciar ligou grupos; o resto do Iniciar não filtra", async () => {
+  // regras que não bateriam (palavra, dia e horário): à mão, nada disso vale
+  const g = emLinha({ grupos: true, regras: [{ modo: "contem", texto: "palavra impossivel" }], dias: [0], de: "03:00", ate: "03:01" }, ["texto", { texto: "oi grupo" }]);
+  const { motor, wa, relogio, lista } = await prepararManual(g);
+  assert.deepEqual(await motor.iniciarManual(lista[0], { conversa: "120363000000000000@g.us", nome: "Grupo" }), { ok: true });
+  await relogio.passar(1000);
+  assert.deepEqual(wa.textos(), ["oi grupo"]);
+});

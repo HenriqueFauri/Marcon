@@ -100,7 +100,7 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
 // Sequência favorita entra com o roteiro já montado (a barra avança passo a passo). Leve: só o que é favorito.
 
 export interface FavoritoDaBarra {
-  tipo: "mensagem" | TipoMidia | "sequencia";
+  tipo: "mensagem" | TipoMidia | "sequencia" | "fluxo";
   id: string;
   titulo: string;
   // mensagem: o texto pronto para a caixa, com as variáveis preenchidas
@@ -112,12 +112,14 @@ export interface FavoritoDaBarra {
 export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): Promise<Resposta<FavoritoDaBarra[]>> {
   const { data: sessao } = await db.auth.getSession();
   if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
-  const [{ data: usuario }, respostas, midias, seqs, vitrine] = await Promise.all([
+  const [{ data: usuario }, respostas, midias, seqs, fluxosFav, vitrine] = await Promise.all([
     db.auth.getUser(),
     db.from("respostas_prontas").select("id, titulo, texto, atalho").eq("favorito", true).order("ordem").order("created_at").limit(30),
     db.from("midias").select("id, tipo, titulo, nome_arquivo").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
     // sem a tabela (banco sem a 0076) ou com erro, a barra segue sem sequência
     db.from("sequencias").select("id, titulo, ordem, favorito").eq("favorito", true).order("ordem").order("created_at").limit(30),
+    // fluxo favorito e ligado; sem a coluna (banco sem a 0079) ou com erro, a barra segue sem fluxo
+    db.from("fluxos").select("id, titulo").eq("favorito", true).eq("ativo", true).order("ordem").order("created_at").limit(30),
     linkDaVitrine(db, baseLoja),
   ]);
   if (respostas.error && midias.error) return { ok: false, erro: "Não deu para carregar os favoritos." };
@@ -163,14 +165,14 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
     ),
   );
   const porId = new Map(msgs.map((m) => [m.id, m]));
-  return {
-    ok: true,
-    dados: itens.map((i): FavoritoDaBarra =>
+  // fluxos entram por último (fluxo não é Item); o total continua cortado em 30
+  const fluxos: FavoritoDaBarra[] = fluxosFav.error ? [] : ((fluxosFav.data ?? []) as { id: string; titulo: string }[]).map((f) => ({ tipo: "fluxo", id: f.id, titulo: f.titulo }));
+  const principais = itens.map((i): FavoritoDaBarra =>
       i.tipo === "mensagem"
         ? { tipo: "mensagem", id: i.id, titulo: i.titulo, texto: preencherVariaveis(porId.get(i.id)?.texto ?? "", dados) }
         : i.tipo === "sequencia"
           ? { tipo: "sequencia", id: i.id, titulo: i.titulo, roteiro: roteiros.get(i.id) }
           : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo },
-    ),
-  };
+    );
+  return { ok: true, dados: [...principais, ...fluxos].slice(0, 30) };
 }
