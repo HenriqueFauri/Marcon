@@ -4,10 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CanalVenda, Cliente, FormaPagamento } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
+import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda-rapida";
 import { useAction } from "@/components/use-action";
-import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
-import { Grupo, Segmentado } from "@/components/ajustes";
-import { IconPencil, IconPlus, IconSearch, IconTrash } from "@/components/icons";
+import { Field, btnGhost, btnPrimary, inputClass, valorLinha } from "@/components/ui";
+import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
+import { CampoBusca } from "@/components/search-input";
+import { IconPencil, IconPlus, IconTrash } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { registrarVenda } from "../actions";
 import { FotoProduto } from "@/components/foto-produto";
@@ -60,44 +62,12 @@ export function emTexto(n: number) {
   return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// campo de dinheiro: só dígitos, que entram como centavos (1 → 0,01; 12 → 0,12; 125 → 1,25)
-export function mascaraDinheiro(digitado: string) {
-  const digitos = digitado.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
-  return digitos ? emTexto(Number(digitos) / 100) : "";
-}
+export { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras };
 
 // nome para mostrar em texto corrido: "Camiseta (Azul / M)"
 function nomeCompleto(v: Vendavel) {
   return v.rotulo ? `${v.produto_nome} (${v.rotulo})` : v.produto_nome;
 }
-
-function somarMeses(dataISO: string, meses: number) {
-  const [a, m, d] = dataISO.split("-").map(Number);
-  const alvo = new Date(a, m - 1 + meses, 1);
-  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
-  alvo.setDate(Math.min(d, ultimoDia));
-  return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, "0")}-${String(alvo.getDate()).padStart(2, "0")}`;
-}
-
-// Linha de formulário no estilo iOS: rótulo à esquerda, valor à direita.
-export function Linha({ rotulo, children, extra }: { rotulo: string; children: React.ReactNode; extra?: React.ReactNode }) {
-  return (
-    <div className="border-t border-line first:border-t-0">
-      <label className="flex items-center justify-between gap-4 py-3">
-        <span className="shrink-0 text-[17px] text-ink">{rotulo}</span>
-        <span className="min-w-0 flex-1">{children}</span>
-      </label>
-      {extra && <div className="pb-3">{extra}</div>}
-    </div>
-  );
-}
-
-export const valorLinha =
-  "w-full min-w-0 cursor-pointer bg-transparent text-right [text-align-last:right] text-[17px] text-ink-2 outline-none placeholder:text-ink-muted focus:text-ink";
-
-// o que aparece na lista enquanto a pessoa ainda não cadastrou os próprios (Configurações)
-export const FORMAS_SUGERIDAS = ["Pix", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Transferência"];
-export const CANAIS_SUGERIDOS = ["Facebook Marketplace", "OLX", "WhatsApp", "Instagram", "Mercado Livre", "Vitrine"];
 
 // Campo "escolha da lista ou digite": select com os cadastrados + texto livre.
 // Com `sugestoes`, vira sempre uma lista de escolha: os cadastrados, depois as sugestões
@@ -126,17 +96,12 @@ export function SelectOuTexto({
   const [outro, setOutro] = useState(false);
 
   if (sugestoes) {
-    const cadastrados = new Set(opcoes.map((o) => o.nome.trim().toLowerCase()));
-    // "Marketplace" cadastrado já cobre a sugestão "Facebook Marketplace" (e vice-versa)
-    const extras = sugestoes.filter((n) => {
-      const x = n.toLowerCase();
-      return ![...cadastrados].some((c) => c === x || c.includes(x) || x.includes(c));
-    });
+    const extras = sugestoesExtras(opcoes, sugestoes);
     // texto que não é sugestão também cai em "Outro"
     const digitando = !id && (outro || (texto !== "" && !extras.includes(texto)));
     const valor = id || (digitando ? "__outro" : texto ? `sug:${texto}` : "");
     return (
-      <Linha
+      <LinhaCampo
         rotulo={label}
         extra={
           digitando ? (
@@ -184,12 +149,12 @@ export function SelectOuTexto({
           ))}
           <option value="__outro">Outro (digitar)</option>
         </select>
-      </Linha>
+      </LinhaCampo>
     );
   }
 
   return (
-    <Linha
+    <LinhaCampo
       rotulo={label}
       extra={
         opcoes.length > 0 && !id ? (
@@ -215,7 +180,7 @@ export function SelectOuTexto({
       ) : (
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={placeholder} className={valorLinha} />
       )}
-    </Linha>
+    </LinhaCampo>
   );
 }
 
@@ -273,6 +238,7 @@ export function VendaForm({
 }) {
   const router = useRouter();
   const { isPending, run } = useAction();
+  const [tentativa, setTentativa] = useState<{ chave: string; assinatura: string } | null>(null);
 
   // vindo de "Vender este produto": com uma opção só, já entra no carrinho; com
   // variações, a busca abre filtrada e o seletor já vem aberto pra escolher qual
@@ -502,15 +468,25 @@ export function VendaForm({
   }
 
   function registrar() {
+    const itens = linhas.map((l) => ({
+      produto_id: l.produto.produto_id,
+      variacao_id: l.produto.variacao_id,
+      quantidade: l.item.quantidade,
+      preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
+    }));
+    // a mesma venda tentada de novo (rede caiu, clique duplo) leva a mesma chave e não duplica;
+    // mudou qualquer coisa na tela, chave nova
+    const assinatura = JSON.stringify([
+      itens, clienteId, clienteNome, canalId, formaId, tipoPagamento, parcelasValidas, primeiroVencimento,
+      valorDesconto, valorEntrada, valorOutros, data, pedido?.id ?? null, alemDoEstoque.length > 0,
+    ]);
+    const atual = tentativa?.assinatura === assinatura ? tentativa : { chave: crypto.randomUUID(), assinatura };
+    if (atual !== tentativa) setTentativa(atual);
+    const chave = atual.chave;
     run(
       () =>
         registrarVenda({
-          itens: linhas.map((l) => ({
-            produto_id: l.produto.produto_id,
-            variacao_id: l.produto.variacao_id,
-            quantidade: l.item.quantidade,
-            preco_unitario: Math.round(paraNumero(l.item.preco) * 100) / 100,
-          })),
+          itens,
           clienteId: clienteId || null,
           clienteNome: clienteNome || null,
           canalId: canalId || null,
@@ -526,6 +502,7 @@ export function VendaForm({
           data,
           pedidoId: pedido?.id ?? null,
           encomenda: alemDoEstoque.length > 0,
+          chave,
         }).then((r) => {
           if (r.ok && r.id) router.push(`/vendas/${r.id}`);
           return r;
@@ -568,18 +545,7 @@ export function VendaForm({
         <Grupo titulo="Produtos" className="[&>div]:overflow-visible">
           {/* a busca gruda no topo enquanto a lista rola com a página (sem rolagem dentro da rolagem) */}
           <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-2 bg-surface py-2">
-            <div className="relative">
-              <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" width={16} height={16} />
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar produto, marca ou SKU..."
-                aria-label="Buscar produto"
-                id="buscar-produto"
-                className={`${inputClass} pl-9`}
-              />
-            </div>
+            <CampoBusca id="buscar-produto" valor={busca} onMudar={setBusca} placeholder="Buscar produto, marca ou SKU..." rotulo="Buscar produto" />
           </div>
 
           <ListaProdutos
@@ -724,7 +690,7 @@ export function VendaForm({
             </div>
 
             {tipoPagamento === "a_prazo" && (
-              <Linha
+              <LinhaCampo
                 rotulo="Entrada paga agora (R$)"
                 extra={<p className="text-[13px] text-ink-muted">Entra no caixa hoje. O que sobrar vira as parcelas.</p>}
               >
@@ -735,7 +701,7 @@ export function VendaForm({
                   placeholder="0,00"
                   className={valorLinha}
                 />
-              </Linha>
+              </LinhaCampo>
             )}
 
             {tipoPagamento === "a_prazo" && (
@@ -788,7 +754,7 @@ export function VendaForm({
               vazio="Escolher"
               sugestoes={CANAIS_SUGERIDOS}
             />
-            <Linha rotulo="Desconto (R$)">
+            <LinhaCampo rotulo="Desconto (R$)">
               <input
                 inputMode="numeric"
                 value={desconto}
@@ -796,8 +762,8 @@ export function VendaForm({
                 placeholder="0,00"
                 className={valorLinha}
               />
-            </Linha>
-            <Linha
+            </LinhaCampo>
+            <LinhaCampo
               rotulo="Outros gastos (R$)"
               extra={
                 <p className="text-[13px] text-ink-muted">
@@ -812,10 +778,10 @@ export function VendaForm({
                 placeholder="0,00"
                 className={valorLinha}
               />
-            </Linha>
-            <Linha rotulo="Data da venda">
+            </LinhaCampo>
+            <LinhaCampo rotulo="Data da venda">
               <input type="date" value={data} max={hoje} onChange={(e) => mudarData(e.target.value)} className={valorLinha} />
-            </Linha>
+            </LinhaCampo>
           </div>
         </Grupo>
 

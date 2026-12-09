@@ -5,9 +5,15 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 ## Princípios
 
 1. **Ajustes do iPhone, não painel web.** Conteúdo em grupos brancos de cantos bem arredondados sobre o fundo cinza-gelo, com título de seção pequeno em maiúsculas por cima (`text-[13px] uppercase text-ink-muted`, `px-4`).
-2. **Pouco texto.** Sem frase explicativa embaixo do título da página ("sobrancelha"): o `PageHeader` só recebe `description` quando ela é um dado (nome do cliente, categoria do produto). Explicação curta, quando precisar, vai no rodapé do grupo (`text-[13px] text-ink-muted`, `px-4`) ou dentro do cartão.
+2. **Pouco texto.** Sem frase explicativa embaixo do título da página ("sobrancelha"): o `PageHeader` só recebe `description` quando ela é um dado (nome do cliente, categoria do produto). Explicação curta, quando precisar, vai no rodapé do grupo (`text-[13px] text-ink-muted`, `px-4`) ou dentro do cartão. Rodapé, ajuda e dica só com dado (cota, limite, contagem, estado, erro), com consequência que não aparece na tela e evita erro (o que o cliente vê, dinheiro, apagar) ou com gesto que não dá para adivinhar. Proibido: dizer o que o botão faz, repetir "quem envia é você", contar onde fica outra função, listar exemplos óbvios e frase de vazio com mais de uma linha. Teste: tirando o texto, o dono ainda sabe o que acontece? Então sai.
 3. **Uma cor de marca.** Terracota só como preenchimento (botão principal, ícone de destaque); como texto, `text-brand-text`. Verde, amarelo e vermelho só para estado (positivo, aviso, perigo), e nunca só pela cor.
-4. **Celular primeiro.** Testar em 390 px de largura antes de considerar pronto: nada pode passar da largura nem cortar texto importante.
+4. **Celular primeiro.** Testar em 375 px de largura antes de considerar pronto: nada pode passar da largura nem cortar texto importante.
+
+## Fonte única de cores
+
+- As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`; a extensão recebe no build (`extensao/css.mjs`).
+- Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx`, `.ts` ou `painel.css`. Exceções com teste: `COR_BARRA` (`theme-toggle.tsx`) e `FUNDO` (`painel-embutido.ts`), que precisam da cor antes do CSS carregar.
+- Foco de campo: `--focus-ring`. Botão principal: `--brand-gradient` (`.bg-brand-fill` no app, `.btn-principal` na extensão).
 
 ## Peças a usar
 
@@ -27,6 +33,18 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
+| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim; painel de 372px (faixa de 52 + 320 de conteúdo) | `extensao/src/painel.ts` |
+| Campo de texto, número, data, select | `inputClass` (única classe de campo) | `src/components/ui.tsx` |
+| Rótulo e dica de campo | `Field` (`as="div"` quando o bloco tem botões ou mais de um controle) | `src/components/ui.tsx` |
+| Busca que muda a URL | `SearchInput` | `src/components/search-input.tsx` |
+| Busca na própria tela (sem URL) | `CampoBusca` | `src/components/search-input.tsx` |
+| Linha de formulário com rótulo à esquerda e valor à direita | `LinhaCampo` + `valorLinha` | `src/components/ajustes.tsx`, `src/components/ui.tsx` |
+| Linha só de leitura | `LinhaInfo` | `src/components/ajustes.tsx` |
+| Lista para escolher um item (produto, passo, saída) | `ListaEscolha` + `ItemEscolha` | `src/components/ajustes.tsx` |
+| Janela, folha do celular, confirmação | `Modal` (`folha` no celular) | `src/components/modal.tsx` |
+| Erro de formulário | `ErrorMessage` | `src/components/ui.tsx` |
+| Cartão com título | `Card` (ou `Grupo` com `titulo`) | `src/components/ui.tsx`, `src/components/ajustes.tsx` |
+| Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
 
@@ -58,7 +76,31 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
   - `params`: filtros da página que acompanham a troca de período (ex.: `{ tipo }`).
 - `Segmentos` ganhou `colunasCelular?: number`: com mais opções que isso, quebra em fileiras no celular e volta a uma fileira a partir de `sm`.
 - `EmptyState` ganhou `ilustracao?: "grafico" | ReactNode`; `title` aceita `ReactNode`. As ações ocupam a largura no celular. `EstadoVazio` (graficos/vazio) ficou obsoleto.
-- `Grupo` ganhou `className?: string` (ex.: `"lg:hidden"`).
+- `Grupo` ganhou `className?: string` (ex.: `"lg:hidden"`) e `id?: string` (âncora da seção).
+
+## Proibido (vira retrabalho no PR)
+
+- Classe de input própria (copiar ou estender o `inputClass` numa string local).
+- Wrapper de rótulo paralelo ao `Field` (`Campo`, `Rotulo`, `span` com classe de rótulo).
+- Cartão montado na mão (`hairline rounded-3xl bg-surface`) fora de `Card`, `Grupo`, `StatCard`, `EmptyState`, `Table`. Exceção: o quadro de desenho do editor de fluxo.
+- Lista de escolha montada na mão (`hairline rounded-2xl` + botões) fora de `ListaEscolha`.
+- Busca montada na mão (`IconSearch` + input).
+- Caixa cinza (`bg-fill`, `bg-fill/50`) dentro de cartão branco.
+- Modal fora de `src/components/modal.tsx`.
+- Composição de peças do kit numa tela é permitida (ex.: `SelectOuTexto`); estilo novo não.
+
+## Extensão (painel.css)
+
+- Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, pílula para botões e chips.
+- Campos: `.campo` (caixa) ou `.campo-linha` e `.seletor` (dentro do cartão). Todo campo tem foco visível. Nada de classe nova de campo.
+- Largura: aberto 372 (52 + 320), recolhido 52. Proibido `@media` de largura abaixo de 372: ajuste de painel estreito vai em `body.com-trilho`.
+- Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 320px.
+- Cores só por token; o tema Escuro é conferido no painel embutido aberto e recolhido.
+- **Recuo:** 16px (`--recuo`, definido no `#app`) em título de grupo, rodapé, título da aba e conteúdo de linha. Cartão, busca e segmentado ocupam a largura toda. O rodapé do Vender lê `--app-px` e `--app-pb` do mesmo `#app`.
+- **Altura de linha:** linha sozinha num cartão tem pelo menos 52px (o raio é 24: com 48px ou menos vira pílula). Interruptor e linha de fluxo têm 56px.
+- **Filtros:** mais de 4 opções no painel, grade de 3 colunas com raio 16 e 12 (o `Segmentos` quebrado do app, `.filtros`). Até 4, pílula `.segmentado`.
+- **Estilo e cor:** zero `style` inline no `painel.ts`. A única cor fixa no `painel.css` é o `#fff` do botão do switch (branco nos dois temas, como no iOS).
+- **Cabeçalho de aba:** `cabecaSecao()` (em `cabeca.ts`), com o selo de ambiente. Fluxos e Itens usam o mesmo.
 
 ## Glossário
 
@@ -88,6 +130,7 @@ Use sempre a palavra da esquerda.
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
 - **Selos (`Badge`):** com moderação. Se o mesmo selo aparece em quase todo item, troque por texto discreto na linha de detalhe.
+- **Painel da extensão:** 320px úteis, perto do celular de 390px. Testar em 320px de conteúdo e com o recolhido de 52px.
 - **Inputs de data:** já corrigidos globalmente para o iPhone em `globals.css`; não dar largura fixa.
 
 ## Tipografia e espaçamento
@@ -104,11 +147,15 @@ Use sempre a palavra da esquerda.
 
 ## Antes de abrir o PR de uma tela
 
-- [ ] Abriu em 390 px: nada passa da largura, nada importante cortado
+- [ ] Abriu em 375 px: nada passa da largura, nada importante cortado
 - [ ] Sem frase sob o título; explicações no rodapé do grupo
 - [ ] Filtros segmentados, listas no celular, destrutivo no fim
 - [ ] Tema escuro conferido (tokens, nunca cor fixa)
 - [ ] Sem travessão nem hífen como pausa nos textos
+- [ ] Cada rodapé, ajuda e dica passa no teste do "Pouco texto" (dado, consequência ou gesto)
+- [ ] Só peças do kit (tabela acima); nenhum item da lista "Proibido"
+- [ ] Nenhuma cor fora de `src/design/tokens.css`
+- [ ] Conferido em 375 e 1280 (app) ou 372 e 52 (extensão), claro e escuro
 
 ## Carregamento
 

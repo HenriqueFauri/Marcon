@@ -6,6 +6,7 @@ import { formatBRL } from "@/lib/format";
 import { IconPlus } from "@/components/icons";
 import { FotoProduto } from "@/components/foto-produto";
 import { BotaoLerCodigo } from "@/components/leitor-codigo";
+import { ListaEscolha } from "@/components/ajustes";
 import { btnSecondary } from "@/components/ui";
 import type { Vendavel } from "./venda-form";
 
@@ -110,7 +111,7 @@ function Seletor({
   const podeAdicionar = !!escolhida;
 
   return (
-    <div className="flex flex-col gap-3 bg-fill/50 px-3 py-3">
+    <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
       {Array.from({ length: niveis }, (_, nivel) => {
         const doNivel = compativeis(nivel);
         return (
@@ -273,7 +274,7 @@ export function ListaProdutos({
   return (
     <>
     {leitor}
-    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
+    <ListaEscolha as="ul">
       {grupos.slice(0, limite).map((g) => {
         const emCarrinho = g.itens.reduce((s, v) => s + (noCarrinho.get(v.chave) ?? 0), 0);
         const disponivel = g.itens.reduce((s, v) => s + Math.max(v.estoque - (noCarrinho.get(v.chave) ?? 0), 0), 0);
@@ -344,7 +345,7 @@ export function ListaProdutos({
           </button>
         </li>
       )}
-    </ul>
+    </ListaEscolha>
     </>
   );
 }
