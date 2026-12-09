@@ -53,7 +53,7 @@ export function BotaoFavorito({ ligado, nome, onMudar, desligado }: { ligado: bo
 
 // Favorito que muda na tela na hora e volta se o banco recusar. O que veio do servidor manda: quando a
 // lista muda (salvou, recarregou), as mudanças locais saem.
-export function useFavoritos(qual: "mensagem" | "midia" | "sequencia", lista: { id: string; favorito?: boolean | null }[]) {
+export function useFavoritos(qual: "mensagem" | "midia", lista: { id: string; favorito?: boolean | null }[]) {
   const assinatura = lista.map((i) => `${i.id}:${i.favorito ? 1 : 0}`).join(",");
   const [local, setLocal] = useState<{ de: string; mapa: Map<string, boolean> }>({ de: assinatura, mapa: new Map() });
   const mapa = local.de === assinatura ? local.mapa : new Map<string, boolean>();

@@ -12,25 +12,23 @@ const midias = [
   { id: "m3", tipo: "imagem" as const, titulo: "Tabela de medidas", nome_arquivo: "tabela.jpg", favorito: true },
   { id: "m4", tipo: "documento" as const, titulo: "Catálogo", nome_arquivo: "catalogo.pdf", favorito: false },
 ];
-const sequencias = [{ id: "s1", titulo: "Primeiro contato", favorito: true }];
-const itens = juntarItens(respostas, midias, sequencias);
+const itens = juntarItens(respostas, midias);
 
-test("junta mensagens, arquivos e sequências numa lista só, na ordem", () => {
+test("junta mensagens e arquivos numa lista só, na ordem", () => {
   assert.deepEqual(
     itens.map((i) => `${i.tipo}:${i.id}`),
-    ["mensagem:r1", "mensagem:r2", "audio:m1", "video:m2", "imagem:m3", "documento:m4", "sequencia:s1"],
+    ["mensagem:r1", "mensagem:r2", "audio:m1", "video:m2", "imagem:m3", "documento:m4"],
   );
 });
 
 test("filtro por tipo: fotos e vídeos juntos", () => {
   assert.deepEqual(filtrarItens(itens, "", "fotos").map((i) => i.id), ["m2", "m3"]);
   assert.deepEqual(filtrarItens(itens, "", "mensagens").map((i) => i.id), ["r1", "r2"]);
-  assert.deepEqual(filtrarItens(itens, "", "sequencias").map((i) => i.id), ["s1"]);
-  assert.equal(filtrarItens(itens, "", "tudo").length, 7);
+  assert.equal(filtrarItens(itens, "", "tudo").length, 6);
 });
 
 test("só favoritos, junto com o filtro", () => {
-  assert.deepEqual(filtrarItens(itens, "", "tudo", true).map((i) => i.id), ["r1", "m1", "m3", "s1"]);
+  assert.deepEqual(filtrarItens(itens, "", "tudo", true).map((i) => i.id), ["r1", "m1", "m3"]);
   assert.deepEqual(filtrarItens(itens, "", "fotos", true).map((i) => i.id), ["m3"]);
 });
 
@@ -39,12 +37,11 @@ test("busca sem acento no nome, no texto, no tipo e pelo /atalho", () => {
   assert.deepEqual(filtrarItens(itens, "catalogo").map((i) => i.id), ["m4"]);
   assert.deepEqual(filtrarItens(itens, "entrega").map((i) => i.id), ["r2"]);
   assert.deepEqual(filtrarItens(itens, "/pix").map((i) => i.id), ["r1"]);
-  assert.deepEqual(filtrarItens(itens, "sequencia").map((i) => i.id), ["s1"]);
   assert.equal(filtrarItens(itens, "nada disso").length, 0);
 });
 
-test("barra de favoritos: sem sequência e com limite", () => {
-  assert.deepEqual(favoritosDaBarra(itens).map((i) => i.id), ["r1", "m1", "m3", "s1"]);
+test("barra de favoritos: só favoritos e com limite", () => {
+  assert.deepEqual(favoritosDaBarra(itens).map((i) => i.id), ["r1", "m1", "m3"]);
   assert.equal(favoritosDaBarra(itens, 2).length, 2);
 });
 
@@ -56,7 +53,7 @@ test("nome da cópia não passa do limite do campo", () => {
 });
 
 test("uso da conta lido com segurança", () => {
-  const u = lerUsoWhatsapp({ mensagens: 3, audios: "2", imagens: 1, videos: 1, documentos: 0, sequencias: 0, bytes: 1000, arquivos_storage: 4 });
+  const u = lerUsoWhatsapp({ mensagens: 3, audios: "2", imagens: 1, videos: 1, documentos: 0, bytes: 1000, arquivos_storage: 4 });
   assert.equal(totalDeArquivos(u), 4);
   assert.ok(temAlgumItem(u));
   const vazio = lerUsoWhatsapp(null);

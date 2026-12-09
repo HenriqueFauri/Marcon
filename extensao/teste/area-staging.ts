@@ -56,7 +56,6 @@ const marca = `t${Date.now().toString(36)}`;
 const caminhos: string[] = [];
 const midiasCriadas: string[] = [];
 let resposta = "";
-let sequencia = "";
 let donoA = "";
 
 // sobe para a pasta do dono e registra, como o app faz (o banco lê tamanho e tipo do Storage)
@@ -82,15 +81,11 @@ try {
     donoA = (await A.auth.getUser()).data.user!.id;
   });
 
-  await caso("A marca e desmarca favorito em mensagem e sequência", async () => {
+  await caso("A marca e desmarca favorito em mensagem", async () => {
     const r = await A.from("respostas_prontas").insert({ titulo: `Fav ${marca}`, texto: "Oi" }).select("id").single();
     assert.equal(r.error, null);
     resposta = r.data!.id as string;
-    const s = await A.from("sequencias").insert({ titulo: `Fav ${marca}` }).select("id").single();
-    assert.equal(s.error, null);
-    sequencia = s.data!.id as string;
     assert.equal((await A.from("respostas_prontas").update({ favorito: true }).eq("id", resposta)).error, null);
-    assert.equal((await A.from("sequencias").update({ favorito: true }).eq("id", sequencia)).error, null);
     const { data } = await A.from("respostas_prontas").select("favorito").eq("id", resposta).single();
     assert.equal(data!.favorito, true);
   });
@@ -141,7 +136,7 @@ try {
     const { data, error } = await A.rpc("uso_whatsapp");
     assert.equal(error, null);
     const u = lerUsoWhatsapp(data);
-    assert.ok(u.videos >= 2 && u.documentos >= 2 && u.mensagens >= 1 && u.sequencias >= 1);
+    assert.ok(u.videos >= 2 && u.documentos >= 2 && u.mensagens >= 1);
     assert.ok(u.bytes >= 2 * (LIMITE_ARQUIVO + 1024 * 1024));
   });
 
@@ -149,12 +144,11 @@ try {
     assert.equal((await B.from("midias").select("id").eq("id", video)).data?.length, 0);
     assert.equal((await B.from("midias").update({ favorito: true }).eq("id", video).select("id")).data?.length, 0);
     assert.equal((await B.from("respostas_prontas").update({ favorito: false }).eq("id", resposta).select("id")).data?.length, 0);
-    assert.equal((await B.from("sequencias").update({ favorito: false }).eq("id", sequencia).select("id")).data?.length, 0);
     const { data: original } = await admin.from("midias").select("path").eq("id", video).single();
     const roubo = await B.storage.from(BUCKET_MIDIAS).copy(original!.path as string, `${criadaB.user.id}/${randomUUID()}.mp4`);
     assert.ok(roubo.error, "B copiou o vídeo de A");
     const u = lerUsoWhatsapp((await B.rpc("uso_whatsapp")).data);
-    assert.equal(u.videos + u.mensagens + u.sequencias, 0);
+    assert.equal(u.videos + u.mensagens, 0);
     const { data: fav } = await A.from("respostas_prontas").select("favorito").eq("id", resposta).single();
     assert.equal(fav!.favorito, true);
   });
@@ -167,7 +161,6 @@ try {
   for (const id of midiasCriadas) await admin.from("midias").delete().eq("id", id);
   if (caminhos.length) await admin.storage.from(BUCKET_MIDIAS).remove(caminhos);
   if (resposta) await admin.from("respostas_prontas").delete().eq("id", resposta);
-  if (sequencia) await admin.from("sequencias").delete().eq("id", sequencia);
   await admin.auth.admin.deleteUser(criadaB.user.id);
   await A.auth.signOut({ scope: "local" });
 }

@@ -3,58 +3,45 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconChevronLeft, IconDocumento, IconList, IconMensagem } from "@/components/icons";
+import { IconChevronLeft, IconDocumento, IconMensagem } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { CampoBusca } from "@/components/search-input";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { EmptyState, Field, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { EmptyState, PageHeader, btnPrimary, btnSecondary } from "@/components/ui";
 import { filtrarItens, juntarItens, totalDeArquivos, type UsoWhatsapp } from "@/lib/itens-whatsapp";
 import { LIMITE_ARQUIVOS, LIMITE_CONTA, ROTULO_TIPO, detalheDaMidia, formatarTamanho, type Midia } from "@/lib/midias";
 import { LIMITE_RESPOSTAS, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
-import { LIMITE_SEQUENCIAS, LIMITE_TITULO_SEQUENCIA } from "@/lib/sequencias";
 import { AbasZap } from "./abas";
-import { criarExemplos, salvarSequencia } from "./actions";
+import { criarExemplos } from "./actions";
 import { EditorArquivo, Icone, NovoArquivo } from "./biblioteca";
 import { EditorMensagem, type ArquivoLigado, type Mensagem } from "./mensagens/mensagens";
 import { LinhaItem, Quadro, useFavoritos } from "./pecas";
-
-interface SequenciaResumo {
-  id: string;
-  titulo: string;
-  ordem: number;
-  favorito: boolean;
-  passos: number;
-}
 
 interface Props {
   uso: UsoWhatsapp;
   mensagens: Mensagem[];
   midias: Midia[];
-  sequencias: SequenciaResumo[];
   miniaturas: Record<string, string>;
   dados: DadosDaConta;
 }
 
-type FolhaAdicionar = "escolher" | "mensagem" | "arquivo" | "sequencia";
+type FolhaAdicionar = "escolher" | "mensagem" | "arquivo";
 type EditorAberto =
   | { tipo: "adicionar"; passo: FolhaAdicionar }
   | { tipo: "mensagem"; item: Mensagem }
   | { tipo: "arquivo"; item: Midia }
   | null;
 
-export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados }: Props) {
+export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
   const router = useRouter();
   const exemplos = useAction();
-  const criarSeq = useAction();
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState<EditorAberto>(null);
   const [sujo, setSujo] = useState(false);
-  const [nomeSeq, setNomeSeq] = useState("");
 
   const favMsg = useFavoritos("mensagem", mensagens);
   const favMid = useFavoritos("midia", midias);
-  const favSeq = useFavoritos("sequencia", sequencias);
 
   const arquivosPorMensagem: Record<string, ArquivoLigado[]> = {};
   const titulosMensagem = new Map(mensagens.map((m) => [m.id, m.titulo]));
@@ -65,7 +52,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
 
   const fechar = () => {
     setSujo(false);
-    setNomeSeq("");
     setAberto(null);
   };
 
@@ -78,7 +64,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
   if (uso.bytes >= LIMITE_CONTA * 0.8) avisosLimite.push(`Espaço quase cheio: ${formatarTamanho(uso.bytes)} de ${formatarTamanho(LIMITE_CONTA)}`);
   if (uso.mensagens >= LIMITE_RESPOSTAS * 0.8) avisosLimite.push(`${uso.mensagens} de ${LIMITE_RESPOSTAS} mensagens`);
   if (arquivosTotal >= LIMITE_ARQUIVOS * 0.8) avisosLimite.push(`${arquivosTotal} de ${LIMITE_ARQUIVOS} arquivos`);
-  if (uso.sequencias >= LIMITE_SEQUENCIAS * 0.8) avisosLimite.push(`${uso.sequencias} de ${LIMITE_SEQUENCIAS} sequências`);
 
   const tituloModal =
     aberto?.tipo === "mensagem"
@@ -90,9 +75,7 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
             ? "Nova mensagem"
             : aberto.passo === "arquivo"
               ? "Novo arquivo"
-              : aberto.passo === "sequencia"
-                ? "Nova sequência"
-                : "Adicionar"
+              : "Adicionar"
           : "";
 
   const voltarAdicionar = (
@@ -100,7 +83,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
       type="button"
       onClick={() => {
         setSujo(false);
-        setNomeSeq("");
         setAberto({ tipo: "adicionar", passo: "escolher" });
       }}
       className="-ml-1 mb-3 inline-flex items-center gap-0.5 text-[15px] font-medium text-brand-text hover:opacity-80"
@@ -138,18 +120,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
               <span className="block text-[17px] text-ink">Arquivo</span>
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setAberto({ tipo: "adicionar", passo: "sequencia" })}
-            className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left transition hover:bg-fill/60 active:bg-fill"
-          >
-            <Quadro tom="bg-brand text-on-brand">
-              <IconList width={20} height={20} />
-            </Quadro>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[17px] text-ink">Sequência</span>
-            </span>
-          </button>
         </Grupo>
       )}
       {aberto?.tipo === "adicionar" && aberto.passo === "mensagem" && (
@@ -162,53 +132,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
         <>
           {voltarAdicionar}
           <NovoArquivo secao="todos" fechar={fechar} onSujo={setSujo} />
-        </>
-      )}
-      {aberto?.tipo === "adicionar" && aberto.passo === "sequencia" && (
-        <>
-          {voltarAdicionar}
-          <form
-            className="flex flex-col gap-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              let id: string | undefined;
-              criarSeq.run(
-                async () => {
-                  const fd = new FormData();
-                  fd.set("titulo", nomeSeq);
-                  const r = await salvarSequencia(fd);
-                  if (r.ok) id = r.id;
-                  return r;
-                },
-                {
-                  onSuccess: () => {
-                    fechar();
-                    if (id) router.push(`/zap/sequencias?id=${id}`);
-                    else router.refresh();
-                  },
-                },
-              );
-            }}
-          >
-            <Field label="Nome" hint="Ex.: Primeiro contato">
-              <input
-                value={nomeSeq}
-                onChange={(e) => {
-                  setNomeSeq(e.target.value);
-                  setSujo(e.target.value.trim() !== "");
-                }}
-                maxLength={LIMITE_TITULO_SEQUENCIA}
-                autoFocus
-                required
-                className={inputClass}
-              />
-            </Field>
-            <button type="submit" disabled={criarSeq.isPending || !nomeSeq.trim()} className={`${btnPrimary} w-full sm:w-auto sm:self-start`}>
-              <RotuloAcao pendente={criarSeq.isPending} ocupado="Criando...">
-                Criar
-              </RotuloAcao>
-            </button>
-          </form>
         </>
       )}
       {aberto?.tipo === "mensagem" && (
@@ -233,7 +156,7 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
     </Modal>
   );
 
-  const semItens = mensagens.length === 0 && midias.length === 0 && sequencias.length === 0;
+  const semItens = mensagens.length === 0 && midias.length === 0;
   if (semItens) {
     return (
       <>
@@ -304,25 +227,8 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
     );
   };
 
-  const renderSequencia = (s: SequenciaResumo) => (
-    <LinhaItem
-      key={s.id}
-      icone={
-        <Quadro tom="bg-brand text-on-brand">
-          <IconList width={20} height={20} />
-        </Quadro>
-      }
-      titulo={s.titulo}
-      detalhe={s.passos === 0 ? "Sem passos" : s.passos === 1 ? "1 passo" : `${s.passos} passos`}
-      favorito={favSeq.favorito(s.id)}
-      onFavorito={() => favSeq.alternar(s.id)}
-      onAbrir={() => router.push(`/zap/sequencias?id=${s.id}`)}
-    />
-  );
-
   const msgMap = new Map(mensagens.map((m) => [m.id, m]));
   const midMap = new Map(midias.map((m) => [m.id, m]));
-  const seqMap = new Map(sequencias.map((s) => [s.id, s]));
 
   const termo = busca.trim();
   const achados = termo
@@ -330,7 +236,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
         juntarItens(
           mensagens,
           midias.map((m) => ({ id: m.id, tipo: m.tipo, titulo: m.titulo, favorito: m.favorito })),
-          sequencias,
         ),
         termo,
         "tudo",
@@ -369,11 +274,7 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
           ) : (
             <Grupo titulo={achados.length === 1 ? "1 item" : `${achados.length} itens`} semPadding>
               {achados.map((i) =>
-                i.tipo === "mensagem"
-                  ? renderMensagem(msgMap.get(i.id)!)
-                  : i.tipo === "sequencia"
-                    ? renderSequencia(seqMap.get(i.id)!)
-                    : renderMidia(midMap.get(i.id)!),
+                i.tipo === "mensagem" ? renderMensagem(msgMap.get(i.id)!) : renderMidia(midMap.get(i.id)!),
               )}
             </Grupo>
           )
@@ -401,12 +302,6 @@ export function ItensZap({ uso, mensagens, midias, sequencias, miniaturas, dados
               <Grupo titulo="Documentos" semPadding>
                 {docs.slice(0, 4).map(renderMidia)}
                 {docs.length > 4 && <LinhaLink href="/zap/documentos" rotulo="Ver todos" detalhe={String(docs.length)} />}
-              </Grupo>
-            )}
-            {sequencias.length > 0 && (
-              <Grupo titulo="Sequências" semPadding>
-                {sequencias.slice(0, 4).map(renderSequencia)}
-                {sequencias.length > 4 && <LinhaLink href="/zap/sequencias" rotulo="Ver todas" detalhe={String(sequencias.length)} />}
               </Grupo>
             )}
           </div>

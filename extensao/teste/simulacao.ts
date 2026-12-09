@@ -102,7 +102,7 @@ document.getElementById("inserir-var")!.addEventListener("click", () => inserir(
 // ---------------------------------------------------------------------------------------------
 // Prévia de anexo falsa (parte 3). Como no WhatsApp: colar ou soltar um arquivo na conversa abre
 // uma prévia por cima, com legenda e botão Enviar. Só o clique no Enviar da prévia envia.
-// Modos: "colar" (abre ao colar e ao soltar), "arrastar" (só ao soltar), "nenhum" (ignora arquivo),
+// Modos: "colar" (abre ao colar e ao soltar), "documento" (só pelo método de documento da extensão: colar), "nenhum" (ignora arquivo),
 // "recusa" (mostra por cima o aviso "não é compatível", sem prévia, como o WhatsApp fez com o M4A).
 let modoAnexo = "colar";
 const previa = document.getElementById("previa") as HTMLDivElement;
@@ -128,7 +128,7 @@ function abrirPrevia(arquivos: FileList | undefined | null) {
 caixa.addEventListener(
   "paste",
   (e) => {
-    if ((modoAnexo === "colar" || modoAnexo === "recusa") && e.clipboardData?.files.length) {
+    if ((modoAnexo === "colar" || modoAnexo === "documento" || modoAnexo === "recusa") && e.clipboardData?.files.length) {
       e.stopImmediatePropagation();
       e.preventDefault();
       setTimeout(() => abrirPrevia(e.clipboardData?.files), 120);
@@ -136,9 +136,9 @@ caixa.addEventListener(
   },
   { capture: true },
 );
-main.addEventListener("dragover", (e) => modoAnexo !== "nenhum" && e.preventDefault());
+main.addEventListener("dragover", (e) => modoAnexo !== "nenhum" && modoAnexo !== "documento" && e.preventDefault());
 main.addEventListener("drop", (e) => {
-  if (modoAnexo === "nenhum") return;
+  if (modoAnexo === "nenhum" || modoAnexo === "documento") return;
   e.preventDefault();
   abrirPrevia(e.dataTransfer?.files);
 });
@@ -236,7 +236,7 @@ function barra() {
 
 (window as unknown as { marcon: unknown }).marcon = {
   barra,
-  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraSequencias: true, barraFluxos: true } }),
+  ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraFluxos: true } }),
   inserir,
   inserirTexto: inserirLivre,
   anexar,

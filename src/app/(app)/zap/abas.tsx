@@ -23,10 +23,10 @@ export function AbasZap() {
   );
 }
 
-// /zap e Sequências ganham largura no computador; o editor de fluxo, mais ainda.
+// /zap ganha largura no computador; o editor de fluxo, mais ainda.
 export function LarguraZap({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const larga = pathname === BASE_ZAP || pathname.startsWith("/zap/sequencias");
+  const larga = pathname === BASE_ZAP;
   const editor = pathname.startsWith("/zap/fluxos/");
   return <div className={`mx-auto max-w-2xl ${editor ? "lg:max-w-6xl" : larga ? "lg:max-w-5xl" : ""}`}>{children}</div>;
 }

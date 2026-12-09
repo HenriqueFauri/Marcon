@@ -182,7 +182,7 @@ export function ehUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
 }
 
-// item novo vai para o fim da lista (mesma conta do app para respostas, sequências e passos)
+// item novo vai para o fim da lista (mesma conta do app para respostas e arquivos)
 export function proximaOrdem(ultima: number | null | undefined): number {
   return Math.min(10000, (ultima ?? -1) + 1);
 }

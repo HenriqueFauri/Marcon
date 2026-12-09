@@ -40,7 +40,7 @@ const NAV: NavItem[] = [
   { href: "/clientes", label: "Clientes", icon: IconUsers },
   { href: "/anuncios", label: "Anúncios", icon: IconMegaphone },
   { href: "/vitrine", label: "Vitrine", icon: IconStore },
-  // mensagens, áudios, fotos e vídeos, documentos e sequências da extensão do WhatsApp Web
+  // mensagens, áudios, fotos e vídeos e documentos da extensão do WhatsApp Web
   { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
   { href: "/produtos", label: "Produtos", icon: IconBox },
   { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },

@@ -1,12 +1,12 @@
-// Área WhatsApp (migration 0077): mensagens (respostas prontas), áudios, fotos e vídeos, documentos e
-// sequências como uma lista só de itens. Usada pela extensão (lista única do painel e barra de
+// Área WhatsApp (migration 0077): mensagens (respostas prontas), áudios, fotos e vídeos e documentos
+// como uma lista só de itens. Usada pela extensão (lista única do painel e barra de
 // favoritos) e pelo app (uso da conta, duplicar). Arquivo puro, sem import, como respostas.ts e
 // midias.ts, para o app e a extensão compilarem igual. Testes em extensao/teste/itens.test.ts.
 
-export type TipoItem = "mensagem" | "audio" | "imagem" | "video" | "documento" | "sequencia";
+export type TipoItem = "mensagem" | "audio" | "imagem" | "video" | "documento";
 
 // filtros do painel e da área no app: fotos e vídeos ficam juntos
-export type FiltroItem = "tudo" | "mensagens" | "audios" | "fotos" | "documentos" | "sequencias";
+export type FiltroItem = "tudo" | "mensagens" | "audios" | "fotos" | "documentos";
 
 export interface Item {
   tipo: TipoItem;
@@ -24,7 +24,6 @@ export const FILTROS_ITEM: { valor: FiltroItem; rotulo: string }[] = [
   { valor: "audios", rotulo: "Áudios" },
   { valor: "fotos", rotulo: "Fotos e vídeos" },
   { valor: "documentos", rotulo: "Documentos" },
-  { valor: "sequencias", rotulo: "Sequências" },
 ];
 
 export const ROTULO_ITEM: Record<TipoItem, string> = {
@@ -33,7 +32,6 @@ export const ROTULO_ITEM: Record<TipoItem, string> = {
   imagem: "Foto",
   video: "Vídeo",
   documento: "Documento",
-  sequencia: "Sequência",
 };
 
 const DO_FILTRO: Record<FiltroItem, TipoItem[] | null> = {
@@ -42,7 +40,6 @@ const DO_FILTRO: Record<FiltroItem, TipoItem[] | null> = {
   audios: ["audio"],
   fotos: ["imagem", "video"],
   documentos: ["documento"],
-  sequencias: ["sequencia"],
 };
 
 export function tiposDoFiltro(f: FiltroItem): TipoItem[] | null {
@@ -67,19 +64,12 @@ interface MidiaBase {
   nome_arquivo?: string | null;
   favorito?: boolean | null;
 }
-interface SequenciaBase {
-  id: string;
-  titulo: string;
-  favorito?: boolean | null;
-}
-
-// Junta as três tabelas numa lista. Ordem: mensagens na ordem do dono, depois os arquivos (mais novos
-// primeiro, como chegam do banco) e as sequências na ordem do dono.
-export function juntarItens(respostas: RespostaBase[], midias: MidiaBase[], sequencias: SequenciaBase[]): Item[] {
+// Junta as duas tabelas numa lista. Ordem: mensagens na ordem do dono, depois os arquivos (mais novos
+// primeiro, como chegam do banco).
+export function juntarItens(respostas: RespostaBase[], midias: MidiaBase[]): Item[] {
   return [
     ...respostas.map((r) => ({ tipo: "mensagem" as const, id: r.id, titulo: r.titulo, favorito: !!r.favorito, busca: `${r.texto}\n${r.atalho ?? ""}`, atalho: r.atalho })),
     ...midias.map((m) => ({ tipo: m.tipo, id: m.id, titulo: m.titulo, favorito: !!m.favorito, busca: m.nome_arquivo ?? "" })),
-    ...sequencias.map((s) => ({ tipo: "sequencia" as const, id: s.id, titulo: s.titulo, favorito: !!s.favorito, busca: "" })),
   ];
 }
 
@@ -106,8 +96,7 @@ export function filtrarItens<T extends Item>(lista: T[], termo: string, filtro: 
 }
 
 // Barra de favoritos embaixo da caixa do WhatsApp: mensagem insere o texto, foto, vídeo e documento
-// abrem a prévia, áudio vai como voz depois da confirmação e a sequência abre a confirmação e avança
-// passo a passo, um clique por ação.
+// abrem a prévia e áudio vai como voz depois da confirmação.
 export function favoritosDaBarra<T extends Item>(lista: T[], limite = 30): T[] {
   return lista.filter((i) => i.favorito).slice(0, limite);
 }
@@ -129,7 +118,6 @@ export function nomeDaCopia(titulo: string, limite: number, existentes: string[]
 // Uso da conta (uso_whatsapp, migration 0077)
 export interface UsoWhatsapp {
   mensagens: number;
-  sequencias: number;
   audios: number;
   imagens: number;
   videos: number;
@@ -148,7 +136,6 @@ export function lerUsoWhatsapp(bruto: unknown): UsoWhatsapp {
   };
   return {
     mensagens: n("mensagens"),
-    sequencias: n("sequencias"),
     audios: n("audios"),
     imagens: n("imagens"),
     videos: n("videos"),
@@ -165,7 +152,7 @@ export function totalDeArquivos(u: UsoWhatsapp): number {
 }
 
 export function temAlgumItem(u: UsoWhatsapp): boolean {
-  return u.mensagens + u.sequencias + totalDeArquivos(u) > 0;
+  return u.mensagens + totalDeArquivos(u) > 0;
 }
 
 // ---------------------------------------------------------------------------------------------

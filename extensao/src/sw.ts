@@ -21,7 +21,6 @@ import {
   arquivoDaMidia,
   fotosDoProduto,
   listarMidias,
-  urlDaMidia,
 } from "./midias-db.ts";
 import { marcarFavorito } from "./gestao-db.ts";
 import { mensagemDeFalhaVoz, type Conversa, type RespostaPagina } from "./voz.ts";
@@ -457,8 +456,6 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return listarMidias(supabase);
     case "anexarMidia":
       return anexar(await arquivoDaMidia(supabase, String(p.id ?? "")), p.alvo, remetente);
-    case "urlMidia":
-      return urlDaMidia(supabase, String(p.id ?? ""));
     case "arquivoMidia":
       return arquivoDaMidia(supabase, String(p.id ?? ""));
     case "conversaAberta":

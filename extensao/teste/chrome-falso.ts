@@ -6,7 +6,6 @@ import type { MidiaPainel } from "../src/midias-db.ts";
 import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
 import type { MidiaDaResposta } from "../src/respostas-db.ts";
-import { montarRoteiro, type PassoSequencia, type Sequencia } from "../src/sequencias.ts";
 
 const produtos: ProdutoBusca[] = [
   {
@@ -123,8 +122,8 @@ function novaVenda(chave: string, itens: { quantidade: number; preco_unitario: n
 const acoes: string[] = [];
 const ultimo: { texto?: string; anexo?: string; acoes: string[] } = { acoes };
 
-// estado das respostas e sequências (muda com criar, editar, apagar e ordenar no painel)
-const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDaResposta[]; sequencias: Sequencia[]; passos: PassoSequencia[] } = {
+// estado das respostas (muda com criar, editar, apagar e ordenar no painel)
+const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDaResposta[] } = {
   respostas: [
     { id: "r1", titulo: "Saudação", atalho: "oi", ordem: 0, favorito: true, texto: "Oi! Aqui é da {negocio}, tudo bem?\nComo posso te ajudar?" },
     { id: "r2", titulo: "Pix", atalho: "pix", ordem: 1, texto: "Pode pagar no Pix.\nChave: {pix}\nAssim que pagar, me manda o comprovante." },
@@ -134,18 +133,6 @@ const conta: { respostas: RespostaPronta[]; dados: DadosDaConta; midias: MidiaDa
   // sem endereço de propósito: a linha some
   dados: { negocio: "Loja de Teste", pix: "pix@lojadeteste.com", endereco: null, telefone: null, vitrine: "https://marcon-staging.vercel.app/loja/loja-de-teste" },
   midias: [{ id: "m3", tipo: "imagem", titulo: "Tabela de medidas", resposta_id: "r2" }],
-  // parte 4: "Primeiro contato" tem um passo de texto com arquivo e um passo vazio (arquivo apagado)
-  sequencias: [
-    { id: "s1", titulo: "Primeiro contato", ordem: 0, favorito: true },
-    { id: "s2", titulo: "Fechar venda", ordem: 1 },
-  ],
-  passos: [
-    { id: "q1", sequencia_id: "s1", ordem: 0, texto: "Oi! Aqui é da {negocio}. Vou te mandar o catálogo.", resposta_id: null, midia_id: null },
-    { id: "q2", sequencia_id: "s1", ordem: 1, texto: null, resposta_id: null, midia_id: "m3" },
-    { id: "q3", sequencia_id: "s1", ordem: 2, texto: "Esse áudio explica a garantia:", resposta_id: null, midia_id: "m2" },
-    { id: "q4", sequencia_id: "s1", ordem: 3, texto: null, resposta_id: null, midia_id: "apagado" },
-    { id: "q5", sequencia_id: "s1", ordem: 4, texto: null, resposta_id: "r2", midia_id: null },
-  ],
 };
 
 const fluxosFalsos = {
@@ -163,7 +150,7 @@ function gestao(p: Pedido): unknown {
   gravacoes.push(p.tipo);
   switch (p.tipo) {
     case "favoritar": {
-      const lista: { id: string; favorito?: boolean }[] = p.qual === "mensagem" ? conta.respostas : p.qual === "midia" ? midiasFalsas : conta.sequencias;
+      const lista: { id: string; favorito?: boolean }[] = p.qual === "mensagem" ? conta.respostas : midiasFalsas;
       const x = lista.find((y) => y.id === p.id);
       if (!x) return { ok: false, erro: "Item não encontrado. Atualize a lista." };
       x.favorito = p.favorito;
@@ -172,17 +159,11 @@ function gestao(p: Pedido): unknown {
     case "favoritos": {
       const msgs = [...conta.respostas].sort((a, b) => a.ordem - b.ordem).filter((r) => r.favorito);
       const arqs = midiasFalsas.filter((m) => m.favorito);
-      const seqs = conta.sequencias.filter((s) => s.favorito);
-      const respostas = conta.respostas.map((r) => ({ id: r.id, titulo: r.titulo, texto: r.texto }));
-      const arquivos = midiasFalsas.map((m) => ({ id: m.id, tipo: m.tipo, titulo: m.titulo }));
       return {
         ok: true,
         dados: [
           ...msgs.map((r) => ({ tipo: "mensagem", id: r.id, titulo: r.titulo, texto: preencherVariaveis(r.texto, conta.dados) })),
           ...arqs.map((m) => ({ tipo: m.tipo, id: m.id, titulo: m.titulo })),
-          ...seqs
-            .map((s) => ({ tipo: "sequencia", id: s.id, titulo: s.titulo, roteiro: montarRoteiro(s, conta.passos, respostas, arquivos, (t) => preencherVariaveis(t, conta.dados)) }))
-            .filter((s) => s.roteiro.passos.length > 0),
           // fluxo favorito e ligado (a simulação do painel mostra o chip)
           { tipo: "fluxo", id: "fl1", titulo: "Preço" },
         ],
@@ -310,8 +291,6 @@ function responder(p: Pedido): unknown {
       const com = produtos.filter((x) => x.capaPath && (t.length < 2 || x.nome.toLowerCase().includes(t)));
       return { ok: true, dados: com.map((x) => ({ id: x.id, nome: x.nome, capa: x.capa, capaPath: x.capaPath, totalFotos: x.totalFotos })) };
     }
-    case "urlMidia":
-      return { ok: false, erro: "Não deu para abrir o áudio." };
     // fluxos automáticos: o painel mostra o interruptor, o que roda agora e o histórico
     case "fluxosPainel": {
       const agora = Date.now();

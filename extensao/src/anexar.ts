@@ -2,9 +2,11 @@
 // não aperta Enter, não clica em botão nenhum. Quem confere e envia, na prévia, é o dono.
 //
 // Como (pico técnico de 27/11/2026 e teste do dono, ver extensao/README.md): UMA tentativa por clique.
-// Foto: evento de colar na caixa de mensagem (como Ctrl+V de um print). PDF: soltar o arquivo na
-// conversa (como arrastar da pasta). Nunca o outro caminho depois: o aviso de recusa do WhatsApp
-// pode chegar atrasado, e a segunda tentativa mostraria o aviso de novo ou poria o arquivo duas vezes.
+// O método vem de metodoDoArquivo (único lugar que escolhe): foto e documento, colar na caixa de mensagem
+// (como Ctrl+V de um print). Soltar na conversa (como arrastar da pasta) segue no código, mas só entra
+// se o pico no WhatsApp real mostrar que colar não abre a prévia de documento. Nunca o outro caminho
+// depois: o aviso de recusa do WhatsApp pode chegar atrasado, e a segunda tentativa mostraria o aviso
+// de novo ou poria o arquivo duas vezes.
 // "Abriu" = apareceu uma caixa de texto nova à vista fora da lista de conversas (a legenda da prévia).
 // Caixa de mensagem coberta SEM legenda nova = o WhatsApp mostrou um aviso por cima (ex.: "arquivo
 // não é compatível"): é recusa, e o arquivo não é tentado de novo pelo outro caminho.
@@ -13,10 +15,27 @@ import { acharCaixa } from "./inserir.ts";
 import { deBase64, type ArquivoAnexo } from "./base64.ts";
 
 export type ResultadoAnexo =
-  | { ok: true; metodo: "colar" | "arrastar" }
+  | { ok: true; metodo: MetodoAnexo }
   | { ok: false; motivo: "sem-conversa" | "layout" | "nao-abriu" | "recusado" };
 
+export type MetodoAnexo = "colar" | "arrastar";
+
 const ID_PAINEL = "marcon-painel-embutido";
+// a prévia de documento demora mais: o WhatsApp gera a capa do PDF antes de abrir
+export const PRAZO_FOTO_MS = 4000;
+export const PRAZO_DOCUMENTO_MS = 8000;
+
+// Método e prazo por tipo de arquivo. Foto: colar. Documento: colar também (não depende de nada
+// escondido do WhatsApp). Se o pico real mostrar outro vencedor para documento, troque só aqui.
+const METODO_DOCUMENTO: MetodoAnexo = "colar";
+
+export function metodoDoArquivo(mime: string): MetodoAnexo {
+  return mime.startsWith("image/") ? "colar" : METODO_DOCUMENTO;
+}
+
+export function prazoDoArquivo(mime: string): number {
+  return mime.startsWith("image/") ? PRAZO_FOTO_MS : PRAZO_DOCUMENTO_MS;
+}
 
 function esperar(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -49,15 +68,28 @@ function caixasDeTexto(doc: Document): Set<Element> {
   return new Set([...lista].filter((el) => !el.closest("#side") && !el.closest(`#${ID_PAINEL}`) && el.getClientRects().length > 0));
 }
 
+// quantos elementos de texto à vista, fora da lista de conversas e do painel, trazem o nome do arquivo
+// (prévia de documento sem caixa de legenda). Conta só os que não têm filhos; só vale pela diferença.
+function nomesNaTela(doc: Document, nome: string): number {
+  if (!nome) return 0;
+  let n = 0;
+  for (const el of doc.querySelectorAll("body *")) {
+    if (el.childElementCount === 0 && el.textContent?.includes(nome) && !el.closest("#side") && !el.closest(`#${ID_PAINEL}`) && el.getClientRects().length > 0) n++;
+  }
+  return n;
+}
+
 type Efeito = "abriu" | "recusado" | "nada";
 
 // Espera em passos curtos o que o WhatsApp fez com o arquivo
-async function efeito(doc: Document, caixa: HTMLElement, antes: Set<Element>, avisosAntes: number, ms: number): Promise<Efeito> {
+async function efeito(doc: Document, caixa: HTMLElement, antes: Set<Element>, avisosAntes: number, ms: number, nome = "", nomesAntes = 0): Promise<Efeito> {
   const fim = Date.now() + ms;
   let recusa = false;
   while (Date.now() < fim) {
     await esperar(100);
     for (const el of caixasDeTexto(doc)) if (!antes.has(el) && el !== caixa) return "abriu";
+    // prévia de documento sem legenda: nome do arquivo apareceu em algo novo fora da lista e do painel
+    if (nomesNaTela(doc, nome) > nomesAntes) return "abriu";
     // aviso novo (diálogo ou alerta) ou algo por cima da caixa sem legenda: recusa, por enquanto
     recusa ||= avisosNaTela(doc) > avisosAntes || caixaCoberta(caixa, doc);
   }
@@ -79,6 +111,7 @@ function colar(caixa: HTMLElement, arquivo: File) {
   caixa.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
 }
 
+// Soltar corrigido (candidato c do pico): effectAllowed e dropEffect "copy", dragover repetido antes do drop
 async function arrastar(doc: Document, arquivo: File) {
   const area = doc.querySelector<HTMLElement>("#main") ?? doc.querySelector<HTMLElement>("[data-marcon-caixa]");
   if (!area) return;
@@ -88,6 +121,8 @@ async function arrastar(doc: Document, arquivo: File) {
   const evento = (tipo: string, alvo: Element) => {
     const dt = new DataTransfer();
     dt.items.add(arquivo);
+    dt.effectAllowed = "copy";
+    dt.dropEffect = "copy";
     alvo.dispatchEvent(new DragEvent(tipo, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
   };
   evento("dragenter", area);
@@ -95,6 +130,9 @@ async function arrastar(doc: Document, arquivo: File) {
   await esperar(120);
   const alvo = porCima(doc, x, y) ?? area;
   evento("dragover", alvo);
+  await esperar(50);
+  evento("dragover", alvo);
+  await esperar(50);
   evento("drop", alvo);
 }
 
@@ -109,14 +147,15 @@ export async function anexarArquivo(arquivo: File, doc: Document = document): Pr
 
   const antes = caixasDeTexto(doc);
   const avisosAntes = avisosNaTela(doc);
-  const metodo = arquivo.type.startsWith("image/") ? "colar" : "arrastar";
+  const nomesAntes = nomesNaTela(doc, arquivo.name);
+  const metodo = metodoDoArquivo(arquivo.type);
   try {
     if (metodo === "colar") colar(caixa, arquivo);
     else await arrastar(doc, arquivo);
   } catch {
     return { ok: false, motivo: "nao-abriu" };
   }
-  const r = await efeito(doc, caixa, antes, avisosAntes, 4000);
+  const r = await efeito(doc, caixa, antes, avisosAntes, prazoDoArquivo(arquivo.type), arquivo.name, nomesAntes);
   if (r === "abriu") return { ok: true, metodo };
   return { ok: false, motivo: r === "recusado" ? "recusado" : "nao-abriu" };
 }

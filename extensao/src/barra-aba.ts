@@ -11,7 +11,7 @@ const ID_BARRA = "marcon-barra-favoritos";
 const ID_RESERVA = "marcon-barra-reserva";
 const ID_PAINEL = "marcon-painel-embutido";
 const ALTURA_PADRAO = 48;
-// cabe a confirmação da sequência (cresce para cima, presa na borda de baixo)
+// cabe a confirmação do áudio (cresce para cima, presa na borda de baixo)
 const ALTURA_MAXIMA = 360;
 const LARGURA_PAINEL_ABERTO = 372;
 
@@ -128,7 +128,7 @@ export function iniciarBarra() {
     ligada = normalizarAjustes(mudou[CHAVE_AJUSTES].newValue).barra;
     posicionar();
   });
-  // só o nosso quadro muda a altura (confirmação do áudio, da sequência e avisos sobem por cima da conversa)
+  // só o nosso quadro muda a altura (confirmação do áudio e avisos sobem por cima da conversa)
   window.addEventListener("message", (ev) => {
     const d = ev.data as { fonte?: string; altura?: unknown } | undefined;
     if (!quadro || ev.source !== quadro.contentWindow || d?.fonte !== "marcon-barra") return;

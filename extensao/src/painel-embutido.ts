@@ -1,8 +1,10 @@
 // Painel embutido na própria aba (WhatsApp Web e Facebook): uma caixa fixa à direita com a página
-// painel.html da extensão num quadro. Não empurra a página. Aberto: 372px. Recolhido: 52px.
+// painel.html da extensão num quadro. No WhatsApp Web empurra a conversa para a esquerda (a partir de 900px de janela);
+// no Facebook fica por cima. Aberto: 372px. Recolhido: 52px.
 import { CHAVE_TEMA_ABA } from "./ajustes.ts";
 
 const ID_PAINEL = "marcon-painel-embutido";
+const ID_ENCOLHER = "marcon-encolher";
 const LARGURA_ABERTO = 372;
 const LARGURA_RECOLHIDO = 52;
 // mesmo --canvas de src/design/tokens.css (o teste confere): a caixa precisa da cor antes de o CSS do quadro carregar
@@ -22,10 +24,27 @@ if (typeof chrome !== "undefined" && chrome.storage?.local) {
   });
 }
 
+// Só no WhatsApp Web: folha própria que encolhe o #app para o painel não cobrir a conversa.
+// Abaixo de 900px de janela o painel continua por cima (a conversa ficaria estreita demais).
+// Com null remove a folha e a página volta a 100% sem recarregar.
+export function encolherPagina(largura: number | null): void {
+  if (location.hostname !== "web.whatsapp.com") return;
+  const existente = document.getElementById(ID_ENCOLHER);
+  if (largura === null) {
+    existente?.remove();
+    return;
+  }
+  const folha = existente ?? document.createElement("style");
+  folha.id = ID_ENCOLHER;
+  folha.textContent = `@media (min-width: 900px) { #app { width: calc(100% - ${largura}px) !important; } }`;
+  if (!existente) (document.head ?? document.documentElement).appendChild(folha);
+}
+
 export function alternarPainel(): void {
   const atual = document.getElementById(ID_PAINEL);
   if (atual) {
     atual.remove();
+    encolherPagina(null);
     return;
   }
   const caixa = document.createElement("div");
@@ -50,6 +69,7 @@ export function alternarPainel(): void {
   quadro.addEventListener("load", () => { quadro.style.visibility = "visible"; });
   caixa.appendChild(quadro);
   document.documentElement.appendChild(caixa);
+  encolherPagina(LARGURA_ABERTO);
 }
 
 export function recolherPainel(recolhido: boolean, altura?: number): void {
@@ -63,6 +83,7 @@ export function recolherPainel(recolhido: boolean, altura?: number): void {
     caixa.style.transform = "translateY(-50%)";
     caixa.style.borderRadius = "26px 0 0 26px";
     caixa.style.overflow = "hidden";
+    encolherPagina(LARGURA_RECOLHIDO);
   } else {
     caixa.style.width = `${LARGURA_ABERTO}px`;
     caixa.style.height = "100vh";
@@ -70,5 +91,6 @@ export function recolherPainel(recolhido: boolean, altura?: number): void {
     caixa.style.transform = "";
     caixa.style.borderRadius = "";
     caixa.style.overflow = "";
+    encolherPagina(LARGURA_ABERTO);
   }
 }
