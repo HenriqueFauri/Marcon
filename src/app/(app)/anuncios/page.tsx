@@ -121,7 +121,7 @@ export default async function AnunciosPage({ searchParams }: PageProps<"/anuncio
       ) : lista.length === 0 ? (
         <EmptyState title="Nenhum produto encontrado" description="Tente outro termo de busca ou filtro." />
       ) : vista === "galeria" ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           {lista.map((p) => {
             const capa = capaPorProduto.get(p.id);
             const url = capa ? urlPorCaminho.get(capa) : undefined;
@@ -159,7 +159,7 @@ export default async function AnunciosPage({ searchParams }: PageProps<"/anuncio
           })}
         </ul>
       ) : (
-        <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:bg-transparent sm:shadow-none xl:grid-cols-3">
+        <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:bg-transparent sm:shadow-none xl:grid-cols-3 2xl:grid-cols-4">
           {lista.map((p) => {
             const capa = capaPorProduto.get(p.id);
             const url = capa ? urlPorCaminho.get(capa) : undefined;

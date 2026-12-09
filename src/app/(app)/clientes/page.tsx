@@ -143,9 +143,9 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
           <thead className={`${theadClass} hidden sm:table-header-group`}>
             <tr>
               <th className={thClass}>Nome</th>
-              <th className={`${thClass} hidden sm:table-cell`}>Contato</th>
-              <th className={`${thClass} hidden text-right sm:table-cell`}>Em aberto</th>
-              <th className={`${thClass} text-right`}>
+              <th className={`${thClass} hidden sm:table-cell 2xl:w-[28%]`}>Contato</th>
+              <th className={`${thClass} hidden text-right sm:table-cell 2xl:w-40`}>Em aberto</th>
+              <th className={`${thClass} text-right 2xl:w-32`}>
                 <span className="sr-only">Ações</span>
               </th>
             </tr>

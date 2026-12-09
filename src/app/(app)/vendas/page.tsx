@@ -179,11 +179,11 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
         <Table compacta>
           <thead className={theadClass}>
             <tr>
-              <th className={thClass}>Data</th>
+              <th className={`${thClass} 2xl:w-36`}>Data</th>
               <th className={thClass}>Cliente</th>
-              <th className={`${thClass} hidden sm:table-cell`}>Pagamento</th>
-              <th className={`${thClass} text-right`}>Total</th>
-              <th className={`${thClass} hidden text-right sm:table-cell`}>Lucro</th>
+              <th className={`${thClass} hidden sm:table-cell 2xl:w-40`}>Pagamento</th>
+              <th className={`${thClass} text-right 2xl:w-36`}>Total</th>
+              <th className={`${thClass} hidden text-right sm:table-cell 2xl:w-36`}>Lucro</th>
             </tr>
           </thead>
           <tbody className={tbodyClass}>
