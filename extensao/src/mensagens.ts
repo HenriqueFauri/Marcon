@@ -3,6 +3,36 @@ import type { VendaRapida } from "../../src/lib/venda-rapida.ts";
 import type { ArquivoAnexo } from "./base64.ts";
 import type { EstadoExecucao, No, TipoEnvio } from "../../src/lib/fluxos.ts";
 import type { FluxoAtivo } from "./motor.ts";
+import type { ModoPainel, Oferta, Sugestao } from "./regras-painel.ts";
+
+// Recados do script da aba para o painel e a barra (quadros da extensão na mesma aba). Vão por
+// chrome.runtime.sendMessage, que a página não consegue imitar, e só os quadros da própria aba atendem.
+export type AvisoDaAba =
+  // conversa, sugestão, ofertas ou modo mudaram: perguntem de novo (estadoAba)
+  | { tipo: "abaMudou" }
+  // Alt+1 a Alt+4 na conversa: o chip de favorito nesta posição
+  | { tipo: "atalhoAlt"; posicao: number }
+  // paleta "/": arquivo ou áudio escolhido; quem baixa e envia é a barra, como no clique no chip
+  | { tipo: "agirNaAba"; acao: "anexar" | "voz"; id: string; titulo: string; duracao: string };
+
+// O que o script da aba sabe da conversa à vista (só dela, só neste computador)
+export interface ConversaAtual {
+  id: string;
+  nome: string;
+  individual: boolean;
+  // só no WhatsApp, conversa individual: para achar o cliente cadastrado
+  numero?: string | null;
+}
+
+export interface EstadoDaAba {
+  site: "whatsapp" | "facebook";
+  modo: ModoPainel;
+  conversa: ConversaAtual | null;
+  sugestao: Sugestao | null;
+  ofertas: Oferta[];
+  // Facebook: o último "Texto inserido" ainda pode ser desfeito
+  desfazer: boolean;
+}
 
 export type Alvo = { ok: true; onde: "whatsapp" | "facebook"; aba: number; conversa: string | null } | { ok: false; mensagem: string };
 
@@ -15,9 +45,20 @@ export type Pedido =
   | { tipo: "sair" }
   | { tipo: "buscar"; termo: string }
   | { tipo: "respostas" }
-  // autocomplete com / na caixa do WhatsApp Web (script da aba): mensagens com o texto preenchido
-  | { tipo: "atalhos" }
-  | { tipo: "inserir"; texto: string }
+  | { tipo: "inserir"; texto: string; oferta?: Oferta }
+  // catálogo inteiro (até 500 produtos) para a aba Responder, a sugestão e a paleta
+  | { tipo: "catalogo" }
+  | { tipo: "paleta" }
+  // o que o script da aba sabe: conversa à vista, sugestão, ofertas e o modo do painel
+  | { tipo: "estadoAba" }
+  | { tipo: "modoPainel"; modo: ModoPainel; salvar?: boolean }
+  // menu da conta no Recolhido: o quadro alarga para o menu caber à esquerda do trilho
+  | { tipo: "menuRecolhido"; aberto: boolean }
+  // barra acima da caixa: confirmação do áudio de voz e Desfazer
+  | { tipo: "confirmarVoz"; conversa: string; nome: string; titulo: string; duracao: string; rascunho: boolean }
+  | { tipo: "fecharVoz" }
+  | { tipo: "desfazer" }
+  | { tipo: "vendaFeita" }
   // Facebook (0.7.0): para qual aba vai o clique, e anexar um áudio já convertido para WAV
   | { tipo: "destino" }
   | { tipo: "anexarAudio"; base64: string; nome: string; alvo: Alvo }
@@ -26,10 +67,9 @@ export type Pedido =
   | { tipo: "dadosVenda" }
   | { tipo: "vender"; venda: VendaRapida }
   | { tipo: "fecharPainel" }
-  | { tipo: "recolherPainel"; recolhido: boolean; altura?: number }
   // parte 3: fotos do produto e biblioteca de mídia. Anexar só abre a prévia do WhatsApp.
   | { tipo: "fotosProduto"; produtoId: string }
-  | { tipo: "anexarFoto"; path: string; nome: string; alvo: Alvo }
+  | { tipo: "anexarFoto"; path: string; nome: string; alvo: Alvo; legenda?: string; oferta?: Oferta }
   | { tipo: "midias" }
   | { tipo: "anexarMidia"; id: string; alvo: Alvo }
   // áudio de voz: o painel converte para OGG/Opus e manda depois de confirmar a conversa aberta
@@ -66,8 +106,8 @@ export type PedidoMotor =
   | { tipo: "motorMudou"; ligado: boolean; rodando: number; pausados: number };
 
 export const PEDIDOS_DO_MOTOR = ["motorFluxos", "motorIniciar", "motorAtualizar", "motorReservar", "motorConteudo", "motorMudou"];
-// O script da aba do WhatsApp pede só isto ao service worker: o motor e a lista do autocomplete com /
-export const PEDIDOS_DA_ABA: string[] = [...PEDIDOS_DO_MOTOR, "atalhos"];
+// O script da aba do WhatsApp pede só isto ao service worker: o motor, a paleta "/" e o catálogo da sugestão
+export const PEDIDOS_DA_ABA: string[] = [...PEDIDOS_DO_MOTOR, "paleta", "catalogo"];
 
 // O que a aba conta ao painel sobre o motor
 export interface RetratoMotor {
@@ -93,17 +133,25 @@ export interface ResultadoAnexar {
   anexou: boolean;
   mensagem: string;
   arquivo?: ArquivoAnexo;
+  // a prévia abriu, mas a legenda não entrou: o painel copia o texto
+  semLegenda?: boolean;
 }
 
 // Pedidos do service worker ao script da aba do WhatsApp.
 export type PedidoAba =
-  | { tipo: "inserir"; texto: string }
-  | { tipo: "anexar"; arquivo: ArquivoAnexo; conversa?: string }
+  | { tipo: "inserir"; texto: string; oferta?: Oferta }
+  | { tipo: "anexar"; arquivo: ArquivoAnexo; conversa?: string; legenda?: string; oferta?: Oferta }
+  | { tipo: "estado" }
+  | { tipo: "modoPainel"; modo: ModoPainel; salvar?: boolean }
+  | { tipo: "menuRecolhido"; aberto: boolean }
+  | { tipo: "confirmarVoz"; conversa: string; nome: string; titulo: string; duracao: string; rascunho: boolean }
+  | { tipo: "fecharVoz" }
+  | { tipo: "desfazer" }
+  | { tipo: "vendaFeita" }
   | { tipo: "conversa"; prazo?: number }
   | { tipo: "caixaTemTexto" }
   | { tipo: "enviarVoz"; conversa: string; base64: string }
   | { tipo: "alternarPainel" }
-  | { tipo: "recolherPainel"; recolhido: boolean; altura?: number }
   | { tipo: "fluxosEstado" }
   | { tipo: "pararFluxo"; conversa: string }
   | { tipo: "retomarFluxo"; conversa: string }

@@ -88,7 +88,7 @@ export function criarAviso() {
   avisoEl = h("div", { class: "aviso", hidden: "", role: "status", "aria-live": "polite" });
   return avisoEl;
 }
-export function avisar(texto: string, erro = false, acao?: { rotulo: string; fazer: () => void }) {
+export function avisar(texto: string, erro = false, acao?: { rotulo: string; fazer: () => void }, dura?: number) {
   if (!avisoEl) return;
   avisoEl.replaceChildren(h("span", {}, texto));
   if (acao) {
@@ -102,7 +102,7 @@ export function avisar(texto: string, erro = false, acao?: { rotulo: string; faz
   avisoEl.className = erro ? "aviso erro" : "aviso";
   avisoEl.hidden = false;
   clearTimeout(avisoTimer);
-  avisoTimer = window.setTimeout(() => avisoEl && (avisoEl.hidden = true), acao ? 12000 : erro ? 6000 : 3000);
+  avisoTimer = window.setTimeout(() => avisoEl && (avisoEl.hidden = true), dura ?? (acao ? 12000 : erro ? 6000 : 3000));
 }
 
 // Pergunta antes de apagar ou mover (como o ConfirmButton do app): true só no clique no botão de ação

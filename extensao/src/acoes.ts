@@ -9,6 +9,7 @@ import { paraWav } from "./wav.ts";
 import { TEXTO_INCERTO } from "./conversa-fb.ts";
 import type { Onde } from "./destino.ts";
 import { avisar, h } from "./ui.ts";
+import { PRAZO_DESFAZER_MS, type Oferta } from "./regras-painel.ts";
 
 // Texto vazio (resposta em que toda linha usa um dado que a conta não tem): avisa e não insere.
 export const SEM_TEXTO = "Falta dado na conta para esta mensagem. Preencha em Configurações, no Marcon.";
@@ -29,16 +30,23 @@ export async function copiar(texto: string): Promise<boolean> {
   }
 }
 
-// Inserir na caixa do WhatsApp (sem enviar). Sem a caixa, copia para o dono colar.
-// true quando o texto entrou ou foi copiado.
-export async function inserirNaConversa(texto: string, aoPerderSessao?: (erro: string) => void): Promise<boolean> {
+// Inserir na caixa do WhatsApp (sem enviar). Sem a caixa, copia para o dono colar. O Desfazer aparece
+// acima da caixa (WhatsApp) ou no aviso do painel (Facebook). oferta: produto que entra em "Você
+// ofereceu agora". true quando o texto entrou ou foi copiado.
+export async function inserirNaConversa(texto: string, aoPerderSessao?: (erro: string) => void, oferta?: Oferta): Promise<boolean> {
   if (!texto.trim()) {
     avisar(SEM_TEXTO, true);
     return false;
   }
-  const r = await pedir<string>({ tipo: "inserir", texto });
+  const r = await pedir<{ mensagem: string; desfazer: "aba" | "painel" }>({ tipo: "inserir", texto, oferta });
   if (r.ok) {
-    avisar(r.dados);
+    if (r.dados.desfazer === "painel") {
+      const desfazer = async () => {
+        const d = await pedir<boolean>({ tipo: "desfazer" });
+        if (!d.ok || d.dados !== true) avisar("Não deu para desfazer. Confira a caixa.", true);
+      };
+      avisar(r.dados.mensagem, false, { rotulo: "Desfazer", fazer: () => void desfazer() }, PRAZO_DESFAZER_MS);
+    }
     return true;
   }
   if (r.erro.includes("sessão") && aoPerderSessao) {
@@ -73,7 +81,10 @@ async function alvoDeAgora(): Promise<Alvo> {
   return r.ok ? r.dados : { ok: false, mensagem: r.erro };
 }
 
-export type PedidoDeAnexo = { tipo: "anexarFoto"; path: string; nome: string } | { tipo: "anexarMidia"; id: string };
+export type PedidoDeAnexo =
+  // legenda: o texto do produto vai junto, colado na prévia (Foto e texto)
+  | { tipo: "anexarFoto"; path: string; nome: string; legenda?: string; oferta?: Oferta }
+  | { tipo: "anexarMidia"; id: string };
 
 export async function pedirAnexo(p: PedidoDeAnexo) {
   const alvo = await alvoDeAgora();
@@ -100,7 +111,11 @@ export async function anexarComBotao(p: PedidoDeAnexo, botao: HTMLButtonElement,
     return false;
   }
   if (r.dados.anexou) {
-    avisar(r.dados.mensagem);
+    // a foto abriu sem a legenda: o texto já fica pronto para colar na prévia
+    if (r.dados.semLegenda && p.tipo === "anexarFoto" && p.legenda) {
+      await copiar(p.legenda);
+      avisar(r.dados.mensagem, true);
+    } else avisar(r.dados.mensagem);
     return true;
   }
   const arquivo = r.dados.arquivo;
@@ -110,8 +125,8 @@ export async function anexarComBotao(p: PedidoDeAnexo, botao: HTMLButtonElement,
 
 // ---------------------------------------------------------------------------------------------
 // Áudio de voz: converte para OGG/Opus aqui, pergunta qual conversa está aberta no WhatsApp, mostra o
-// nome para o dono confirmar e só então manda UM áudio de voz nela. Sem prévia: o clique em Enviar
-// da confirmação é o envio. Um por vez (os botões ficam travados até voltar). Com "Perguntar antes
+// nome para o dono confirmar (barra acima da caixa, desenhada pelo script da aba) e só então manda UM
+// áudio de voz nela. Sem prévia: o clique em Enviar voz é o envio. Um por vez (os botões ficam travados até voltar). Com "Perguntar antes
 // de enviar áudio" desligado nos Ajustes, o clique no áudio já é o envio, para a conversa aberta.
 
 let vozOcupada = false;
@@ -119,7 +134,7 @@ let vozOcupada = false;
 // ---- botão de áudio conforme a conversa à vista: no WhatsApp envia voz; no Facebook só anexa
 const ROTULO_VOZ = "Enviar áudio de voz";
 const ROTULO_FB = "Anexar áudio";
-const ROTULO_VOZ_CURTO = "Enviar voz";
+const ROTULO_VOZ_CURTO = "Voz";
 const ROTULO_FB_CURTO = "Anexar";
 let destinoVisto: Onde | null = null;
 
@@ -195,40 +210,6 @@ async function anexarAudioNoFacebook(
   const arquivo = r.dados.arquivo;
   avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
   return false;
-}
-
-// Confirmação por cima da página com o nome da conversa. true só no clique em Enviar.
-export function confirmarEnvio(nome: string, titulo: string, rascunho: boolean): Promise<boolean> {
-  return new Promise((resolve) => {
-    const fundo = h("div", { class: "confirmar-fundo" });
-    // o nome da conversa aberta fica no próprio botão: o clique manda para quem está escrito nele
-    const enviar = h("button", { class: "btn btn-principal botao-para", type: "button" }, `Enviar para ${nome.length > 40 ? `${nome.slice(0, 39)}…` : nome}`);
-    const cancelar = h("button", { class: "btn btn-secundario", type: "button" }, "Cancelar");
-    const fechar = (ok: boolean) => {
-      fundo.remove();
-      document.removeEventListener("keydown", tecla);
-      resolve(ok);
-    };
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar(false);
-    enviar.addEventListener("click", () => fechar(true));
-    cancelar.addEventListener("click", () => fechar(false));
-    fundo.append(
-      h(
-        "div",
-        { class: "confirmar", role: "dialog", "aria-modal": "true", "aria-label": "Confirmar envio do áudio de voz" },
-        h("strong", {}, "Enviar áudio de voz?"),
-        h("span", { class: "detalhe" }, titulo),
-        h("span", { class: "confirmar-para" }, "Para: ", h("b", {}, nome)),
-        h("span", { class: "detalhe" }, "Vai direto para a conversa, como mensagem de voz."),
-        rascunho ? h("span", { class: "confirmar-aviso" }, "Tem texto na caixa de mensagem que ainda não saiu. Se enviar agora, o áudio chega antes dele.") : null,
-        enviar,
-        cancelar,
-      ),
-    );
-    document.body.append(fundo);
-    document.addEventListener("keydown", tecla);
-    cancelar.focus();
-  });
 }
 
 // Confirmação ao iniciar um fluxo à mão: para quem vai e o que muda. As mensagens saem sozinhas depois
@@ -344,9 +325,8 @@ export async function enviarAudioDeVoz(
   obterBytes: () => Promise<ArrayBuffer | string>,
   botao: HTMLButtonElement,
   aoPerderSessao?: (erro: string) => void,
-  // a barra de favoritos cresce para mostrar a confirmação e volta ao tamanho no fim; sempre: pergunta
-  // mesmo com o ajuste desligado (na barra, o chip fica colado na caixa: clique errado não vira envio)
-  aoConfirmar?: { abrir: () => void; fechar: () => void; sempre?: boolean },
+  // duração já escrita ("0:24"), para a confirmação
+  duracao = "",
 ): Promise<boolean> {
   if (vozOcupada) {
     avisar("Termine o áudio anterior primeiro.", true);
@@ -384,7 +364,7 @@ export async function enviarAudioDeVoz(
     // sem pergunta, o destino é a conversa aberta NO CLIQUE: guarda agora e confere de novo antes de
     // mandar (a conversão leva segundos; trocar de conversa no meio não pode mudar o destino)
     const ajustes = await lerAjustes();
-    const perguntar = ajustes.perguntarAudio || aoConfirmar?.sempre === true;
+    const perguntar = ajustes.perguntarAudio;
     let doClique: { id: string; nome: string } | null = null;
     if (!perguntar) {
       const c0 = await pedir<{ id: string; nome: string }>({ tipo: "conversaAberta" });
@@ -418,13 +398,24 @@ export async function enviarAudioDeVoz(
     }
     if (perguntar) {
       rotulo("Confirme...");
-      aoConfirmar?.abrir();
-      const sim = await confirmarEnvio(c.dados.nome, titulo, c.dados.rascunho === true);
-      aoConfirmar?.fechar();
-      if (!sim) return false;
+      const sim = await pedir<"enviar" | "cancelar" | "mudou">({
+        tipo: "confirmarVoz",
+        conversa: c.dados.id,
+        nome: c.dados.nome,
+        titulo,
+        duracao,
+        rascunho: c.dados.rascunho === true,
+      });
+      if (!sim.ok) {
+        avisar(sim.erro, true);
+        return false;
+      }
+      if (sim.dados === "mudou") avisar("A conversa à vista mudou. Nada foi enviado. Confira e clique de novo.", true);
+      if (sim.dados !== "enviar") return false;
     }
     rotulo("Enviando...");
     const r = await pedir<string>({ tipo: "enviarVoz", conversa: c.dados.id, base64: paraBase64(ogg) });
+    if (perguntar) await pedir({ tipo: "fecharVoz" });
     if (!r.ok) {
       avisar(r.erro, true);
       return false;

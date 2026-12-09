@@ -10,12 +10,14 @@
 // "Abriu" = apareceu uma caixa de texto nova à vista fora da lista de conversas (a legenda da prévia).
 // Caixa de mensagem coberta SEM legenda nova = o WhatsApp mostrou um aviso por cima (ex.: "arquivo
 // não é compatível"): é recusa, e o arquivo não é tentado de novo pelo outro caminho.
-// Só olha caixas de texto e o que está por cima da caixa de mensagem; nunca lê as conversas.
-import { acharCaixa } from "./inserir.ts";
+// Com legenda (Foto e texto), o texto é colado na caixa de legenda que abriu, sem Enter.
+// Aqui só se olha caixas de texto e o que está por cima da caixa de mensagem; a conversa à vista é lida
+// à parte, só no computador (conversa-aba.ts).
+import { acharCaixa, inserirNaCaixa } from "./inserir.ts";
 import { deBase64, type ArquivoAnexo } from "./base64.ts";
 
 export type ResultadoAnexo =
-  | { ok: true; metodo: MetodoAnexo }
+  | { ok: true; metodo: MetodoAnexo; semLegenda?: boolean }
   | { ok: false; motivo: "sem-conversa" | "layout" | "nao-abriu" | "recusado" };
 
 export type MetodoAnexo = "colar" | "arrastar";
@@ -79,7 +81,8 @@ function nomesNaTela(doc: Document, nome: string): number {
   return n;
 }
 
-type Efeito = "abriu" | "recusado" | "nada";
+// "abriu" sem caixa de legenda (documento) ou a própria caixa de legenda que apareceu
+type Efeito = "abriu" | "recusado" | "nada" | HTMLElement;
 
 // Espera em passos curtos o que o WhatsApp fez com o arquivo
 async function efeito(doc: Document, caixa: HTMLElement, antes: Set<Element>, avisosAntes: number, ms: number, nome = "", nomesAntes = 0): Promise<Efeito> {
@@ -87,7 +90,7 @@ async function efeito(doc: Document, caixa: HTMLElement, antes: Set<Element>, av
   let recusa = false;
   while (Date.now() < fim) {
     await esperar(100);
-    for (const el of caixasDeTexto(doc)) if (!antes.has(el) && el !== caixa) return "abriu";
+    for (const el of caixasDeTexto(doc)) if (!antes.has(el) && el !== caixa) return el as HTMLElement;
     // prévia de documento sem legenda: nome do arquivo apareceu em algo novo fora da lista e do painel
     if (nomesNaTela(doc, nome) > nomesAntes) return "abriu";
     // aviso novo (diálogo ou alerta) ou algo por cima da caixa sem legenda: recusa, por enquanto
@@ -136,7 +139,19 @@ async function arrastar(doc: Document, arquivo: File) {
   evento("drop", alvo);
 }
 
-export async function anexarArquivo(arquivo: File, doc: Document = document): Promise<ResultadoAnexo> {
+const PRAZO_LEGENDA_MS = 1000;
+
+// A legenda entra na caixa que abriu com a prévia. O rascunho que o WhatsApp tiver levado para lá fica,
+// e o texto entra numa linha nova, sem repetir.
+export async function colarLegenda(caixa: HTMLElement, texto: string): Promise<boolean> {
+  // o editor leva um instante para ficar pronto depois de aparecer
+  await esperar(100);
+  const primeira = texto.split("\n")[0] ?? "";
+  if (primeira && (caixa.textContent ?? "").includes(primeira)) return true;
+  return Promise.race([inserirNaCaixa(caixa, texto).then((r) => r.ok, () => false), esperar(PRAZO_LEGENDA_MS).then(() => false)]);
+}
+
+export async function anexarArquivo(arquivo: File, doc: Document = document, legenda?: string): Promise<ResultadoAnexo> {
   const caixa = acharCaixa(doc);
   if (!caixa) {
     const temConversa = doc.querySelector("#main") || doc.querySelector("[data-marcon-caixa]");
@@ -156,7 +171,11 @@ export async function anexarArquivo(arquivo: File, doc: Document = document): Pr
     return { ok: false, motivo: "nao-abriu" };
   }
   const r = await efeito(doc, caixa, antes, avisosAntes, prazoDoArquivo(arquivo.type), arquivo.name, nomesAntes);
-  if (r === "abriu") return { ok: true, metodo };
+  if (r === "abriu" || typeof r === "object") {
+    if (!legenda) return { ok: true, metodo };
+    const entrou = typeof r === "object" && (await colarLegenda(r, legenda));
+    return entrou ? { ok: true, metodo } : { ok: true, metodo, semLegenda: true };
+  }
   return { ok: false, motivo: r === "recusado" ? "recusado" : "nao-abriu" };
 }
 

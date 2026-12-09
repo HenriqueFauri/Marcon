@@ -8,7 +8,9 @@ import { paraBase64 } from "../src/base64.ts";
 import { falarComPagina } from "../src/voz.ts";
 import { paraOggOpus } from "../src/ogg-opus.ts";
 import "../src/pagina.ts";
-import { iniciarBarra } from "../src/barra-aba.ts";
+// o script da aba de verdade: pílula, barra, confirmação de voz, Desfazer, paleta "/" e conversa à vista
+// (o chrome.* vem de chrome-falso.js, carregado antes)
+import "../src/conteudo.ts";
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
 
 const caixa = document.getElementById("caixa") as HTMLDivElement;
@@ -168,11 +170,14 @@ document.getElementById("anexar")!.addEventListener("click", () => anexar());
 // ---------------------------------------------------------------------------------------------
 // Áudio de voz: WPP falso no lugar da WA-JS e a mesma ponte (pagina.ts) da extensão. Conta os envios.
 let conversaAtiva: { id: { _serialized: string }; formattedTitle: string } | undefined = { id: { _serialized: "5511999990000@c.us" }, formattedTitle: "Cliente Teste" };
+let mensagemDoCliente = "oi, quanto sai a torneira?";
 const vozesEnviadas: { para: string; bytes: number; opcoes: Record<string, unknown> }[] = [];
 (window as unknown as { WPP: unknown }).WPP = {
   isReady: true,
   chat: {
     getActiveChat: () => conversaAtiva,
+    // a última mensagem é do cliente: é dela que sai a sugestão
+    getMessages: async () => [{ id: { _serialized: "m", fromMe: false }, type: "chat", body: mensagemDoCliente }],
     sendFileMessage: async (id: { _serialized: string }, conteudo: string, opcoes: Record<string, unknown>) => {
       await new Promise((r) => setTimeout(r, 200));
       vozesEnviadas.push({ para: id._serialized, bytes: atob(conteudo.split(",")[1]).length, opcoes });
@@ -221,21 +226,21 @@ async function testeOpus(segundos = 4) {
   return { bytes: ogg.length, duracao, decodificado: volta.duration, canais: volta.numberOfChannels, taxa: volta.sampleRate, cabecalho };
 }
 
-// barra de favoritos: o mesmo script da aba (barra-aba.ts), com o chrome.* trocado por um falso; o quadro
-// carrega barra.html desta mesma pasta (com o chrome-falso)
-(globalThis as unknown as { chrome: unknown }).chrome = { runtime: { getURL: (p: string) => `/${p}` }, storage: armazenamentoFalso };
-iniciarBarra();
+// barra de favoritos: posta pelo script da aba; o quadro carrega barra.html desta mesma pasta
 function barra() {
   const el = document.getElementById("marcon-barra-favoritos");
   if (!el || el.style.display === "none") return { visivel: false };
   const r = el.getBoundingClientRect();
   const f = document.querySelector("#main footer")!.getBoundingClientRect();
-  // embaixo da caixa (com a reserva) ou, no fallback, encostada em cima dela
-  return { visivel: true, abaixoDaCaixa: r.top >= f.bottom - 2, encostaNaCaixa: Math.abs(r.bottom - f.top) < 2, mesmaLargura: Math.abs(r.width - f.width) < 2, altura: r.height };
+  // sempre acima da caixa
+  return { visivel: true, acimaDaCaixa: Math.abs(r.bottom - f.top) < 2, mesmaLargura: Math.abs(r.width - f.width) < 2, altura: r.height };
 }
 
 (window as unknown as { marcon: unknown }).marcon = {
   barra,
+  // um pedido do painel para o script da aba (modo, confirmação de voz, desfazer...)
+  aba: (pedido: unknown) => (window as unknown as { marconAba: (p: unknown) => Promise<unknown> }).marconAba(pedido),
+  clienteDisse: (texto: string) => (mensagemDoCliente = texto),
   ligarBarra: (v: boolean) => armazenamentoFalso.local.set({ marcon_ajustes: { perguntarAudio: true, barra: v, barraFluxos: true } }),
   inserir,
   inserirTexto: inserirLivre,

@@ -9,6 +9,8 @@ export interface VariacaoBusca {
   custo?: number;
   estoque: number;
   sku: string | null;
+  // caminho da primeira foto desta variação no bucket produto-fotos
+  fotoPath?: string | null;
 }
 
 export interface ProdutoBusca {

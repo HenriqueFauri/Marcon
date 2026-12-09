@@ -1,5 +1,6 @@
-// Coloca o texto na caixa de mensagem do WhatsApp Web. Nunca envia: não aperta Enter, não clica em
-// botão nenhum. Só lê a caixa de mensagem (para confirmar que o texto entrou), nunca as conversas.
+// Coloca o texto na caixa de mensagem do WhatsApp Web (e na legenda da prévia de foto). Nunca envia:
+// não aperta Enter, não clica em botão nenhum. Aqui só se lê a própria caixa, para confirmar que o
+// texto entrou; a conversa à vista é lida à parte, só no computador (conversa-aba.ts e pagina.ts).
 
 export type ResultadoInsercao =
   | { ok: true; metodo: "colar" | "digitar" }
@@ -55,7 +56,16 @@ export async function inserirTexto(texto: string, doc: Document = document): Pro
     const temConversa = doc.querySelector("#main") || doc.querySelector("[data-marcon-caixa]");
     return { ok: false, motivo: temConversa ? "layout" : "sem-conversa" };
   }
+  return inserirNaCaixa(caixa, texto);
+}
 
+// o texto da caixa com as quebras de linha (para o Desfazer devolver como estava)
+export function textoDaCaixa(caixa: HTMLElement): string {
+  return (caixa.innerText ?? caixa.textContent ?? "").replace(/\n+$/, "");
+}
+
+export async function inserirNaCaixa(caixa: HTMLElement, texto: string): Promise<ResultadoInsercao> {
+  const doc = caixa.ownerDocument;
   caixa.focus();
   cursorNoFim(caixa);
   const antes = normalizar(caixa.textContent ?? "");
@@ -88,6 +98,41 @@ export async function inserirTexto(texto: string, doc: Document = document): Pro
   if (entrou(caixa, antes, texto)) return { ok: true, metodo: "digitar" };
 
   return { ok: false, motivo: "nao-entrou" };
+}
+
+// Paleta "/": tira o "/termo" que o dono digitou (a ação escolhida não é um texto)
+export async function apagarTrecho(caixa: HTMLElement, tamanho: number): Promise<boolean> {
+  const doc = caixa.ownerDocument;
+  const sel = doc.getSelection();
+  const no = sel?.anchorNode;
+  if (!sel || !sel.isCollapsed || !no || no.nodeType !== 3 || !caixa.contains(no) || sel.anchorOffset < tamanho) return false;
+  const r = doc.createRange();
+  r.setStart(no, sel.anchorOffset - tamanho);
+  r.setEnd(no, sel.anchorOffset);
+  if (!r.toString().startsWith("/")) return false;
+  sel.removeAllRanges();
+  sel.addRange(r);
+  doc.execCommand("delete");
+  await esperar(60);
+  return true;
+}
+
+// Desfazer: limpa a caixa pelo próprio editor (selecionar tudo e apagar) e cola o que estava antes.
+// Escrever direto no textContent não vale: o editor do WhatsApp guarda o próprio estado.
+export async function restaurarTexto(caixa: HTMLElement, antes: string): Promise<boolean> {
+  const doc = caixa.ownerDocument;
+  const sel = doc.getSelection();
+  if (!sel) return false;
+  caixa.focus();
+  const r = doc.createRange();
+  r.selectNodeContents(caixa);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  doc.execCommand("delete");
+  await esperar(60);
+  if (normalizar(caixa.textContent ?? "") !== "") return false;
+  if (!antes.trim()) return true;
+  return (await inserirNaCaixa(caixa, antes)).ok;
 }
 
 function ocorrencias(texto: string, trecho: string): number {

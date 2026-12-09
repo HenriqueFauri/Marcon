@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CORES_DO_MENU, MAX_ITENS_MENU, decidirTecla, ordemDoMenu, termoDoAtalho } from "../src/atalhos.ts";
+import { CORES_DO_MENU, decidirTecla, termoDoAtalho } from "../src/atalhos.ts";
 import { trocarTrecho } from "../src/inserir.ts";
-import { carregarAtalhos, lerDadosDasVariaveis } from "../src/respostas-db.ts";
+import { carregarPaleta, lerDadosDasVariaveis } from "../src/respostas-db.ts";
 
 test("termoDoAtalho: a barra no começo de uma palavra abre o menu", () => {
   assert.deepEqual(termoDoAtalho("/"), { termo: "", tamanho: 1 });
@@ -29,25 +29,6 @@ test("termoDoAtalho: URL, meio de palavra, espaço e termo longo não abrem", ()
   assert.equal(termoDoAtalho("/é"), null);
 });
 
-const msg = (id: string, titulo: string, atalho: string | null, texto = "texto") => ({ id, titulo, atalho, texto });
-
-test("ordemDoMenu: termo vazio põe as com atalho primeiro, na ordem da lista", () => {
-  const lista = [msg("1", "Sem a", null), msg("2", "Pix", "pix"), msg("3", "Sem b", null), msg("4", "Oi", "oi")];
-  assert.deepEqual(ordemDoMenu(lista, "").map((r) => r.id), ["2", "4", "1", "3"]);
-});
-
-test("ordemDoMenu: com termo, o atalho exato e o prefixo vêm primeiro; sem resultado, vazio", () => {
-  const lista = [msg("1", "Pagamento", "pagamento", "mande pix"), msg("2", "Chave", "pix"), msg("3", "Pixel", "pixel")];
-  assert.deepEqual(ordemDoMenu(lista, "pix").map((r) => r.id), ["2", "3", "1"]);
-  assert.deepEqual(ordemDoMenu(lista, "zzz"), []);
-});
-
-test("ordemDoMenu: no máximo 30", () => {
-  const lista = Array.from({ length: 45 }, (_, i) => msg(String(i), `M${i}`, `a${i}`));
-  assert.equal(ordemDoMenu(lista, "").length, MAX_ITENS_MENU);
-  assert.equal(ordemDoMenu(lista, "a").length, MAX_ITENS_MENU);
-});
-
 test("as cores do menu são as do tokens.css, no claro e no escuro", () => {
   const aqui = join(dirname(fileURLToPath(import.meta.url)), "..");
   const tokens = readFileSync(join(aqui, "..", "src", "design", "tokens.css"), "utf8").replace(/\r\n/g, "\n");
@@ -55,7 +36,7 @@ test("as cores do menu são as do tokens.css, no claro e no escuro", () => {
   const escuroI = tokens.indexOf(':root[data-theme="dark"]');
   const escuro = tokens.slice(escuroI, tokens.indexOf("\n}", escuroI));
   const valor = (b: string, n: string) => b.match(new RegExp(String.raw`^\s*--${n}\s*:\s*([^;]+);`, "m"))?.[1].trim();
-  const mapa = { surface: "surface", ink: "ink", inkMuted: "ink-muted", fill: "fill", line: "line", brandText: "brand-text" } as const;
+  const mapa = { surface: "surface", ink: "ink", inkMuted: "ink-muted", fill: "fill", line: "line", brandText: "brand-text", brandTint: "brand-tint", warning: "warning" } as const;
   for (const [campo, nome] of Object.entries(mapa)) {
     assert.equal(CORES_DO_MENU.light[campo as keyof typeof mapa], valor(claro, nome), `claro ${nome}`);
     assert.equal(CORES_DO_MENU.dark[campo as keyof typeof mapa], valor(escuro, nome), `escuro ${nome}`);
@@ -198,15 +179,15 @@ test("dadosDasVariaveis: com getUser certo, não falhou", async () => {
   assert.equal(r.falhou, false);
 });
 
-test("carregarAtalhos: texto preenchido, e a mensagem que fica vazia sai da lista", async () => {
+test("carregarPaleta: texto preenchido, e a mensagem que fica vazia sai da lista", async () => {
   const lista = [
     { id: "1", titulo: "Saudação", texto: "Oi! Aqui é da {negocio}.", atalho: "oi", ordem: 0 },
     { id: "2", titulo: "Só pix", texto: "{pix}", atalho: "pix", ordem: 1 },
   ];
   const db = banco({ getUser: async () => ({ data: { user: { user_metadata: { nome_negocio: "Loja Z" } } }, error: null }), sessao: { user: { user_metadata: {} } } }, lista);
-  const r = await carregarAtalhos(db, "https://x.com");
+  const r = await carregarPaleta(db, "https://x.com");
   assert.ok(r.ok);
-  if (r.ok) assert.deepEqual(r.dados, [{ id: "1", titulo: "Saudação", atalho: "oi", texto: "Oi! Aqui é da Loja Z." }]);
+  if (r.ok) assert.deepEqual(r.dados.mensagens, [{ id: "1", titulo: "Saudação", atalho: "oi", texto: "Oi! Aqui é da Loja Z.", favorito: false }]);
 });
 
 // ---- teclado: a trava de envio ----------------------------------------------------------------

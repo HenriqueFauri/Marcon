@@ -1,20 +1,22 @@
-// Barra de favoritos: página da extensão que o script da aba do WhatsApp põe embaixo da caixa de
-// mensagem (iframe). Chips com os itens favoritos. Um clique faz UMA coisa: mensagem vai para a caixa
-// (sem enviar), foto, vídeo e documento abrem a prévia do WhatsApp (quem envia é o dono, na prévia) e
-// o áudio vai como mensagem de voz, com a confirmação do nome da conversa (Ajustes). Por ser página
-// da extensão, fala com o service worker como o painel; o script da aba só posiciona e mostra a barra.
-import { pedir } from "./mensagens.ts";
+// Barra de favoritos: página da extensão que o script da aba do WhatsApp põe acima da caixa de mensagem
+// (iframe). Primeiro o chip da sugestão (produto que o cliente citou), depois os favoritos; os quatro
+// primeiros respondem a Alt+1 a Alt+4. Um clique faz UMA coisa: mensagem vai para a caixa (sem enviar),
+// foto, vídeo e documento abrem a prévia do WhatsApp (quem envia é o dono, na prévia) e o áudio vai como
+// mensagem de voz, com a confirmação do nome da conversa (Ajustes). Por ser página da extensão, fala com
+// o service worker como o painel. Também faz o anexo e a voz escolhidos na paleta "/".
+import { pedir, type AvisoDaAba, type EstadoDaAba } from "./mensagens.ts";
 import type { FavoritoDaBarra } from "./respostas-db.ts";
-import { aplicarTema, CHAVE_TEMA, gravarAjustes, lerAjustes, ouvirAjustes, ouvirMudanca, temaGuardado } from "./ajustes.ts";
+import { gravarAjustes, lerAjustes, ouvirAjustes, ouvirMudanca, seguirTema, type Ajustes } from "./ajustes.ts";
+import { formatarMensagem } from "./formatar.ts";
+import { ofertaVendavel } from "./regras-painel.ts";
+import { formatarDuracao } from "../../src/lib/midias.ts";
 import { anexarComBotao, bytesDaMidia, enviarAudioDeVoz, iniciarFluxoComConfirmacao, inserirNaConversa } from "./acoes.ts";
 import { avisar, criarAviso, h } from "./ui.ts";
 import { icone, type NomeIcone } from "./icones.ts";
 
-aplicarTema(temaGuardado(), false);
-// o dono trocou o tema no painel (mesma origem): a barra acompanha
-window.addEventListener("storage", (e) => e.key === CHAVE_TEMA && aplicarTema(temaGuardado(), false));
+seguirTema("whatsapp");
 
-const ALTURA_BARRA = 48;
+const ALTURA_BARRA = 42;
 const ALTURA_ABERTA = 360; // confirmações e avisos aparecem por cima da conversa
 const ORIGEM_WHATSAPP = "https://web.whatsapp.com";
 
@@ -23,7 +25,9 @@ const ORIGEM_WHATSAPP = "https://web.whatsapp.com";
 const ultimoEnvio = { altura: -1, largura: -1 };
 function altura(px: number) {
   const aberta = px > ALTURA_BARRA;
-  const largura = aberta ? 460 : Math.ceil(chips.scrollWidth + 60);
+  // soma dos chips: a fileira quebra o que não cabe, então a largura dela não diz o tamanho de todos
+  const todos = [...chips.children].reduce((soma, c) => soma + (c as HTMLElement).offsetWidth + 6, 0);
+  const largura = aberta ? 460 : Math.ceil(todos + 64);
   if (ultimoEnvio.altura === px && ultimoEnvio.largura === largura) return;
   ultimoEnvio.altura = px;
   ultimoEnvio.largura = largura;
@@ -36,6 +40,7 @@ function altura(px: number) {
 }
 
 let confirmando = false;
+let ligada = true;
 const aviso = criarAviso();
 function ajustarAltura() {
   altura(confirmando || !aviso.hidden ? ALTURA_ABERTA : ALTURA_BARRA);
@@ -70,21 +75,30 @@ const esconder = h(
 );
 esconder.addEventListener("click", () => gravarAjustes({ barra: false }));
 
-const ACOES_AUDIO = {
+// só a confirmação de fluxo abre dentro da barra (a de voz fica na página, acima dela)
+const ACOES_FLUXO = {
   abrir: () => ((confirmando = true), ajustarAltura()),
   fechar: () => ((confirmando = false), ajustarAltura()),
-  // na barra o áudio sempre pergunta o nome da conversa (o chip fica colado na caixa de mensagem)
-  sempre: true,
 };
 
-function chip(f: FavoritoDaBarra) {
-  const b = h("button", { class: `chip chip-${f.tipo}`, type: "button", "aria-label": `${ACAO[f.tipo]}: ${f.titulo}`, title: `${ACAO[f.tipo]}: ${f.titulo}` }, icone(ICONE[f.tipo], 15), h("span", {}, f.titulo));
+const duracaoDe = (s: number | null | undefined) => (s ? formatarDuracao(s) : "");
+
+function chip(f: FavoritoDaBarra, posicao: number) {
+  const rotulo = `${ACAO[f.tipo]}: ${f.titulo}`;
+  const atalho = posicao < 4 ? `Alt ${posicao + 1}` : "";
+  const b = h(
+    "button",
+    { class: `chip chip-${f.tipo}`, type: "button", "aria-label": rotulo, title: atalho ? `${rotulo} (Alt+${posicao + 1})` : rotulo },
+    icone(ICONE[f.tipo], 15),
+    h("span", {}, f.titulo),
+    atalho ? h("kbd", {}, atalho) : null,
+  );
   b.addEventListener("click", async () => {
     if (b.disabled) return;
     if (f.tipo === "fluxo") {
       // a barra não entra em modo nenhum: quem anda é o motor
       b.disabled = true;
-      await iniciarFluxoComConfirmacao(f.id, f.titulo, ACOES_AUDIO);
+      await iniciarFluxoComConfirmacao(f.id, f.titulo, ACOES_FLUXO);
       b.disabled = false;
       return;
     }
@@ -95,10 +109,29 @@ function chip(f: FavoritoDaBarra) {
       return;
     }
     if (f.tipo === "audio") {
-      await enviarAudioDeVoz(f.titulo, () => bytesDaMidia(f.id), b, undefined, ACOES_AUDIO);
+      await enviarAudioDeVoz(f.titulo, () => bytesDaMidia(f.id), b, undefined, duracaoDe(f.duracao));
       return;
     }
     await anexarComBotao({ tipo: "anexarMidia", id: f.id }, b);
+  });
+  return b;
+}
+
+// o produto que o cliente citou na última mensagem: um toque põe o texto na caixa
+function chipDaSugestao(s: NonNullable<EstadoDaAba["sugestao"]>) {
+  const p = s.produto;
+  const b = h(
+    "button",
+    { class: "chip chip-sugestao", type: "button", "aria-label": `Pôr na caixa: ${p.nome}`, title: `Pôr na caixa: ${p.nome}` },
+    icone("brilho", 15),
+    h("span", {}, p.nome),
+  );
+  b.addEventListener("click", async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    // com variações, vai o texto do produto inteiro (e nada entra em "Você ofereceu agora")
+    await inserirNaConversa(formatarMensagem(p), undefined, ofertaVendavel(p) ?? undefined);
+    b.disabled = false;
   });
   return b;
 }
@@ -111,14 +144,22 @@ function desenharLinha() {
 
 let favoritos: FavoritoDaBarra[] | null = null;
 let comFluxos = true;
+let sugestao: EstadoDaAba["sugestao"] = null;
 function desenharChips() {
   if (!favoritos) return;
   // Ajustes: fluxos fora da barra somem antes de desenhar
   const lista = favoritos.filter((f) => comFluxos || f.tipo !== "fluxo");
-  chips.replaceChildren(
-    ...(lista.length > 0 ? lista.map(chip) : [h("span", { class: "detalhe barra-vazia" }, "Marque um item com o coração no painel.")]),
-  );
+  const itens: HTMLElement[] = lista.length > 0 ? lista.map(chip) : [h("span", { class: "detalhe barra-vazia" }, "Marque um item como favorito no painel.")];
+  chips.replaceChildren(...(sugestao ? [chipDaSugestao(sugestao), ...itens] : itens));
   ajustarAltura();
+}
+
+async function lerSugestao() {
+  const r = await pedir<EstadoDaAba>({ tipo: "estadoAba" });
+  const nova = r.ok ? r.dados.sugestao : null;
+  if (JSON.stringify(nova) === JSON.stringify(sugestao)) return;
+  sugestao = nova;
+  desenharChips();
 }
 
 let carregando = false;
@@ -139,14 +180,41 @@ async function carregar() {
 
 document.getElementById("app")!.replaceChildren(h("div", { class: "barra" }, aviso, linha));
 desenharLinha();
-lerAjustes().then((a) => {
+function comAjustes(a: Ajustes) {
   comFluxos = a.barraFluxos;
+  ligada = a.barra;
+  // desligada, o quadro só aparece para um aviso: sem os chips
+  linha.hidden = !ligada;
   desenharChips();
+}
+lerAjustes().then(comAjustes);
+ouvirAjustes(comAjustes);
+
+// paleta "/": o arquivo ou o áudio escolhido sai daqui, como no clique no chip
+function agir(r: Extract<AvisoDaAba, { tipo: "agirNaAba" }>) {
+  const botao = h("button", { type: "button" }, r.titulo);
+  if (r.acao === "voz") void enviarAudioDeVoz(r.titulo, () => bytesDaMidia(r.id), botao, undefined, r.duracao);
+  else void anexarComBotao({ tipo: "anexarMidia", id: r.id }, botao);
+}
+
+// recados do script da aba (só os da aba em que este quadro está)
+const minhaAba = new Promise<number | undefined>((resolve) => {
+  if (!chrome.tabs?.getCurrent) return resolve(undefined);
+  chrome.tabs.getCurrent((t) => resolve(t?.id));
 });
-ouvirAjustes((a) => {
-  comFluxos = a.barraFluxos;
-  desenharChips();
+chrome.runtime.onMessage?.addListener((recado: AvisoDaAba, remetente) => {
+  if (remetente.id !== chrome.runtime.id || !remetente.tab) return false;
+  void minhaAba.then((aba) => {
+    if (aba !== undefined && remetente.tab?.id !== aba) return;
+    if (recado.tipo === "abaMudou") void lerSugestao();
+    else if (recado.tipo === "atalhoAlt" && ligada) {
+      const alvo = chips.querySelectorAll<HTMLButtonElement>(".chip:not(.chip-sugestao)")[recado.posicao - 1];
+      alvo?.click();
+    } else if (recado.tipo === "agirNaAba") agir(recado);
+  });
+  return false;
 });
+void lerSugestao();
 
 // o dono mudou algo no painel (favorito, item novo), voltou à aba ou entrou: recarrega
 ouvirMudanca(carregar);
