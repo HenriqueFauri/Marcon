@@ -23,7 +23,7 @@ const ORIGEM_WHATSAPP = "https://web.whatsapp.com";
 const ultimoEnvio = { altura: -1, largura: -1 };
 function altura(px: number) {
   const aberta = px > ALTURA_BARRA;
-  const largura = aberta ? 460 : Math.ceil(chips.scrollWidth + 62);
+  const largura = aberta ? 460 : Math.ceil(chips.scrollWidth + 60);
   if (ultimoEnvio.altura === px && ultimoEnvio.largura === largura) return;
   ultimoEnvio.altura = px;
   ultimoEnvio.largura = largura;
@@ -116,7 +116,7 @@ function desenharChips() {
   // Ajustes: fluxos fora da barra somem antes de desenhar
   const lista = favoritos.filter((f) => comFluxos || f.tipo !== "fluxo");
   chips.replaceChildren(
-    ...(lista.length > 0 ? lista.map(chip) : [h("span", { class: "detalhe barra-vazia" }, "Toque no coração de um item no painel do Marcon e ele aparece aqui.")]),
+    ...(lista.length > 0 ? lista.map(chip) : [h("span", { class: "detalhe barra-vazia" }, "Marque um item com o coração no painel.")]),
   );
   ajustarAltura();
 }

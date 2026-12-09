@@ -96,6 +96,11 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
 - Largura: aberto 372 (52 + 320), recolhido 52. Proibido `@media` de largura abaixo de 372: ajuste de painel estreito vai em `body.com-trilho`.
 - Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 320px.
 - Cores só por token; o tema Escuro é conferido no painel embutido aberto e recolhido.
+- **Recuo:** 16px (`--recuo`, definido no `#app`) em título de grupo, rodapé, título da aba e conteúdo de linha. Cartão, busca e segmentado ocupam a largura toda. O rodapé do Vender lê `--app-px` e `--app-pb` do mesmo `#app`.
+- **Altura de linha:** linha sozinha num cartão tem pelo menos 52px (o raio é 24: com 48px ou menos vira pílula). Interruptor e linha de fluxo têm 56px.
+- **Filtros:** mais de 4 opções no painel, grade de 3 colunas com raio 16 e 12 (o `Segmentos` quebrado do app, `.filtros`). Até 4, pílula `.segmentado`.
+- **Estilo e cor:** zero `style` inline no `painel.ts`. A única cor fixa no `painel.css` é o `#fff` do botão do switch (branco nos dois temas, como no iOS).
+- **Cabeçalho de aba:** `cabecaSecao()` (em `cabeca.ts`), com o selo de ambiente. Fluxos e Itens usam o mesmo.
 
 ## Glossário
 
