@@ -200,8 +200,18 @@ async function rodarMotor(): Promise<void> {
   if (!ouvintesPostos) {
     ouvintesPostos = true;
     window.addEventListener("message", aoMensagem);
-    // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos e no botão Atualizar
+    // o dono mexeu no app: os fluxos ligados são lidos de novo a cada 2 minutos, ao voltar para a aba e no botão Atualizar
     setInterval(() => void recarregarFluxos(), 2 * 60 * 1000);
+    let ultimaVolta = 0;
+    const aoVoltar = () => {
+      if (document.visibilityState !== "visible") return;
+      const agora = Date.now();
+      if (agora - ultimaVolta < 5000) return;
+      ultimaVolta = agora;
+      void recarregarFluxos();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoVoltar);
     // pausado há mais de um dia encerra, mesmo com a aba aberta por dias; e o estado do "Fluxos ligados"
     // é informado de novo à conta (o app só mostra Sim ou Não com informação recente)
     setInterval(() => {

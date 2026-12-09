@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconChevronLeft, IconDocumento, IconMensagem } from "@/components/icons";
+import { IconChevronLeft, IconDocumento, IconFoto, IconMensagem, IconOnda } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { CampoBusca } from "@/components/search-input";
 import { RotuloAcao } from "@/components/rotulo-acao";
@@ -26,7 +26,7 @@ interface Props {
   dados: DadosDaConta;
 }
 
-type FolhaAdicionar = "escolher" | "mensagem" | "arquivo";
+type FolhaAdicionar = "escolher" | "mensagem" | "fotos" | "audios" | "documentos";
 type EditorAberto =
   | { tipo: "adicionar"; passo: FolhaAdicionar }
   | { tipo: "mensagem"; item: Mensagem }
@@ -72,10 +72,14 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
         ? `Editar ${ROTULO_TIPO[aberto.item.tipo].toLowerCase()}`
         : aberto?.tipo === "adicionar"
           ? aberto.passo === "mensagem"
-            ? "Nova mensagem"
-            : aberto.passo === "arquivo"
-              ? "Novo arquivo"
-              : "Adicionar"
+            ? "Novo texto"
+            : aberto.passo === "fotos"
+              ? "Nova imagem ou vídeo"
+              : aberto.passo === "audios"
+                ? "Novo áudio"
+                : aberto.passo === "documentos"
+                  ? "Novo documento"
+                  : "Adicionar"
           : "";
 
   const voltarAdicionar = (
@@ -105,21 +109,47 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
               <IconMensagem width={20} height={20} />
             </Quadro>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] text-ink">Mensagem</span>
-              <span className="block text-[13px] leading-snug text-ink-muted">Texto pronto com atalho e dados da loja</span>
+              <span className="block text-[17px] text-ink">Texto</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">Mensagem pronta com atalho e dados da loja</span>
             </span>
           </button>
           <button
             type="button"
-            onClick={() => setAberto({ tipo: "adicionar", passo: "arquivo" })}
+            onClick={() => setAberto({ tipo: "adicionar", passo: "fotos" })}
+            className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left transition hover:bg-fill/60 active:bg-fill"
+          >
+            <Quadro tom="bg-tile-danger text-on-tile-danger">
+              <IconFoto width={20} height={20} />
+            </Quadro>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] text-ink">Imagem ou vídeo</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">Foto ou vídeo MP4 para enviar na conversa</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAberto({ tipo: "adicionar", passo: "audios" })}
+            className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left transition hover:bg-fill/60 active:bg-fill"
+          >
+            <Quadro tom="bg-tile-positive text-on-tile-positive">
+              <IconOnda width={20} height={20} />
+            </Quadro>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] text-ink">Áudio</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">M4A, MP3 ou OGG até 10 MB</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAberto({ tipo: "adicionar", passo: "documentos" })}
             className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left transition hover:bg-fill/60 active:bg-fill"
           >
             <Quadro tom="bg-fill-strong text-ink">
               <IconDocumento width={20} height={20} />
             </Quadro>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] text-ink">Arquivo</span>
-              <span className="block text-[13px] leading-snug text-ink-muted">Foto, vídeo, áudio ou documento (PDF, Word, Excel)</span>
+              <span className="block text-[17px] text-ink">Documento</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">PDF, Word ou Excel até 10 MB</span>
             </span>
           </button>
         </Grupo>
@@ -130,10 +160,10 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
           <EditorMensagem mensagem={null} dados={dados} fechar={fechar} onSujo={setSujo} />
         </>
       )}
-      {aberto?.tipo === "adicionar" && aberto.passo === "arquivo" && (
+      {aberto?.tipo === "adicionar" && (aberto.passo === "fotos" || aberto.passo === "audios" || aberto.passo === "documentos") && (
         <>
           {voltarAdicionar}
-          <NovoArquivo secao="todos" fechar={fechar} onSujo={setSujo} />
+          <NovoArquivo secao={aberto.passo} fechar={fechar} onSujo={setSujo} />
         </>
       )}
       {aberto?.tipo === "mensagem" && (
