@@ -64,7 +64,8 @@ async function capas(db: SupabaseClient, ids: string[]): Promise<Map<string, Cap
   const caminhos = [...new Set((data ?? []).map((c) => c.path as string))];
   if (caminhos.length === 0) return capas;
   const { data: assinadas } = await db.storage.from("produto-fotos").createSignedUrls(caminhos, 3600);
-  const porCaminho = new Map((assinadas ?? []).map((a) => [a.path, a.signedUrl]));
+  // caminho sem arquivo (erro na assinatura) não gera URL: a capa cai direto na inicial
+  const porCaminho = new Map((assinadas ?? []).filter((a) => !a.error && a.path && a.signedUrl).map((a) => [a.path as string, a.signedUrl]));
   for (const c of data ?? []) {
     const url = porCaminho.get(c.path as string);
     if (url) capas.set(c.produto_id as string, { url, path: c.path as string, total: Number(c.total_fotos) || 1 });

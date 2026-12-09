@@ -31,6 +31,23 @@ const DESENHOS = {
 
 export type NomeIcone = keyof typeof DESENHOS;
 
+// Logo do Google: as quatro cores da marca (os mesmos caminhos de src/app/login/page.tsx), sem traço.
+// Os hex ficam aqui, no TS: o painel.css continua só com o #fff do botão do switch.
+export function iconeGoogle(tamanho = 18): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(tamanho));
+  svg.setAttribute("height", String(tamanho));
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icone");
+  svg.innerHTML =
+    '<path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.66-.22-2.44H12v4.62h6.47a5.54 5.54 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.57-5.17 3.57-8.83Z"/>' +
+    '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3.02c-1.08.72-2.45 1.15-4.05 1.15-3.11 0-5.75-2.1-6.69-4.92H1.3v3.11A12 12 0 0 0 12 24Z"/>' +
+    '<path fill="#FBBC05" d="M5.31 14.31A7.2 7.2 0 0 1 4.93 12c0-.8.14-1.58.38-2.31V6.58H1.3A12 12 0 0 0 0 12c0 1.94.46 3.77 1.3 5.42l4.01-3.11Z"/>' +
+    '<path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.6 1.8l3.44-3.44A11.94 11.94 0 0 0 12 0 12 12 0 0 0 1.3 6.58l4.01 3.11C6.25 6.87 8.89 4.77 12 4.77Z"/>';
+  return svg;
+}
+
 export function icone(nome: NomeIcone, tamanho = 18): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({

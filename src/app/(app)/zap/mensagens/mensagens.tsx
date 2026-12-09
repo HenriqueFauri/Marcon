@@ -288,7 +288,7 @@ export function EditorMensagem({
 
         <Grupo className="lg:col-start-1">
           <Field label="Atalho">
-            <div className="flex items-center gap-1 rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15">
+            <div className="flex items-center gap-1 rounded-xl border border-transparent bg-fill pl-3.5 transition focus-within:border-brand focus-within:bg-surface focus-within:ring-4 focus-within:ring-brand/15">
               <span className="text-[15px] text-ink-muted" aria-hidden="true">
                 /
               </span>
@@ -302,7 +302,7 @@ export function EditorMensagem({
                 autoCorrect="off"
                 spellCheck={false}
                 aria-label="Atalho"
-                className={`${inputClass} pl-0 focus:ring-0`}
+                className="w-full min-w-0 border-0 bg-transparent py-2.5 pr-3.5 text-[15px] text-ink outline-none placeholder:text-ink-muted"
               />
             </div>
           </Field>

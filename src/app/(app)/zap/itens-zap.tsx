@@ -106,6 +106,7 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
             </Quadro>
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] text-ink">Mensagem</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">Texto pronto com atalho e dados da loja</span>
             </span>
           </button>
           <button
@@ -118,6 +119,7 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
             </Quadro>
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] text-ink">Arquivo</span>
+              <span className="block text-[13px] leading-snug text-ink-muted">Foto, vídeo, áudio ou documento (PDF, Word, Excel)</span>
             </span>
           </button>
         </Grupo>
