@@ -327,6 +327,8 @@ export async function enviarAudioDeVoz(
   aoPerderSessao?: (erro: string) => void,
   // duração já escrita ("0:24"), para a confirmação
   duracao = "",
+  // na barra e na paleta "/", o áudio sempre abre a barra de confirmação (.pend)
+  sempre = false,
 ): Promise<boolean> {
   if (vozOcupada) {
     avisar("Termine o áudio anterior primeiro.", true);
@@ -363,8 +365,8 @@ export async function enviarAudioDeVoz(
     rotulo("Preparando...");
     // sem pergunta, o destino é a conversa aberta NO CLIQUE: guarda agora e confere de novo antes de
     // mandar (a conversão leva segundos; trocar de conversa no meio não pode mudar o destino)
-    const ajustes = await lerAjustes();
-    const perguntar = ajustes.perguntarAudio;
+    const ajustes = sempre ? null : await lerAjustes();
+    const perguntar = sempre || ajustes!.perguntarAudio;
     let doClique: { id: string; nome: string } | null = null;
     if (!perguntar) {
       const c0 = await pedir<{ id: string; nome: string }>({ tipo: "conversaAberta" });

@@ -109,7 +109,7 @@ function chip(f: FavoritoDaBarra, posicao: number) {
       return;
     }
     if (f.tipo === "audio") {
-      await enviarAudioDeVoz(f.titulo, () => bytesDaMidia(f.id), b, undefined, duracaoDe(f.duracao));
+      await enviarAudioDeVoz(f.titulo, () => bytesDaMidia(f.id), b, undefined, duracaoDe(f.duracao), true);
       return;
     }
     await anexarComBotao({ tipo: "anexarMidia", id: f.id }, b);
@@ -193,7 +193,7 @@ ouvirAjustes(comAjustes);
 // paleta "/": o arquivo ou o áudio escolhido sai daqui, como no clique no chip
 function agir(r: Extract<AvisoDaAba, { tipo: "agirNaAba" }>) {
   const botao = h("button", { type: "button" }, r.titulo);
-  if (r.acao === "voz") void enviarAudioDeVoz(r.titulo, () => bytesDaMidia(r.id), botao, undefined, r.duracao);
+  if (r.acao === "voz") void enviarAudioDeVoz(r.titulo, () => bytesDaMidia(r.id), botao, undefined, r.duracao, true);
   else void anexarComBotao({ tipo: "anexarMidia", id: r.id }, botao);
 }
 
