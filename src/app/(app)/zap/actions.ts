@@ -27,11 +27,10 @@ import {
   idsParaOrdenar,
   proximaOrdem,
 } from "@/lib/respostas";
-import { LIMITE_PASSOS, LIMITE_SEQUENCIAS, LIMITE_TITULO_SEQUENCIA, conferirPasso, conferirTituloSequencia } from "@/lib/sequencias";
 
-// Área WhatsApp (/zap): mensagens (respostas prontas), arquivos (áudio, foto, vídeo e documento) e
-// sequências. Toda action confere o login; a RLS e os gatilhos das migrations 0073, 0074, 0076 e 0077
-// conferem de novo posse, tamanho e limites.
+// Área WhatsApp (/zap): mensagens (respostas prontas) e arquivos (áudio, foto, vídeo e documento).
+// Toda action confere o login; a RLS e os gatilhos das migrations 0073, 0074 e 0077 conferem de novo
+// posse, tamanho e limites. Sequências saíram da tela na 0.8.1; as tabelas ficam no banco.
 
 function atualizar() {
   revalidatePath("/zap", "layout");
@@ -47,7 +46,7 @@ async function usuario() {
 }
 
 // nomes que a conta já usa (RLS: só os do dono), para a cópia ganhar um número livre
-async function titulosDaConta(supabase: Awaited<ReturnType<typeof createClient>>, tabela: "respostas_prontas" | "midias" | "sequencias"): Promise<string[]> {
+async function titulosDaConta(supabase: Awaited<ReturnType<typeof createClient>>, tabela: "respostas_prontas" | "midias"): Promise<string[]> {
   const { data } = await supabase.from(tabela).select("titulo").limit(500);
   return (data ?? []).map((x) => String(x.titulo ?? ""));
 }
@@ -62,7 +61,7 @@ function favoritoDo(formData: FormData): boolean {
 // ---------------------------------------------------------------------------------------------
 // Favorito (coração nas listas e no editor)
 
-const TABELAS = { mensagem: "respostas_prontas", midia: "midias", sequencia: "sequencias" } as const;
+const TABELAS = { mensagem: "respostas_prontas", midia: "midias" } as const;
 
 export async function marcarFavorito(qual: keyof typeof TABELAS, id: string, favorito: boolean): Promise<ActionResult> {
   try {
@@ -366,227 +365,3 @@ export async function descartarEnvio(path: string): Promise<ActionResult> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sequências
-
-// cria (sem id) ou edita nome e favorito (com id). O banco repete o tamanho e o limite de 50 por conta.
-export async function salvarSequencia(formData: FormData): Promise<ActionResult> {
-  try {
-    const id = texto(formData, "id");
-    const conferido = conferirTituloSequencia(formData.get("titulo"));
-    if (!conferido.ok) return { ok: false, error: conferido.erro };
-    if (id && !ehUuid(id)) return { ok: false, error: "Sequência não encontrada." };
-    const { supabase, user } = await usuario();
-    if (!user) return SEM_SESSAO;
-    const dados = { titulo: conferido.titulo, favorito: favoritoDo(formData) };
-
-    if (id) {
-      const { data, error } = await supabase.from("sequencias").update(dados).eq("id", id).select("id");
-      if (error) return falha(error);
-      if (!data || data.length === 0) return { ok: false, error: "Sequência não encontrada." };
-      atualizar();
-      return { ok: true, message: "Sequência salva.", id };
-    }
-
-    const { data: ultima } = await supabase.from("sequencias").select("ordem").order("ordem", { ascending: false }).limit(1).maybeSingle();
-    const { data, error } = await supabase
-      .from("sequencias")
-      .insert({ ...dados, owner_id: user.id, ordem: proximaOrdem(ultima?.ordem as number | undefined) })
-      .select("id")
-      .single();
-    if (error) return falha(error);
-    atualizar();
-    return { ok: true, message: "Sequência criada. Agora os passos.", id: data.id as string };
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-// cópia com os mesmos passos, na mesma ordem (aponta para as mesmas mensagens e arquivos)
-export async function duplicarSequencia(id: string): Promise<ActionResult> {
-  try {
-    if (!ehUuid(id)) return { ok: false, error: "Sequência não encontrada." };
-    const { supabase, user } = await usuario();
-    if (!user) return SEM_SESSAO;
-    const [{ data: original }, { data: passos }, { data: ultima }] = await Promise.all([
-      supabase.from("sequencias").select("titulo").eq("id", id).maybeSingle(),
-      supabase.from("sequencia_passos").select("ordem, texto, resposta_id, midia_id").eq("sequencia_id", id).order("ordem").order("created_at"),
-      supabase.from("sequencias").select("ordem").order("ordem", { ascending: false }).limit(1).maybeSingle(),
-    ]);
-    if (!original) return { ok: false, error: "Sequência não encontrada." };
-    const { data: nova, error } = await supabase
-      .from("sequencias")
-      .insert({ owner_id: user.id, titulo: nomeDaCopia(original.titulo as string, LIMITE_TITULO_SEQUENCIA, await titulosDaConta(supabase, "sequencias")), ordem: proximaOrdem(ultima?.ordem as number | undefined) })
-      .select("id")
-      .single();
-    if (error) return falha(error);
-    // passo que ficou vazio (mensagem ou arquivo apagado) não vai para a cópia: o banco recusaria
-    const copiar = (passos ?? []).filter((p) => p.texto || p.resposta_id || p.midia_id);
-    if (copiar.length > 0) {
-      const { error: erroPassos } = await supabase.from("sequencia_passos").insert(
-        copiar.map((p, i) => ({ owner_id: user.id, sequencia_id: nova.id, ordem: i, texto: p.texto, resposta_id: p.resposta_id, midia_id: p.midia_id })),
-      );
-      if (erroPassos) {
-        await supabase.from("sequencias").delete().eq("id", nova.id);
-        return falha(erroPassos);
-      }
-    }
-    atualizar();
-    return { ok: true, message: "Sequência duplicada.", id: nova.id as string };
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-export async function apagarSequencia(id: string): Promise<ActionResult> {
-  try {
-    if (!ehUuid(id)) return { ok: false, error: "Sequência não encontrada." };
-    const { supabase } = await usuario();
-    const { data, error } = await supabase.from("sequencias").delete().eq("id", id).select("id");
-    if (error) return falha(error);
-    if (!data || data.length === 0) return { ok: false, error: "Sequência não encontrada." };
-    atualizar();
-    return ok("Sequência apagada.");
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-export async function reordenarSequencias(ids: string[]): Promise<ActionResult> {
-  try {
-    if (!idsParaOrdenar(ids, LIMITE_SEQUENCIAS)) return { ok: false, error: "Não deu para mudar a ordem." };
-    const { supabase } = await usuario();
-    const { error } = await supabase.rpc("reordenar_sequencias", { p_ids: ids });
-    if (error) return falha(error);
-    atualizar();
-    return ok();
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-// Passo escolhido entre os itens salvos: uma mensagem ou um arquivo. Com passoId, troca o item do
-// passo (mantém a posição). Passo com texto e arquivo (criado antes, ou pelo painel) troca só a
-// metade escolhida (parte "texto" ou "arquivo"); o resto fica. O banco confere que a sequência, a
-// mensagem e o arquivo são da conta.
-export async function salvarPassoComItem(
-  sequenciaId: string,
-  item: { tipo: "mensagem" | "midia"; id: string },
-  passoId?: string,
-  parte: "tudo" | "texto" | "arquivo" = "tudo",
-): Promise<ActionResult> {
-  try {
-    if (!ehUuid(sequenciaId)) return { ok: false, error: "Sequência não encontrada." };
-    if (passoId && !ehUuid(passoId)) return { ok: false, error: "Passo não encontrado." };
-    if (parte !== "tudo" && parte !== "texto" && parte !== "arquivo") return { ok: false, error: "Passo não encontrado." };
-    if ((parte === "texto" && item?.tipo !== "mensagem") || (parte === "arquivo" && item?.tipo !== "midia")) {
-      return { ok: false, error: "Escolha o item do mesmo tipo." };
-    }
-    const conferido = conferirPasso(
-      item?.tipo === "mensagem"
-        ? { fonte: "resposta", texto: "", respostaId: item.id, midiaId: "" }
-        : { fonte: "nenhum", texto: "", respostaId: "", midiaId: item?.id },
-    );
-    if (!conferido.ok) return { ok: false, error: conferido.erro };
-    const { supabase, user } = await usuario();
-    if (!user) return SEM_SESSAO;
-
-    if (passoId) {
-      const mudancas =
-        parte === "texto"
-          ? { resposta_id: conferido.dados.resposta_id, texto: null }
-          : parte === "arquivo"
-            ? { midia_id: conferido.dados.midia_id }
-            : conferido.dados;
-      const { data, error } = await supabase.from("sequencia_passos").update(mudancas).eq("id", passoId).eq("sequencia_id", sequenciaId).select("id");
-      if (error) return falha(error);
-      if (!data || data.length === 0) return { ok: false, error: "Passo não encontrado." };
-      atualizar();
-      return ok("Passo trocado.");
-    }
-
-    const { data: ultimo } = await supabase
-      .from("sequencia_passos")
-      .select("ordem")
-      .eq("sequencia_id", sequenciaId)
-      .order("ordem", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    const { error } = await supabase
-      .from("sequencia_passos")
-      .insert({ ...conferido.dados, sequencia_id: sequenciaId, owner_id: user.id, ordem: proximaOrdem(ultimo?.ordem as number | undefined) });
-    if (error) return falha(error);
-    atualizar();
-    return ok("Passo adicionado.");
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-// Passo com texto próprio (Z10): ao editar o texto, grava texto, zera resposta_id e mantém midia_id.
-export async function salvarPassoComTexto(sequenciaId: string, textoBruto: string, passoId?: string): Promise<ActionResult> {
-  try {
-    if (!ehUuid(sequenciaId)) return { ok: false, error: "Sequência não encontrada." };
-    if (passoId && !ehUuid(passoId)) return { ok: false, error: "Passo não encontrado." };
-    const conferido = conferirPasso({ fonte: "escrever", texto: textoBruto, respostaId: "", midiaId: "" });
-    if (!conferido.ok) return { ok: false, error: conferido.erro };
-    const { supabase, user } = await usuario();
-    if (!user) return SEM_SESSAO;
-
-    if (passoId) {
-      const { data, error } = await supabase
-        .from("sequencia_passos")
-        .update({ texto: conferido.dados.texto, resposta_id: null })
-        .eq("id", passoId)
-        .eq("sequencia_id", sequenciaId)
-        .select("id");
-      if (error) return falha(error);
-      if (!data || data.length === 0) return { ok: false, error: "Passo não encontrado." };
-      atualizar();
-      return ok("Passo salvo.");
-    }
-
-    const { data: ultimo } = await supabase
-      .from("sequencia_passos")
-      .select("ordem")
-      .eq("sequencia_id", sequenciaId)
-      .order("ordem", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    const { error } = await supabase
-      .from("sequencia_passos")
-      .insert({ ...conferido.dados, sequencia_id: sequenciaId, owner_id: user.id, ordem: proximaOrdem(ultimo?.ordem as number | undefined) });
-    if (error) return falha(error);
-    atualizar();
-    return ok("Passo adicionado.");
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-export async function apagarPasso(id: string): Promise<ActionResult> {
-  try {
-    if (!ehUuid(id)) return { ok: false, error: "Passo não encontrado." };
-    const { supabase } = await usuario();
-    const { data, error } = await supabase.from("sequencia_passos").delete().eq("id", id).select("id");
-    if (error) return falha(error);
-    if (!data || data.length === 0) return { ok: false, error: "Passo não encontrado." };
-    atualizar();
-    return ok("Passo apagado.");
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-export async function reordenarPassos(sequenciaId: string, ids: string[]): Promise<ActionResult> {
-  try {
-    if (!ehUuid(sequenciaId) || !idsParaOrdenar(ids, LIMITE_PASSOS)) return { ok: false, error: "Não deu para mudar a ordem." };
-    const { supabase } = await usuario();
-    const { error } = await supabase.rpc("reordenar_passos_sequencia", { p_sequencia: sequenciaId, p_ids: ids });
-    if (error) return falha(error);
-    atualizar();
-    return ok();
-  } catch (e) {
-    return falha(e);
-  }
-}

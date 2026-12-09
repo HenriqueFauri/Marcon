@@ -111,7 +111,6 @@ const marca = `z${Date.now().toString(36)}`;
 const respostas: string[] = [];
 const midias: string[] = [];
 const caminhos: string[] = [];
-const sequencias: string[] = [];
 let donoA = "";
 let ordemOriginal: string[] = [];
 
@@ -193,47 +192,6 @@ try {
     assert.equal((await acoes.duplicarMidia(audio)).ok, false);
   });
 
-  await caso("trocar o item do passo: cada metade sem perder a outra", async () => {
-    como(A);
-    const s = await acoes.salvarSequencia(fd({ titulo: `Troca ${marca}` }));
-    assert.ok(s.ok);
-    sequencias.push(s.id);
-    // passo antigo com texto escrito e arquivo (como os feitos no painel)
-    const { data: passo } = await A.from("sequencia_passos").insert({ sequencia_id: s.id, texto: "Segue o áudio", midia_id: audio }).select("id").single();
-    const id = passo!.id as string;
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "midia", id: audio2 }, id, "arquivo")).ok);
-    let { data } = await A.from("sequencia_passos").select("texto, resposta_id, midia_id").eq("id", id).single();
-    assert.deepEqual(data, { texto: "Segue o áudio", resposta_id: null, midia_id: audio2 });
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "mensagem", id: respostas[0] }, id, "texto")).ok);
-    ({ data } = await A.from("sequencia_passos").select("texto, resposta_id, midia_id").eq("id", id).single());
-    assert.deepEqual(data, { texto: null, resposta_id: respostas[0], midia_id: audio2 });
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "midia", id: audio }, id, "tudo")).ok);
-    ({ data } = await A.from("sequencia_passos").select("texto, resposta_id, midia_id").eq("id", id).single());
-    assert.deepEqual(data, { texto: null, resposta_id: null, midia_id: audio });
-    assert.equal((await acoes.salvarPassoComItem(s.id, { tipo: "midia", id: audio }, id, "texto")).ok, false);
-    como(B);
-    assert.equal((await acoes.salvarPassoComItem(s.id, { tipo: "midia", id: audio2 }, id, "arquivo")).ok, false);
-  });
-
-  await caso("duplicar sequência: passos na mesma ordem, o vazio fica de fora", async () => {
-    como(A);
-    const s = await acoes.salvarSequencia(fd({ titulo: `DupSeq ${marca}` }));
-    sequencias.push(s.id);
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "mensagem", id: respostas[0] })).ok);
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "midia", id: audio2 })).ok);
-    assert.ok((await acoes.salvarPassoComItem(s.id, { tipo: "mensagem", id: respostas[1] })).ok);
-    // o terceiro passo fica vazio: a mensagem dele é apagada
-    assert.ok((await acoes.apagarResposta(respostas[1])).ok);
-    const d = await acoes.duplicarSequencia(s.id);
-    assert.ok(d.ok, d.error);
-    sequencias.push(d.id);
-    const { data } = await A.from("sequencia_passos").select("resposta_id, midia_id, ordem").eq("sequencia_id", d.id).order("ordem");
-    assert.deepEqual(data, [
-      { resposta_id: respostas[0], midia_id: null, ordem: 0 },
-      { resposta_id: null, midia_id: audio2, ordem: 1 },
-    ]);
-  });
-
   await caso("descartarEnvio: tira o órfão, deixa o registrado e não mexe no de B", async () => {
     como(A);
     const orfao = await subirAudio(A, donoA);
@@ -253,9 +211,10 @@ try {
     assert.equal(await destino(() => paginas.respostas.default(sp({}))), "/zap/mensagens");
     assert.equal(await destino(() => paginas.respostas.default(sp({ nova: "1" }))), "/zap/mensagens?novo=1");
     assert.equal(await destino(() => paginas.respostas.default(sp({ editar: respostas[0] }))), `/zap/mensagens?editar=${respostas[0]}`);
-    assert.equal(await destino(() => paginas.sequencias.default(sp({}))), "/zap/sequencias");
-    assert.equal(await destino(() => paginas.sequencias.default(sp({ nova: "1" }))), "/zap/sequencias?novo=1");
-    assert.equal(await destino(() => paginas.sequencias.default(sp({ editar: sequencias[0] }))), `/zap/sequencias?id=${sequencias[0]}`);
+    // Sequências saíram na 0.8.1: link velho e favorito do navegador vão para /zap
+    assert.equal(await destino(() => paginas.sequencias.default(sp({}))), "/zap");
+    assert.equal(await destino(() => paginas.sequencias.default(sp({ nova: "1" }))), "/zap");
+    assert.equal(await destino(() => paginas.sequencias.default(sp({ editar: respostas[0] }))), "/zap");
     assert.equal(await destino(() => paginas.midias.default(sp({}))), "/zap");
     assert.equal(await destino(() => paginas.midias.default(sp({ tipo: "pdfs" }))), "/zap/documentos");
     assert.equal(await destino(() => paginas.midias.default(sp({ tipo: "audios" }))), "/zap/audios");
@@ -265,7 +224,6 @@ try {
     assert.equal(await destino(() => paginas.midias.default(sp({ editar: audio }))), "/zap");
   });
 } finally {
-  for (const id of sequencias) await admin.from("sequencias").delete().eq("id", id);
   for (const id of midias) await admin.from("midias").delete().eq("id", id);
   if (caminhos.length) await admin.storage.from("midias").remove(caminhos);
   for (const id of respostas) await admin.from("respostas_prontas").delete().eq("id", id);

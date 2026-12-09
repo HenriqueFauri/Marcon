@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ERRO_ATALHO_REPETIDO, atalhoRepetido, conferirResposta, ehUuid, idsParaOrdenar, proximaOrdem } from "../src/respostas.ts";
-import { conferirPasso, conferirTituloSequencia, fonteDoPasso } from "../src/sequencias.ts";
 import { ERRO_BIBLIOTECA_CHEIA, conferirTituloMidia, erroDaMidiaNoBanco } from "../src/midias.ts";
 
 const U = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -46,40 +45,6 @@ test("ehUuid, idsParaOrdenar e proximaOrdem", () => {
   assert.equal(proximaOrdem(null), 0);
   assert.equal(proximaOrdem(4), 5);
   assert.equal(proximaOrdem(10000), 10000);
-});
-
-test("conferirTituloSequencia", () => {
-  assert.deepEqual(conferirTituloSequencia("  Primeiro   contato "), { ok: true, titulo: "Primeiro contato" });
-  assert.equal(conferirTituloSequencia("").ok, false);
-  assert.equal(conferirTituloSequencia("a".repeat(61)).ok, false);
-});
-
-test("conferirPasso: escrever, resposta ou só arquivo", () => {
-  assert.deepEqual(conferirPasso({ fonte: "escrever", texto: " Oi {negocio} ", respostaId: U, midiaId: "" }), {
-    ok: true,
-    dados: { texto: "Oi {negocio}", resposta_id: null, midia_id: null },
-  });
-  assert.deepEqual(conferirPasso({ fonte: "resposta", texto: "ignorado", respostaId: U, midiaId: U2 }), {
-    ok: true,
-    dados: { texto: null, resposta_id: U, midia_id: U2 },
-  });
-  assert.deepEqual(conferirPasso({ fonte: "nenhum", texto: "", respostaId: "", midiaId: U2 }), {
-    ok: true,
-    dados: { texto: null, resposta_id: null, midia_id: U2 },
-  });
-  assert.equal(conferirPasso({ fonte: "nenhum", texto: "", respostaId: "", midiaId: "" }).ok, false);
-  assert.equal(conferirPasso({ fonte: "escrever", texto: "  ", respostaId: "", midiaId: "" }).ok, false);
-  assert.equal(conferirPasso({ fonte: "escrever", texto: "a".repeat(2001), respostaId: "", midiaId: "" }).ok, false);
-  assert.equal(conferirPasso({ fonte: "resposta", texto: "", respostaId: "r1", midiaId: "" }).ok, false);
-  assert.equal(conferirPasso({ fonte: "escrever", texto: "a", respostaId: "", midiaId: "m1" }).ok, false);
-  assert.equal(conferirPasso({ fonte: "outra", texto: "a", respostaId: "", midiaId: "" }).ok, false);
-});
-
-test("fonteDoPasso abre o editor no lugar certo", () => {
-  assert.equal(fonteDoPasso({ texto: null, resposta_id: U }), "resposta");
-  assert.equal(fonteDoPasso({ texto: "Oi", resposta_id: null }), "escrever");
-  assert.equal(fonteDoPasso({ texto: "  ", resposta_id: null }), "nenhum");
-  assert.equal(fonteDoPasso({ texto: null, resposta_id: null }), "nenhum");
 });
 
 test("conferirTituloMidia e mensagens do banco da biblioteca", () => {

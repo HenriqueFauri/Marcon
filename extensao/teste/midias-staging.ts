@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { arquivoDaFoto, arquivoDaMidia, fotosDoProduto, listarMidias, salvarGravacao, urlDaMidia } from "../src/midias-db.ts";
+import { arquivoDaFoto, arquivoDaMidia, fotosDoProduto, listarMidias, salvarGravacao } from "../src/midias-db.ts";
 import { carregarRespostas } from "../src/respostas-db.ts";
 import { deBase64, paraBase64 } from "../src/base64.ts";
 
@@ -92,7 +92,7 @@ try {
     assert.deepEqual(deBase64(r.dados.base64), bytesPdf);
   });
 
-  await caso("extensão: grava áudio na biblioteca e acha a URL para ouvir", async () => {
+  await caso("extensão: grava áudio na biblioteca e baixa os bytes com o mime para ouvir", async () => {
     const audio = new Uint8Array(4000).fill(7);
     const r = await salvarGravacao(A, { base64: paraBase64(audio), ext: "m4a", titulo: "Áudio de teste", duracao: 3.4 });
     assert.ok(r.ok, r.ok ? "" : r.erro);
@@ -101,8 +101,8 @@ try {
     assert.equal(r.dados.duracao, 3);
     assert.equal(r.dados.mime, "audio/mp4");
     assert.equal(Number(r.dados.tamanho), 4000);
-    const u = await urlDaMidia(A, r.dados.id);
-    assert.ok(u.ok && u.dados.includes("/midias/"));
+    const u = await arquivoDaMidia(A, r.dados.id);
+    assert.ok(u.ok && u.dados.mime === "audio/mp4");
   });
 
   await caso("resposta pronta mostra a mídia ligada", async () => {

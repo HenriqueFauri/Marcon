@@ -13,7 +13,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--canvas); color: var(--ink); }
 body {
-  font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Geist", system-ui, sans-serif;
+  font: 15px/1.35 "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 /* Barra de rolagem fina (Windows): 6px, sem trilho. Sem scrollbar-width aqui: no Chrome ele anula estas regras. */
@@ -55,7 +55,7 @@ body.recolhido .trilho-nav { border-left: 0; }
 .marca-negocio { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .marca-dono { margin: 0; font-size: 12px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .selo { flex: none; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--fill); color: var(--ink-muted); }
-/* Botão só de ícone (fechar a barra, parar a sequência): redondo, sem borda, como o btnIcon do app */
+/* Botão só de ícone (fechar a barra): redondo, sem borda, como o btnIcon do app */
 .btn-icone { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink-muted); cursor: pointer; }
 .btn-icone:hover { background: var(--fill); color: var(--ink); }
 .btn-icone:disabled { opacity: 0.5; cursor: default; }
@@ -185,18 +185,10 @@ body.recolhido .trilho-nav { border-left: 0; }
 .previa { font-size: 13px; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 a.btn { text-decoration: none; box-sizing: border-box; }
 
-/* Sequências (no topo da aba Respostas) */
+/* Linhas de fluxo */
 .linha-seq { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
-.cartao.tocador > * + * { border-top: 0; }
 .acoes-fluxo { display: flex; align-items: center; gap: 6px; }
 .linha-seq .btn-pequeno:disabled { opacity: 0.5; cursor: default; }
-.tocador { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
-.tocador .vazio { padding: 8px 0 0; }
-.passo-atual { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.acoes-seq .btn { width: 100%; }
-.texto-passo { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
-.tocador .acoes { margin-top: 0; }
-.tocador .btn-pequeno:disabled { opacity: 0.45; cursor: default; }
 
 /* Fotos do produto e mídia */
 .bloco-fotos { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
@@ -257,6 +249,8 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .linha-seletor > input.seletor[type="date"] { width: auto; font-size: 13.5px; padding: 6px 0; }
 .sugestao { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; border-top: 0.5px solid var(--line); background: transparent; color: var(--ink); font: inherit; padding: 10px 16px; cursor: pointer; text-align: left; }
 .sugestao:hover { background: var(--fill); }
+.sugestoes-cliente { margin-top: 8px; }
+.sugestoes-cliente > .sugestao:first-child { border-top: 0; }
 .linha-resumo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; font-size: 15px; }
 .linha-resumo.destaque { font-weight: 600; font-size: 16px; }
 /* Vidro (o .glass do app): rodapé fixo do Vender */
@@ -328,9 +322,6 @@ body.corpo-barra #app { min-height: 0; height: 100%; padding: 0; gap: 0; }
 .chip-imagem svg, .chip-video svg { color: var(--danger); }
 .chip-documento svg { color: var(--ink-2); }
 .chip-fluxo svg { color: var(--info); }
-.chip-sequencia svg { color: var(--brand-text); }
-.seq-info { flex: 1; min-width: 0; padding: 0 8px; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seq-acao { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .barra-vazia { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .esconder-barra { width: 30px; height: 30px; flex: none; }
 .corpo-barra .confirmar-fundo { align-items: flex-end; padding: 8px; background: transparent; }
@@ -365,7 +356,6 @@ body.com-trilho .linha-seq > .info { flex: 1 1 160px; }
 .capa.tipo-audio { background: var(--positive-tint); color: var(--positive); }
 .capa.tipo-video, .capa.tipo-imagem { background: var(--danger-tint); color: var(--danger); }
 .capa.tipo-documento { background: var(--fill); color: var(--ink-2); }
-.capa.tipo-sequencia { background: var(--brand-tint); color: var(--brand-text); }
 
 /* Ajustes (menu da conta) */
 .ajustes-tela { display: flex; flex-direction: column; gap: 16px; }

@@ -2,24 +2,17 @@
 // que o service worker chama: src/gestao-db.ts e src/midias-db.ts).
 // Uso (na pasta extensao): node teste/gestao-staging.ts <caminho do .env.staging>
 // Conta A = conta de teste do seed. Conta B = criada aqui pela chave de serviço do Staging e apagada no
-// fim. Confere: A cria, edita, reordena e apaga resposta, arquivo (sobe do "computador"), sequência e
-// passos; o atalho repetido e o passo vazio são recusados; o painel carrega tudo na ordem; B não edita,
-// não apaga, não liga e não põe passo no que é de A; anon nada. Apaga o que criou.
+// fim. Confere: A cria, edita, reordena e apaga resposta e arquivo (sobe do "computador"); o atalho repetido é recusado;
+// o painel carrega tudo na ordem; B não edita, não apaga e não liga o que é de A; anon nada. Apaga o que criou.
 // Não imprime e-mail, senha nem chave. Recusa rodar fora do Staging.
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  apagarPasso,
   apagarResposta,
-  apagarSequencia,
-  reordenarPassos,
   reordenarRespostas,
-  reordenarSequencias,
-  salvarPasso,
   salvarResposta,
-  salvarSequencia,
 } from "../src/gestao-db.ts";
 import { apagarMidia, ligarMidia, salvarMidia, subirMidia } from "../src/midias-db.ts";
 import { carregarRespostas } from "../src/respostas-db.ts";
@@ -75,9 +68,6 @@ let resposta1 = "";
 let resposta2 = "";
 let midia = "";
 let pathMidia = "";
-let seq1 = "";
-let seq2 = "";
-const passos: string[] = [];
 let ordemOriginal: string[] = [];
 
 try {
@@ -134,70 +124,27 @@ try {
     assert.equal(xls.ok, false);
   });
 
-  await caso("A cria sequência e passos, edita, reordena; passo vazio é recusado", async () => {
-    const s1 = await salvarSequencia(A, { titulo: `Seq ${marca} um` });
-    const s2 = await salvarSequencia(A, { titulo: `Seq ${marca} dois` });
-    assert.ok(s1.ok && s2.ok);
-    seq1 = s1.ok ? s1.dados.id : "";
-    seq2 = s2.ok ? s2.dados.id : "";
-    assert.ok((await salvarSequencia(A, { id: seq1, titulo: `Seq ${marca} um renomeada` })).ok);
-    const p1 = await salvarPasso(A, { sequenciaId: seq1, fonte: "escrever", texto: "Oi {negocio}", respostaId: "", midiaId: "" });
-    const p2 = await salvarPasso(A, { sequenciaId: seq1, fonte: "resposta", texto: "", respostaId: resposta1, midiaId: midia });
-    const p3 = await salvarPasso(A, { sequenciaId: seq1, fonte: "nenhum", texto: "", respostaId: "", midiaId: midia });
-    for (const p of [p1, p2, p3]) {
-      assert.ok(p.ok, !p.ok ? p.erro : "");
-      if (p.ok) passos.push(p.dados.id);
-    }
-    assert.equal((await salvarPasso(A, { sequenciaId: seq1, fonte: "nenhum", texto: "", respostaId: "", midiaId: "" })).ok, false);
-    assert.ok((await salvarPasso(A, { id: passos[0], sequenciaId: seq1, fonte: "escrever", texto: "Oi editado", respostaId: "", midiaId: "" })).ok);
-    assert.ok((await reordenarPassos(A, seq1, [passos[2], passos[0], passos[1]])).ok);
-    const { data } = await A.from("sequencia_passos").select("id, texto").eq("sequencia_id", seq1).order("ordem");
-    assert.deepEqual((data ?? []).map((x) => x.id), [passos[2], passos[0], passos[1]]);
-    assert.equal(data?.[1].texto, "Oi editado");
-    const { data: todas } = await A.from("sequencias").select("id").order("ordem").order("created_at");
-    const ids = (todas ?? []).map((x) => x.id as string);
-    const trocada = [seq2, seq1, ...ids.filter((x) => x !== seq1 && x !== seq2)];
-    assert.ok((await reordenarSequencias(A, trocada)).ok);
-  });
-
   await caso("o painel carrega o que foi criado, na ordem", async () => {
     const r = await carregarRespostas(A, BASE);
     assert.ok(r.ok);
     if (!r.ok) return;
     assert.equal(r.dados.respostas[0].id, resposta2);
     assert.ok(r.dados.midias?.some((m) => m.id === midia && m.resposta_id === resposta2));
-    const doTeste = (r.dados.sequencias ?? []).filter((s) => s.id === seq1 || s.id === seq2).map((s) => s.id);
-    assert.deepEqual(doTeste, [seq2, seq1]);
-    assert.deepEqual((r.dados.passos ?? []).filter((p) => p.sequencia_id === seq1).map((p) => p.id), [passos[2], passos[0], passos[1]]);
   });
 
-  await caso("B não edita, não apaga, não liga e não põe passo no que é de A", async () => {
+  await caso("B não edita, não apaga e não liga o que é de A", async () => {
     const e1 = await salvarResposta(B, { id: resposta1, titulo: "Invadida", texto: "x", atalho: "" });
     assert.equal(e1.ok, false);
     assert.equal((await apagarResposta(B, resposta1)).ok, false);
     assert.equal((await salvarMidia(B, midia, "Invadido", null)).ok, false);
     assert.equal((await ligarMidia(B, midia, null)).ok, false);
     assert.equal((await apagarMidia(B, midia)).ok, false);
-    assert.equal((await salvarSequencia(B, { id: seq1, titulo: "Invadida" })).ok, false);
-    assert.equal((await apagarSequencia(B, seq1)).ok, false);
-    assert.equal((await apagarPasso(B, passos[0])).ok, false);
-    // passo de B dentro da sequência de A, ou passo de B apontando para a resposta de A: o banco recusa
-    assert.equal((await salvarPasso(B, { sequenciaId: seq1, fonte: "escrever", texto: "x", respostaId: "", midiaId: "" })).ok, false);
-    const sB = await salvarSequencia(B, { titulo: "Seq da B" });
-    assert.ok(sB.ok);
-    if (sB.ok) {
-      assert.equal((await salvarPasso(B, { sequenciaId: sB.dados.id, fonte: "resposta", texto: "", respostaId: resposta1, midiaId: "" })).ok, false);
-      assert.equal((await salvarPasso(B, { sequenciaId: sB.dados.id, fonte: "nenhum", texto: "", respostaId: "", midiaId: midia })).ok, false);
-    }
     // reordenar com os ids de A não muda nada de A
     await reordenarRespostas(B, [resposta1, resposta2]);
-    await reordenarPassos(B, seq1, [passos[1], passos[0], passos[2]]);
     const { data: resp } = await A.from("respostas_prontas").select("titulo").eq("id", resposta1).single();
     assert.equal(resp?.titulo, `Teste ${marca} um editada`);
     const { data: ord } = await A.from("respostas_prontas").select("id").order("ordem").order("created_at").limit(2);
     assert.deepEqual((ord ?? []).map((x) => x.id), [resposta2, resposta1]);
-    const { data: ps } = await A.from("sequencia_passos").select("id").eq("sequencia_id", seq1).order("ordem");
-    assert.deepEqual((ps ?? []).map((x) => x.id), [passos[2], passos[0], passos[1]]);
     const { count } = await A.from("midias").select("id", { count: "exact", head: true }).eq("id", midia);
     assert.equal(count, 1);
   });
@@ -209,24 +156,17 @@ try {
     assert.equal((await subirMidia(anon, { base64: "JVBERi0=", nome: "a.pdf", mime: "application/pdf", duracao: null })).ok, false);
   });
 
-  await caso("A apaga pelo painel: passo, sequências, arquivo (some do Storage) e respostas", async () => {
-    assert.ok((await apagarPasso(A, passos[0])).ok);
-    assert.ok((await apagarSequencia(A, seq1)).ok);
-    assert.ok((await apagarSequencia(A, seq2)).ok);
-    const { count: restantes } = await A.from("sequencia_passos").select("id", { count: "exact", head: true }).eq("sequencia_id", seq1);
-    assert.equal(restantes, 0);
+  await caso("A apaga pelo painel: arquivo (some do Storage) e respostas", async () => {
     assert.ok((await apagarMidia(A, midia)).ok);
     const baixa = await A.storage.from(BUCKET_MIDIAS).download(pathMidia);
     assert.ok(baixa.error, "o arquivo ainda está no Storage");
     assert.ok((await apagarResposta(A, resposta1)).ok);
     assert.ok((await apagarResposta(A, resposta2)).ok);
     assert.equal((await apagarResposta(A, resposta2)).ok, false);
-    seq1 = seq2 = midia = resposta1 = resposta2 = "";
+    midia = resposta1 = resposta2 = "";
   });
 } finally {
   // limpeza do que sobrou (falha no meio)
-  if (seq1) await admin.from("sequencias").delete().eq("id", seq1);
-  if (seq2) await admin.from("sequencias").delete().eq("id", seq2);
   if (midia) {
     await admin.from("midias").delete().eq("id", midia);
     if (pathMidia) await admin.storage.from(BUCKET_MIDIAS).remove([pathMidia]);

@@ -31,7 +31,7 @@ export default async function ConfiguracoesPage() {
   ]);
 
   const whatsappLiberado = (await acessoDoAssistente(user)).usar;
-  // mensagens, arquivos e sequências da extensão do WhatsApp Web ficam na área WhatsApp (/zap), no menu
+  // mensagens e arquivos da extensão do WhatsApp Web ficam na área WhatsApp (/zap), no menu
   const { data: vinculoWhatsapp } = whatsappLiberado ? await supabase.from("whatsapp_vinculos").select("owner_id").maybeSingle() : { data: null };
 
   const meta = user?.user_metadata ?? {};

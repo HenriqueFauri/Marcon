@@ -30,7 +30,6 @@ export type Pedido =
   | { tipo: "anexarFoto"; path: string; nome: string; alvo: Alvo }
   | { tipo: "midias" }
   | { tipo: "anexarMidia"; id: string; alvo: Alvo }
-  | { tipo: "urlMidia"; id: string }
   // áudio de voz: o painel converte para OGG/Opus e manda depois de confirmar a conversa aberta
   | { tipo: "arquivoMidia"; id: string }
   | { tipo: "conversaAberta" }
@@ -41,7 +40,7 @@ export type Pedido =
   | { tipo: "conta" }
   | { tipo: "listarProdutos"; pagina: number }
   // área WhatsApp (0077): coração no painel e barra de favoritos acima da caixa do WhatsApp
-  | { tipo: "favoritar"; qual: "mensagem" | "midia" | "sequencia"; id: string; favorito: boolean }
+  | { tipo: "favoritar"; qual: "mensagem" | "midia"; id: string; favorito: boolean }
   | { tipo: "favoritos" }
   // fluxos automáticos (0079): o que o motor da aba está fazendo, histórico, parar e retomar
   | { tipo: "fluxosPainel" }

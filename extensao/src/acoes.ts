@@ -48,7 +48,7 @@ export async function inserirNaConversa(texto: string, aoPerderSessao?: (erro: s
   // Plano B automático: o texto já vai para a área de transferência.
   const copiou = await copiar(texto);
   // Facebook sem confirmação: o texto pode ter entrado. Colar por cima escreveria em dobro, então o
-  // aviso não manda colar e a sequência não avança.
+  // aviso não manda colar.
   if (r.erro === TEXTO_INCERTO) {
     avisar(copiou ? `${r.erro} Deixei o texto copiado: cole só se ele não estiver na caixa.` : r.erro, true);
     return false;
@@ -229,66 +229,6 @@ export function confirmarEnvio(nome: string, titulo: string, rascunho: boolean):
     document.addEventListener("keydown", tecla);
     cancelar.focus();
   });
-}
-
-// Confirmação ao começar uma sequência: para quem vai (WhatsApp) e quantos passos. Nada é enviado aqui:
-// confirmar só liga o avanço passo a passo. true só no clique em Começar.
-export function confirmarSequencia(titulo: string, passos: number, nome: string | null, rascunho: boolean): Promise<boolean> {
-  return new Promise((resolve) => {
-    const fundo = h("div", { class: "confirmar-fundo" });
-    // o nome da conversa fica no próprio botão: o clique começa com quem está escrito nele
-    const curto = nome === null ? null : nome.length > 40 ? `${nome.slice(0, 39)}…` : nome;
-    const comecar = h("button", { class: "btn btn-principal botao-para", type: "button" }, curto === null ? "Começar" : `Começar com ${curto}`);
-    const cancelar = h("button", { class: "btn btn-secundario", type: "button" }, "Cancelar");
-    const fechar = (ok: boolean) => {
-      fundo.remove();
-      document.removeEventListener("keydown", tecla);
-      resolve(ok);
-    };
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar(false);
-    comecar.addEventListener("click", () => fechar(true));
-    cancelar.addEventListener("click", () => fechar(false));
-    fundo.append(
-      h(
-        "div",
-        { class: "confirmar", role: "dialog", "aria-modal": "true", "aria-label": "Confirmar o começo da sequência" },
-        h("strong", {}, "Começar sequência?"),
-        h("span", { class: "detalhe" }, `${titulo} · ${passos === 1 ? "1 passo" : `${passos} passos`}`),
-        nome === null ? null : h("span", { class: "confirmar-para" }, "Para: ", h("b", {}, nome)),
-        rascunho ? h("span", { class: "confirmar-aviso" }, "Tem texto na caixa que ainda não saiu. O primeiro passo entra junto dele.") : null,
-        comecar,
-        cancelar,
-      ),
-    );
-    document.body.append(fundo);
-    document.addEventListener("keydown", tecla);
-    cancelar.focus();
-  });
-}
-
-// Pede a conversa aberta e mostra a confirmação. No Facebook não há nome (a conversa não é lida): só o
-// título e os passos. Sem conversa aberta, avisa e não começa. true quando o dono confirmou.
-export async function confirmarComecoDeSequencia(titulo: string, passos: number, aoAbrir?: { abrir: () => void; fechar: () => void }): Promise<boolean> {
-  const onde = await pedir<Onde | null>({ tipo: "destino" });
-  if (!onde.ok) {
-    avisar(onde.erro, true);
-    return false;
-  }
-  let nome: string | null = null;
-  let rascunho = false;
-  if (onde.dados !== "facebook") {
-    const c = await pedir<{ id: string; nome: string; rascunho?: boolean }>({ tipo: "conversaAberta" });
-    if (!c.ok) {
-      avisar(c.erro, true);
-      return false;
-    }
-    nome = c.dados.nome;
-    rascunho = c.dados.rascunho === true;
-  }
-  aoAbrir?.abrir();
-  const sim = await confirmarSequencia(titulo, passos, nome, rascunho);
-  aoAbrir?.fechar();
-  return sim;
 }
 
 // Confirmação ao iniciar um fluxo à mão: para quem vai e o que muda. As mensagens saem sozinhas depois
@@ -505,8 +445,14 @@ export async function enviarAudioDeVoz(
   }
 }
 
+// bytes e mime de um arquivo da biblioteca (ou a mensagem de erro)
+export async function arquivoDaMidia(id: string): Promise<{ bytes: ArrayBuffer; mime: string } | string> {
+  const r = await pedir<ArquivoAnexo>({ tipo: "arquivoMidia", id });
+  return r.ok ? { bytes: deBase64(r.dados.base64).buffer as ArrayBuffer, mime: r.dados.mime } : r.erro;
+}
+
 // bytes de um áudio da biblioteca (ou a mensagem de erro)
 export async function bytesDaMidia(id: string): Promise<ArrayBuffer | string> {
-  const r = await pedir<ArquivoAnexo>({ tipo: "arquivoMidia", id });
-  return r.ok ? deBase64(r.dados.base64).buffer : r.erro;
+  const r = await arquivoDaMidia(id);
+  return typeof r === "string" ? r : r.bytes;
 }

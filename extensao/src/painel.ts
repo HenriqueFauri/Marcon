@@ -39,23 +39,8 @@ import { icone, type NomeIcone } from "./icones.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, confirmarApagar, criarAviso, grupo, h, menuFlutuante, segmentado } from "./ui.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
 import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
-import { SEM_TEXTO, anexarComBotao, confirmarComecoDeSequencia, atualizarDestino, baixarArquivo, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
+import { SEM_TEXTO, anexarComBotao, atualizarDestino, baixarArquivo, arquivoDaMidia, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
 import { aplicarTema, avisarMudanca, CHAVE_TEMA_ABA, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
-import {
-  INICIO,
-  acaoAtual,
-  depoisDaAcao,
-  montarRoteiro,
-  pular,
-  rotuloDaAcao,
-  rotuloProgresso,
-  terminou,
-  voltar,
-  type Acao,
-  type Posicao,
-  type Roteiro,
-  type Sequencia,
-} from "./sequencias.ts";
 
 const app = document.getElementById("app")!;
 const embutido = new URLSearchParams(location.search).get("modo") === "embutido";
@@ -223,9 +208,20 @@ function telaEntrar(erroInicial?: string) {
 // ---------------------------------------------------------------------------------------------
 // Busca e resultados
 
+// Imagem com URL assinada: se a URL falhar (arquivo sumido, assinatura vencida), a imagem dá lugar à reserva
+function imagemOuIcone(src: string, reserva: () => Node, classe?: string): Node {
+  const img = h("img", { ...(classe ? { class: classe } : {}), src, alt: "", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(reserva()), { once: true });
+  return img;
+}
+
+function inicialDe(nome: string) {
+  return h("div", { class: "capa vazia", "aria-hidden": "true" }, (nome.trim()[0] ?? "?").toUpperCase());
+}
+
 function capa(p: ProdutoBusca) {
-  if (p.capa) return h("img", { class: "capa", src: p.capa, alt: "", loading: "lazy" });
-  return h("div", { class: "capa vazia", "aria-hidden": "true" }, (p.nome.trim()[0] ?? "?").toUpperCase());
+  if (p.capa) return imagemOuIcone(p.capa, () => inicialDe(p.nome), "capa");
+  return inicialDe(p.nome);
 }
 
 function rotuloEstoque(qtd: number) {
@@ -282,7 +278,7 @@ function fotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalF
     grade.replaceChildren(
       ...r.dados.map((f, i) => {
         const rotulo = `Anexar foto ${i + 1} de ${p.nome}${f.variacao ? `, ${f.variacao}` : ""}`;
-        const b = h("button", { class: "foto", type: "button", "aria-label": rotulo, title: f.variacao ?? `Foto ${i + 1}` }, h("img", { src: f.url, alt: "", loading: "lazy" }));
+        const b = h("button", { class: "foto", type: "button", "aria-label": rotulo, title: f.variacao ?? `Foto ${i + 1}` }, imagemOuIcone(f.url, () => iconeDoItem("imagem")));
         b.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: f.path, nome: p.nome }, b, perderSessao));
         return b;
       }),
@@ -372,171 +368,7 @@ function iconeLupa() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sequências (parte 4), no topo da aba Respostas. O dono escolhe uma e avança passo a passo: cada
-// clique faz UMA ação (põe o texto na caixa ou abre a prévia do anexo) e só depois que ela deu
-// certo o painel aponta para a próxima. Nada de timer, nada anda sozinho, nada é enviado.
-
-// a sequência aberta continua onde estava quando a lista recarrega (voltar ao painel, Atualizar)
-let tocando: { seqId: string; pos: Posicao } | null = null;
-
-// "Anexar PDF" vira "anexar PDF" (só a primeira letra)
-const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-
-function blocoSequencias(aoPerderSessao: (erro: string) => void, aoMudarAberta?: (aberta: boolean) => void) {
-  const el = h("div", { class: "grupo", hidden: "" });
-  let conta: RespostasDaConta | null = null;
-  let ocupado = false;
-
-  function roteiroDe(seqId: string): Roteiro | null {
-    const seq = conta?.sequencias?.find((s) => s.id === seqId);
-    if (!seq || !conta) return null;
-    const dados = conta.dados;
-    const respostas = conta.respostas.map((r) => ({ id: r.id, titulo: r.titulo, texto: r.texto }));
-    return montarRoteiro(seq, conta.passos ?? [], respostas, conta.arquivos ?? [], (t) => preencherVariaveis(t, dados));
-  }
-
-  // faz a ação do clique; devolve true se o texto entrou (ou foi copiado para o dono colar) ou a prévia abriu
-  async function fazer(a: Acao, botao: HTMLButtonElement): Promise<boolean> {
-    // copiou (sem a caixa): o dono cola com a própria mão e o painel já aponta para a ação seguinte
-    if (a.tipo === "texto") return inserirNaConversa(a.texto, aoPerderSessao);
-    // áudio: mensagem de voz direto na conversa, depois da confirmação com o nome dela
-    if (a.midia.tipo === "audio") return enviarAudioDeVoz(a.midia.titulo, () => bytesDaMidia(a.midia.id), botao, aoPerderSessao);
-    botao.textContent = "Anexando...";
-    const r = await pedirAnexo({ tipo: "anexarMidia", id: a.midia.id });
-    if (!r.ok) {
-      if (r.erro.includes("sessão")) aoPerderSessao(r.erro);
-      else avisar(r.erro, true);
-      return false;
-    }
-    if (r.dados.anexou) {
-      avisar(r.dados.mensagem);
-      return true;
-    }
-    const arquivo = r.dados.arquivo;
-    avisar(r.dados.mensagem, true, arquivo ? { rotulo: "Baixar", fazer: () => baixarArquivo(arquivo) } : undefined);
-    return false;
-  }
-
-  // sem sequência aberta, o bloco some: a lista das sequências é a lista única de itens
-  function lista() {
-    el.hidden = true;
-    el.replaceChildren();
-  }
-
-  function tocador(r: Roteiro, pos: Posicao) {
-    const fim = terminou(r, pos);
-    const acao = acaoAtual(r, pos);
-    const passo = r.passos[pos.passo];
-    const fechar = h("button", { class: "btn-pequeno neutro", type: "button" }, "Fechar");
-    fechar.addEventListener("click", () => {
-      tocando = null;
-      desenhar();
-    });
-    const voltarB = h("button", { class: "btn-pequeno neutro", type: "button" }, "Voltar");
-    voltarB.addEventListener("click", () => mover(voltar(r, pos)));
-    if (pos.passo === 0 && pos.acao === 0) voltarB.disabled = true;
-
-    let corpo: Node[];
-    if (fim || !acao || !passo) {
-      const recomecar = h("button", { class: "btn btn-principal", type: "button" }, "Recomeçar");
-      recomecar.addEventListener("click", () => mover(INICIO));
-      corpo = [h("div", { class: "vazio" }, h("strong", {}, "Fim da sequência")), h("div", { class: "acoes-seq" }, recomecar), h("div", { class: "acoes" }, voltarB, fechar)];
-    } else {
-      const principal = h("button", { class: "btn btn-principal", type: "button" }, rotuloDaAcao(acao));
-      // passo de áudio: o rótulo segue a conversa à vista (no Facebook só anexa)
-      if (acao.tipo !== "texto" && acao.midia.tipo === "audio") marcarBotaoDeAudio(principal);
-      principal.addEventListener("click", async () => {
-        // um clique, uma ação: botão travado até a ação voltar (clique duplo não insere duas vezes)
-        if (ocupado || !tocando) return;
-        ocupado = true;
-        principal.disabled = true;
-        const deu = await fazer(acao, principal);
-        ocupado = false;
-        // a lista pode ter recarregado durante o clique: avança sobre o roteiro de agora
-        const atual = deu && tocando ? roteiroDe(tocando.seqId) : null;
-        if (atual && tocando) mover(depoisDaAcao(atual, tocando.pos));
-        else desenhar();
-      });
-      const pularB = h("button", { class: "btn-pequeno neutro", type: "button" }, "Pular");
-      pularB.addEventListener("click", () => mover(pular(r, pos)));
-      const proxima = passo.acoes[pos.acao + 1];
-      const conteudo =
-        acao.tipo === "texto"
-          ? h("span", { class: "texto-passo" }, acao.texto)
-          : h("span", { class: "nome" }, `${rotuloDaMidia(acao.midia)}: ${acao.midia.titulo}`);
-      corpo = [
-        h(
-          "div",
-          { class: "passo-atual" },
-          passo.titulo ? h("span", { class: "nome" }, passo.titulo) : null,
-          conteudo,
-          proxima
-            ? h(
-                "span",
-                { class: "detalhe" },
-                `Depois: ${proxima.tipo !== "texto" && proxima.midia.tipo === "audio" ? "o áudio" : minuscula(rotuloDaAcao(proxima))}${proxima.tipo === "texto" ? "" : ` (${proxima.midia.titulo})`}`,
-              )
-            : null,
-        ),
-        h("div", { class: "acoes-seq" }, principal),
-        h("div", { class: "acoes" }, voltarB, pularB, fechar),
-      ];
-    }
-    const rodape =
-      r.pulados > 0
-        ? r.pulados === 1
-          ? "1 passo vazio ficou de fora."
-          : `${r.pulados} passos vazios ficaram de fora.`
-        : null;
-    el.hidden = false;
-    aoMudarAberta?.(true);
-    el.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, `${r.titulo} · ${rotuloProgresso(r, pos)}`),
-      h("div", { class: "cartao tocador", role: "group", "aria-label": `Sequência ${r.titulo}` }, ...corpo),
-      ...(rodape ? [h("p", { class: "grupo-rodape" }, rodape)] : []),
-    );
-  }
-
-  function mover(pos: Posicao) {
-    if (!tocando) return;
-    tocando = { ...tocando, pos };
-    desenhar();
-  }
-
-  function desenhar() {
-    if (ocupado) return;
-    if (tocando) {
-      const r = roteiroDe(tocando.seqId);
-      // a sequência foi apagada no app, ou ficou sem passos: volta à lista
-      if (!r || r.passos.length === 0) tocando = null;
-      else {
-        const pos = tocando.pos.passo > r.passos.length ? { passo: r.passos.length, acao: 0 } : tocando.pos;
-        const acoes = r.passos[pos.passo]?.acoes.length ?? 0;
-        tocando.pos = pos.acao >= acoes && pos.passo < r.passos.length ? { passo: pos.passo, acao: 0 } : pos;
-        return tocador(r, tocando.pos);
-      }
-    }
-    lista();
-    aoMudarAberta?.(false);
-  }
-
-  return {
-    el,
-    atualizar(c: RespostasDaConta) {
-      conta = c;
-      desenhar();
-    },
-    comecar(seqId: string) {
-      tocando = { seqId, pos: INICIO };
-      desenhar();
-    },
-    // passos que vão para a conversa (os vazios ficam de fora)
-    passosDe: (seqId: string) => roteiroDe(seqId)?.passos.length ?? 0,
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Itens: mensagens, áudios, fotos e vídeos, documentos e sequências numa lista só (como a área
+// Itens: mensagens, áudios, fotos e vídeos, e documentos numa lista só (como a área
 // WhatsApp do app), com busca, filtro por tipo e "Só favoritos". O coração põe o item na barra de
 // favoritos, acima da caixa do WhatsApp. Cada clique faz uma coisa só; quem envia é o dono.
 
@@ -546,7 +378,6 @@ const ICONE_TIPO: Record<TipoItem, NomeIcone> = {
   imagem: "foto",
   video: "video",
   documento: "documento",
-  sequencia: "lista",
 };
 
 function iconeDoItem(tipo: TipoItem) {
@@ -573,7 +404,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   let conta: RespostasDaConta | null = null;
   let midias: MidiaPainel[] | null = null;
   let emCurso: Promise<void> | null = null;
-  let tocandoAudio: { id: string; audio: HTMLAudioElement; botao: HTMLButtonElement } | null = null;
+  let tocandoAudio: { id: string; audio: HTMLAudioElement; botao: HTMLButtonElement; url: string } | null = null;
 
   const salvo = sessionStorage.getItem("marcon_filtro") as FiltroItem | null;
   let filtro: FiltroItem = FILTROS_ITEM.some((f) => f.valor === salvo) ? (salvo as FiltroItem) : "tudo";
@@ -612,35 +443,49 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     },
   );
 
-  const sequencias = blocoSequencias(aoPerderSessao);
-
   // ---- Ouvir um áudio aqui no painel, antes de mandar
+  // Para o que estiver tocando e libera o Blob URL. Cobre ended, error, Parar, troca de áudio e pagehide.
+  function soltarAudio() {
+    const atual = tocandoAudio;
+    if (!atual) return;
+    tocandoAudio = null;
+    atual.audio.pause();
+    URL.revokeObjectURL(atual.url);
+    atual.botao.textContent = "Ouvir";
+  }
+  window.addEventListener("pagehide", soltarAudio);
+
+  // Baixa pelo mesmo caminho do envio de voz (arquivoMidia) e toca de um Blob URL local
   async function ouvir(m: MidiaPainel, botao: HTMLButtonElement) {
     if (tocandoAudio) {
-      tocandoAudio.audio.pause();
-      tocandoAudio.botao.textContent = "Ouvir";
       const mesmo = tocandoAudio.id === m.id;
-      tocandoAudio = null;
+      soltarAudio();
       if (mesmo) return;
     }
-    const r = await pedir<string>({ tipo: "urlMidia", id: m.id });
-    if (!r.ok) return avisar(r.erro, true);
-    const audio = new Audio(r.dados);
-    tocandoAudio = { id: m.id, audio, botao };
+    botao.disabled = true;
+    botao.textContent = "Abrindo";
+    const r = await arquivoDaMidia(m.id);
+    if (typeof r === "string") {
+      botao.textContent = "Ouvir";
+      botao.disabled = false;
+      return avisar(r, true);
+    }
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: r.mime }));
+    const audio = new Audio(url);
+    tocandoAudio = { id: m.id, audio, botao, url };
+    botao.disabled = false;
     botao.textContent = "Parar";
-    audio.addEventListener("ended", () => {
-      botao.textContent = "Ouvir";
-      tocandoAudio = null;
-    });
-    audio.play().catch(() => {
-      botao.textContent = "Ouvir";
-      tocandoAudio = null;
-      avisar("Não deu para tocar o áudio aqui.", true);
+    audio.addEventListener("ended", soltarAudio);
+    audio.addEventListener("error", soltarAudio);
+    audio.play().catch((e: unknown) => {
+      console.warn("Marcon: áudio não tocou", e instanceof Error ? e.name : "erro");
+      soltarAudio();
+      avisar("Este áudio não toca no painel. Ele pode ser enviado normalmente.", true);
     });
   }
 
   // coração: muda na hora e volta se o banco recusar; a barra do WhatsApp recarrega. Vai no fim da linha de ações.
-  function coracao(qual: "mensagem" | "midia" | "sequencia", alvo: { id: string; titulo: string; favorito?: boolean }) {
+  function coracao(qual: "mensagem" | "midia", alvo: { id: string; titulo: string; favorito?: boolean }) {
     const b = h("button", { class: "coracao", type: "button" }, icone("coracao", 18));
     const pintar = () => {
       b.setAttribute("aria-pressed", String(!!alvo.favorito));
@@ -718,35 +563,10 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     );
   }
 
-  function linhaSequencia(s: Sequencia) {
-    const n = sequencias.passosDe(s.id);
-    const comecar = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Começar ${s.titulo}` }, "Começar");
-    if (n === 0) comecar.disabled = true;
-    comecar.addEventListener("click", async () => {
-      if (comecar.disabled) return;
-      comecar.disabled = true;
-      const sim = await confirmarComecoDeSequencia(s.titulo, n);
-      comecar.disabled = false;
-      if (!sim) return;
-      sequencias.comecar(s.id);
-      window.scrollTo(0, 0);
-    });
-    const acoesLinha = h("div", { class: "acoes-linha" }, comecar, coracao("sequencia", s));
-    return h(
-      "div",
-      { class: "item" },
-      iconeDoItem("sequencia"),
-      h("span", { class: "nome", title: s.titulo }, s.titulo),
-      h("div", { class: "info" }, h("span", { class: "detalhe" }, n === 0 ? "Sem passos" : n === 1 ? "1 passo" : `${n} passos`)),
-      acoesLinha,
-    );
-  }
-
   function desenhar() {
     if (!conta || !midias) return;
     const respostas = conta.respostas;
-    const seqs = conta.sequencias ?? [];
-    const itens = juntarItens(respostas, midias, seqs);
+    const itens = juntarItens(respostas, midias);
     if (itens.length === 0) {
       const gerenciarVazio = h("a", { class: "btn btn-principal", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" }, "Gerenciar no Marcon");
       lista.replaceChildren(
@@ -758,7 +578,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
             "div",
             { class: "vazio" },
             h("strong", {}, "Nada salvo ainda"),
-            "Crie mensagens, arquivos e sequências no Marcon. Eles aparecem aqui.",
+            "Crie mensagens e arquivos no Marcon. Eles aparecem aqui.",
             h("div", { style: "padding-top:12px" }, gerenciarVazio),
           ),
         ),
@@ -773,9 +593,8 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     }
     const porResposta = new Map(respostas.map((r) => [r.id, r]));
     const porMidia = new Map(midias.map((m) => [m.id, m]));
-    const porSeq = new Map(seqs.map((s) => [s.id, s]));
     const linhas = achados.map((i) =>
-      i.tipo === "mensagem" ? linhaMensagem(porResposta.get(i.id)!, conta!.dados) : i.tipo === "sequencia" ? linhaSequencia(porSeq.get(i.id)!) : linhaArquivo(porMidia.get(i.id)!),
+      i.tipo === "mensagem" ? linhaMensagem(porResposta.get(i.id)!, conta!.dados) : linhaArquivo(porMidia.get(i.id)!),
     );
     lista.replaceChildren(
       cabecaDoGrupo(achados.length === 1 ? "1 item" : `${achados.length} itens`, atualizar),
@@ -805,7 +624,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       }
       conta = r.ok ? r.dados : conta;
       midias = m.ok ? m.dados : midias;
-      if (conta) sequencias.atualizar(conta);
       desenhar();
       if (manual) avisar("Lista atualizada.");
     })().finally(() => {
@@ -827,7 +645,6 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       filtros,
     ),
     h("div", { class: "grupo" }, h("div", { class: "cartao" }, soFav)),
-    sequencias.el,
     lista,
   );
   return {
@@ -835,7 +652,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     carregar,
     focar: () => campo.focus(),
     carregou: () => conta !== null && midias !== null,
-    parar: () => tocandoAudio?.audio.pause(),
+    parar: soltarAudio,
   };
 }
 
@@ -1058,8 +875,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   }
 
   // Cliente
-  const campoCliente = h("input", { class: "campo-linha", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
-  const sugestoes = h("div", {});
+  const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
+  const sugestoes = h("div", { class: "cartao sugestoes-cliente", hidden: "" });
   const clienteRodape = h("p", { class: "grupo-rodape", hidden: "" }, "");
 
   // Resumo e rodapé; Cliente, Pagamento, Resumo e rodapé só aparecem com item no carrinho
@@ -1155,9 +972,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const linhas: Node[] = [];
     for (const p of lista) {
       const totalEst = estoqueTotal(p);
-      const miniatura = p.capa
-        ? h("img", { class: "capa", src: p.capa, alt: "", loading: "lazy" })
-        : h("div", { class: "capa vazia", "aria-hidden": "true" }, (p.nome.trim()[0] ?? "?").toUpperCase());
+      const miniatura = capa(p);
 
       if (p.variacoes.length === 0) {
         const zerado = p.estoque <= 0;
@@ -1305,9 +1120,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     });
     refletir();
 
-    const miniatura = item.foto
-      ? h("img", { class: "capa", src: item.foto, alt: "", loading: "lazy" })
-      : h("div", { class: "capa vazia", "aria-hidden": "true" }, (item.nome.trim()[0] ?? "?").toUpperCase());
+    const miniatura = item.foto ? imagemOuIcone(item.foto, () => inicialDe(item.nome), "capa") : inicialDe(item.nome);
 
     return h(
       "div",
@@ -1396,6 +1209,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const termo = campoCliente.value;
     if (clienteDaVenda.escolhido) {
       sugestoes.replaceChildren();
+      sugestoes.hidden = true;
       atualizarRodapeCliente();
       return;
     }
@@ -1421,6 +1235,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         ),
       ),
     );
+    sugestoes.hidden = lista.length === 0;
     atualizarRodapeCliente();
   }
 
@@ -1659,7 +1474,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       },
     );
     blocoPrazo.hidden = tipoPagamento !== "a_prazo";
-    grupoCliente.replaceChildren(h("h2", { class: "grupo-titulo" }, "Cliente"), h("div", { class: "cartao" }, campoCliente, sugestoes), clienteRodape);
+    grupoCliente.replaceChildren(h("h2", { class: "grupo-titulo" }, "Cliente"), campoCliente, sugestoes, clienteRodape);
     grupoPagamento.replaceChildren(
       h("h2", { class: "grupo-titulo" }, "Pagamento"),
       tipoSeg,
@@ -1707,7 +1522,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 // Mídia: biblioteca da conta (criada no app).
 
 function miniaturaMidia(m: MidiaPainel) {
-  if (m.miniatura) return h("img", { class: "capa", src: m.miniatura, alt: "", loading: "lazy" });
+  if (m.miniatura) return imagemOuIcone(m.miniatura, () => iconeDoItem(m.tipo), "capa");
   return iconeDoItem(m.tipo);
 }
 
@@ -2057,16 +1872,14 @@ function telaAjustes(aoVoltar: () => void) {
       "Mostra a conversa antes de mandar a voz.",
     );
     const barra = interruptor("Barra de favoritos no WhatsApp", a.barra, (v) => gravarAjustes({ barra: v }));
-    const seqBarra = interruptor("Sequências na barra", a.barraSequencias, (v) => gravarAjustes({ barraSequencias: v }), undefined, true);
     const fluxosBarra = interruptor("Fluxos na barra", a.barraFluxos, (v) => gravarAjustes({ barraFluxos: v }), undefined, true);
-    seqBarra.hidden = !a.barra;
     fluxosBarra.hidden = !a.barra;
     barra.querySelector("input")?.addEventListener("change", (e) => {
-      seqBarra.hidden = fluxosBarra.hidden = !(e.target as HTMLInputElement).checked;
+      fluxosBarra.hidden = !(e.target as HTMLInputElement).checked;
     });
     corpo.append(
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Áudio de voz"), h("div", { class: "cartao" }, perguntar)),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra, seqBarra, fluxosBarra)),
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Barra de favoritos"), h("div", { class: "cartao" }, barra, fluxosBarra)),
     );
   });
   return corpo;

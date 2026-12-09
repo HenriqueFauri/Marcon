@@ -50,7 +50,7 @@ export async function listarMidias(db: SupabaseClient): Promise<Resposta<MidiaPa
   const urls = new Map<string, string>();
   if (fotos.length > 0) {
     const { data: assinadas } = await db.storage.from(BUCKET_MIDIAS).createSignedUrls(fotos, 3600);
-    for (const a of assinadas ?? []) if (a.path && a.signedUrl) urls.set(a.path, a.signedUrl);
+    for (const a of assinadas ?? []) if (!a.error && a.path && a.signedUrl) urls.set(a.path, a.signedUrl);
   }
   return { ok: true, dados: lista.map((m) => ({ ...m, tamanho: Number(m.tamanho), miniatura: urls.get(m.path) ?? null })) };
 }
@@ -74,7 +74,7 @@ export async function fotosDoProduto(db: SupabaseClient, produtoId: string): Pro
   linhas.sort((a, b) => Number(a.variacao_id !== null) - Number(b.variacao_id !== null));
   if (linhas.length === 0) return { ok: true, dados: [] };
   const { data: assinadas } = await db.storage.from("produto-fotos").createSignedUrls(linhas.map((l) => l.path), 3600);
-  const urls = new Map((assinadas ?? []).map((a) => [a.path, a.signedUrl]));
+  const urls = new Map((assinadas ?? []).filter((a) => !a.error && a.path && a.signedUrl).map((a) => [a.path as string, a.signedUrl]));
   const nomeVariacao = (v: (typeof linhas)[number]["produto_variacoes"]) => (Array.isArray(v) ? v[0]?.nome_combinacao : v?.nome_combinacao) ?? null;
   return {
     ok: true,
@@ -111,15 +111,6 @@ export async function arquivoDaMidia(db: SupabaseClient, id: string): Promise<Re
   const r = await baixar(db, BUCKET_MIDIAS, data.path as string);
   if (!r) return { ok: false, erro: "Não deu para baixar o arquivo. Tente de novo." };
   return { ok: true, dados: { base64: r.base64, mime: data.mime as string, nome: data.nome_arquivo as string } };
-}
-
-// Endereço para ouvir um áudio no painel (vale 10 minutos)
-export async function urlDaMidia(db: SupabaseClient, id: string): Promise<Resposta<string>> {
-  if (!(await logado(db))) return { ok: false, erro: SEM_SESSAO };
-  const { data } = await db.from("midias").select("path").eq("id", id).maybeSingle();
-  if (!data) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
-  const { data: s } = await db.storage.from(BUCKET_MIDIAS).createSignedUrl(data.path as string, 600);
-  return s?.signedUrl ? { ok: true, dados: s.signedUrl } : { ok: false, erro: "Não deu para abrir o áudio." };
 }
 
 export interface NovaGravacao {

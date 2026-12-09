@@ -590,7 +590,7 @@ export class Motor {
     if (!e || e.estado !== "rodando" || !this.ativa(e) || this.fechado) return false;
     const rotulo = ROTULO_NO[no.tipo];
     if (!conteudo) {
-      // item apagado ou sem dado: o passo sai, como na sequência
+      // item apagado ou sem dado: o passo sai
       this.anotar(e, `${rotulo}: pulado (item não encontrado)`);
       return this.avancar(e, no);
     }
