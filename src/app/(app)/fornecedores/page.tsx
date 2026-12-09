@@ -153,9 +153,9 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/for
                   <thead className={theadClass}>
                     <tr>
                       <th className={thClass}>Nome</th>
-                      <th className={thClass}>Telefone</th>
-                      <th className={thClass}>E-mail</th>
-                      <th className={`${thClass} text-right`}>
+                      <th className={`${thClass} 2xl:w-40`}>Telefone</th>
+                      <th className={`${thClass} 2xl:w-[28%]`}>E-mail</th>
+                      <th className={`${thClass} text-right 2xl:w-32`}>
                         <span className="sr-only">Ações</span>
                       </th>
                     </tr>

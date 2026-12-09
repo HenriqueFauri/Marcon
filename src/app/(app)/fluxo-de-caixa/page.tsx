@@ -260,10 +260,10 @@ export default async function FluxoDeCaixaPage({ searchParams }: PageProps<"/flu
               <Table compacta>
                 <thead className={theadClass}>
                   <tr>
-                    <th className={thClass}>Data</th>
+                    <th className={`${thClass} 2xl:w-36`}>Data</th>
                     <th className={thClass}>Descrição</th>
-                    <th className={thClass}>Categoria</th>
-                    <th className={`${thClass} text-right`}>Valor</th>
+                    <th className={`${thClass} 2xl:w-40`}>Categoria</th>
+                    <th className={`${thClass} text-right 2xl:w-36`}>Valor</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>

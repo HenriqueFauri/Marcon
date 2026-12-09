@@ -256,10 +256,10 @@ export default async function ContasAReceberPage({ searchParams }: PageProps<"/c
             <Table compacta>
               <thead className={theadClass}>
                 <tr>
-                  <th className={thClass}>Vencimento</th>
+                  <th className={`${thClass} 2xl:w-36`}>Vencimento</th>
                   <th className={thClass}>Cliente</th>
-                  <th className={`${thClass} text-right`}>Valor</th>
-                  <th className={`${thClass} text-right`}>
+                  <th className={`${thClass} text-right 2xl:w-36`}>Valor</th>
+                  <th className={`${thClass} text-right 2xl:w-32`}>
                     <span className="sr-only">Ações</span>
                   </th>
                 </tr>
