@@ -90,6 +90,68 @@ export async function inserirTexto(texto: string, doc: Document = document): Pro
   return { ok: false, motivo: "nao-entrou" };
 }
 
+function ocorrencias(texto: string, trecho: string): number {
+  return trecho ? texto.split(trecho).length - 1 : 0;
+}
+
+// Autocomplete com /: troca o "/termo" que está antes do cursor pelo texto, sem enviar. Seleciona os
+// `tamanho` caracteres antes do cursor (no mesmo nó de texto) e cola por cima. Nunca Enter, nunca botão.
+export async function trocarTrecho(caixa: HTMLElement, tamanho: number, texto: string): Promise<ResultadoInsercao> {
+  const doc = caixa.ownerDocument;
+  const sel = doc.getSelection();
+  const no = sel?.anchorNode;
+  const fim = sel?.anchorOffset ?? 0;
+  if (!sel || !no || no.nodeType !== 3 || tamanho < 1 || fim < tamanho || !caixa.contains(no)) return { ok: false, motivo: "nao-entrou" };
+  const inicio = fim - tamanho;
+  const selecionar = () => {
+    const r = doc.createRange();
+    r.setStart(no, inicio);
+    r.setEnd(no, fim);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return r;
+  };
+  const trecho = selecionar().toString();
+  if (!trecho.startsWith("/")) return { ok: false, motivo: "nao-entrou" };
+
+  const antesBruto = caixa.textContent ?? "";
+  const antes = normalizar(antesBruto);
+  caixa.focus();
+  selecionar();
+  // o trecho saiu e a primeira linha do texto entrou (um "/" que o próprio texto traga não conta como sobra)
+  const trocou = () => {
+    const depoisBruto = caixa.textContent ?? "";
+    const primeira = normalizar(texto.split("\n")[0] ?? "");
+    const sobrou = ocorrencias(depoisBruto, trecho) > ocorrencias(antesBruto, trecho) - 1 + ocorrencias(texto, trecho);
+    return normalizar(depoisBruto) !== antes && normalizar(depoisBruto).includes(primeira) && !sobrou;
+  };
+
+  // 1) Evento de colar: o editor troca a seleção pelo texto e respeita as quebras de linha.
+  try {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", texto);
+    caixa.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  } catch {
+    // navegador sem DataTransfer construível: segue para o plano 2
+  }
+  await esperar(150);
+  if (trocou()) return { ok: true, metodo: "colar" };
+  // Algo mudou, mas não é o nosso texto: não escrever de novo por cima.
+  if (normalizar(caixa.textContent ?? "") !== antes) return { ok: false, motivo: "nao-entrou" };
+
+  // 2) Apaga o trecho e digita linha a linha; quebra de linha sem Enter (Enter enviaria).
+  caixa.focus();
+  selecionar();
+  doc.execCommand("delete");
+  texto.split("\n").forEach((linha, i) => {
+    if (i > 0) doc.execCommand("insertLineBreak");
+    if (linha) doc.execCommand("insertText", false, linha);
+  });
+  await esperar(60);
+  if (trocou()) return { ok: true, metodo: "digitar" };
+  return { ok: false, motivo: "nao-entrou" };
+}
+
 export function mensagemDeFalha(motivo: "sem-conversa" | "layout" | "nao-entrou" | "sem-aba"): string {
   switch (motivo) {
     case "sem-conversa":
