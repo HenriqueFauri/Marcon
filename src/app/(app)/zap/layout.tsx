@@ -1,7 +1,16 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { adminConfirmado } from "@/lib/admin";
 import { LarguraZap } from "./abas";
 
-// Área WhatsApp: o que o dono usa nas conversas pela extensão do WhatsApp Web (mensagens, áudios,
-// fotos e vídeos e documentos). Cada envio é um clique dele, na extensão.
-export default function ZapLayout({ children }: LayoutProps<"/zap">) {
+// Área WhatsApp: uso exclusivo do admin até o lançamento público da extensão.
+export default async function ZapLayout({ children }: LayoutProps<"/zap">) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!(await adminConfirmado(user))) {
+    redirect("/");
+  }
   return <LarguraZap>{children}</LarguraZap>;
 }

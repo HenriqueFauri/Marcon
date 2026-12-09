@@ -9,7 +9,7 @@ import { ToastProvider } from "@/components/toaster";
 import { AvisoPlano } from "@/components/aviso-plano";
 import { AvisoOffline } from "@/components/aviso-offline";
 import { rotuloDaSituacao, situacaoDaAssinatura } from "@/lib/assinatura";
-import { adminConfirmado, ehAdmin } from "@/lib/admin";
+import { adminConfirmado } from "@/lib/admin";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const supabase = await createClient();
@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // conta nova abrindo o app pela primeira vez: avisa o admin (depois da resposta, sem atrasar a tela)
   after(() => avisarContaNova(user));
 
-  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: temItens, error: erroItens }] = await Promise.all([
+  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { error: erroItens }] = await Promise.all([
     supabase.from("parcelas_com_status").select("id", { count: "exact", head: true }).neq("status", "pago"),
     supabase.from("vitrine_pedidos").select("id", { count: "exact", head: true }).eq("status", "novo"),
     supabase.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em").maybeSingle(),
@@ -41,7 +41,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const admin = await adminConfirmado(user);
   // sem a 0078 no banco, o item some do menu para quem não é admin: a falha não pode passar calada
   if (erroItens) console.error("[menu] tem_itens_whatsapp", erroItens.message);
-  const whatsapp = ehAdmin(user) || temItens === true;
+  const whatsapp = admin;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
   const nome =
