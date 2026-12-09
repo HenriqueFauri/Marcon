@@ -598,13 +598,20 @@ function ProdutoNaVitrine({ nome, preco, tom, selo }: { nome: string; preco: str
 // Extensão do WhatsApp Web: conversa do cliente, o painel com itens prontos e a caixa com "/pix"
 function TelaExtensao() {
   const itens = [
-    { nome: "Pix", detalhe: "Mensagem" },
-    { nome: "Tabela de preços", detalhe: "Mensagem" },
-    { nome: "Áudio de boas vindas", detalhe: "Áudio" },
+    { nome: "Pix", detalhe: "/pix" },
+    { nome: "Áudio de boas vindas", detalhe: "Voz" },
+    { nome: "Catálogo PDF e fotos", detalhe: "1 clique" },
   ];
   return (
     <TelaConversa nome="Cliente" sub="WhatsApp Web">
-      <Balao hora="14:02">Qual a chave Pix?</Balao>
+      <Balao hora="14:02">Oi, tem carregador?</Balao>
+      <div className="hairline mt-1 flex items-center justify-between gap-2 rounded-2xl bg-positive/10 px-3 py-2">
+        <span className="min-w-0">
+          <span className="block truncate text-[12px] font-semibold text-positive">Fluxo · Boas vindas</span>
+          <span className="block truncate text-[11px] text-ink-muted">Texto, áudio de voz e foto</span>
+        </span>
+        <span className="shrink-0 rounded-full bg-positive px-2 py-0.5 text-[10px] font-semibold text-white">Ligado</span>
+      </div>
       <div className="hairline mt-1 flex flex-col overflow-hidden rounded-2xl bg-surface">
         {itens.map((i) => (
           <span key={i.nome} className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 first:border-t-0">
@@ -613,9 +620,12 @@ function TelaExtensao() {
           </span>
         ))}
       </div>
-      <div className="hairline mt-1 flex items-center rounded-full bg-surface px-3.5 py-2 text-[13px] text-ink">
-        <span className="font-semibold text-brand-text">/pix</span>
-        <span className="ml-0.5 h-4 w-px bg-ink" aria-hidden="true" />
+      <div className="hairline mt-1 flex items-center justify-between rounded-full bg-surface px-3.5 py-2 text-[13px] text-ink">
+        <span className="flex items-center">
+          <span className="font-semibold text-brand-text">/pix</span>
+          <span className="ml-0.5 h-4 w-px bg-ink" aria-hidden="true" />
+        </span>
+        <span className="text-[11px] font-medium text-ink-muted">Vender · Estoque</span>
       </div>
     </TelaConversa>
   );
@@ -1017,19 +1027,20 @@ export function Landing({ publico }: { publico: Publico }) {
 
         <Recurso
           id="atender"
-          rotulo={EXTENSAO_PUBLICA ? "Extensão · WhatsApp Web e Marketplace" : "Em breve · Extensão para computador"}
+          rotulo="Extensão · WhatsApp Web e Marketplace"
           fundo="bg-panel"
           titulo={
             <>
-              Cliente perguntou?
-              <br />A resposta já tá pronta.
+              Cliente chamou?
+              <br />O fluxo responde por você.
             </>
           }
-          texto="A extensão fica do lado da conversa no WhatsApp Web e no Marketplace. Um clique coloca a mensagem pronta, o áudio ou a foto do produto na conversa, com Pix e endereço já preenchidos. Quem aperta enviar é você."
+          texto="A extensão fica ao lado da conversa no WhatsApp Web e no Marketplace. Monte fluxos automáticos no WhatsApp com espera natural, texto com os dados da loja, áudio como gravado na hora e foto do produto, e pause sozinho quando você entrar no chat."
           pontos={[
-            "Digite /pix e a mensagem entra na caixa",
-            "Foto, áudio e PDF anexados sem procurar no celular",
-            "Fluxo automático no WhatsApp: 1 no grátis, 30 no plano Marcon",
+            "Fluxo automático no WhatsApp por palavra, horário e pausa ao responder",
+            "Digite /atalho na conversa para puxar Pix, endereço ou tabela pronta",
+            "Envie áudio como voz gravada na hora, fotos do produto e PDF em 1 clique",
+            "Consulte o estoque e registre a venda ali mesmo, sem sair da conversa",
           ]}
           acao={
             EXTENSAO_PUBLICA && URL_EXTENSAO ? (
@@ -1045,7 +1056,7 @@ export function Landing({ publico }: { publico: Publico }) {
           }
           flutuante={
             <Flutuante className="ml-auto sm:-right-16 sm:-top-16 sm:ml-0">
-              <Notificacao titulo="Mensagem pronta" corpo="Chave Pix: 11 99999 0000 · Marcon Utilidades" />
+              <Notificacao titulo="Fluxo · Boas vindas" corpo="Enviou áudio de voz e foto · Marcon Utilidades" />
             </Flutuante>
           }
         >
