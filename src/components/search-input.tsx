@@ -70,7 +70,7 @@ export function SearchInput({ placeholder = "Buscar..." }: { placeholder?: strin
       onMudar={atualizar}
       placeholder={placeholder}
       autoFocus={searchParams.get("buscar") === "1"}
-      className="flex-1 sm:max-w-xs sm:flex-none sm:basis-80"
+      className="flex-1 sm:w-80 sm:max-w-xs sm:flex-none"
     />
   );
 }
