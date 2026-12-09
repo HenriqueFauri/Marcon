@@ -5,6 +5,7 @@ import { enderecoDoApp } from "@/lib/indicacao-servidor";
 import { lerUsoWhatsapp } from "@/lib/itens-whatsapp";
 import { BUCKET_MIDIAS, type Midia } from "@/lib/midias";
 import { dadosDaConta } from "@/lib/respostas-servidor";
+import { lerPlanoZap } from "@/lib/zap-plano";
 import { ItensZap } from "./itens-zap";
 import type { Mensagem } from "./mensagens/mensagens";
 
@@ -20,11 +21,12 @@ export default async function ZapPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: usoBruto }, { data: mensagensBruto }, { data: midiasBruto }, dados] = await Promise.all([
+  const [{ data: usoBruto }, { data: mensagensBruto }, { data: midiasBruto }, dados, planoZap] = await Promise.all([
     supabase.rpc("uso_whatsapp"),
     supabase.from("respostas_prontas").select("id, titulo, texto, atalho, ordem, favorito").order("ordem").order("created_at"),
     supabase.from("midias").select(CAMPOS_MIDIA).order("created_at", { ascending: false }),
     enderecoDoApp().then((base) => dadosDaConta(supabase, user, base)),
+    lerPlanoZap(supabase),
   ]);
 
   const uso = lerUsoWhatsapp(usoBruto);
@@ -43,5 +45,5 @@ export default async function ZapPage() {
     for (const a of assinadas ?? []) if (a.path && a.signedUrl) miniaturas[a.path] = a.signedUrl;
   }
 
-  return <ItensZap uso={uso} mensagens={mensagens} midias={midias} miniaturas={miniaturas} dados={dados} />;
+  return <ItensZap uso={uso} mensagens={mensagens} midias={midias} miniaturas={miniaturas} dados={dados} plano={planoZap} />;
 }

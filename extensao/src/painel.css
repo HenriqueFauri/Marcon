@@ -396,3 +396,8 @@ body.com-trilho .linha-seq > .info { flex: 1 1 160px; }
 
 /* Ajustes (menu da conta) */
 .ajustes-tela { display: flex; flex-direction: column; gap: 16px; }
+
+/* Aviso de item Guardado dentro do cartão: respiro embaixo e link alinhado no mesmo tamanho */
+.cartao .grupo-rodape.estado-aviso { padding: 8px var(--recuo) 12px; }
+.cartao .grupo-rodape.estado-aviso .texto-marca { padding: 0; font-size: inherit; text-decoration: none; }
+.cartao .grupo-rodape.estado-aviso .texto-marca:hover { text-decoration: underline; }

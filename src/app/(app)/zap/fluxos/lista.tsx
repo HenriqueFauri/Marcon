@@ -12,7 +12,8 @@ import { EmptyState, Field, PageHeader, btnGhost, btnIcon, btnPrimary, btnSecond
 import { LIMITE_FLUXOS, LIMITE_TITULO_FLUXO, estadoDoInterruptor, lerGrafo, normalizarTexto, resumoDoIniciar, validarGrafo } from "@/lib/fluxos";
 import { AbasZap } from "../abas";
 import { apagarFluxo, criarFluxo, duplicarFluxo, favoritarFluxo, ligarFluxo } from "./actions";
-import { BarraDaLista, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
+import { TEXTO_LIMITE } from "@/lib/zap-plano";
+import { AvisoDeLimite, BarraDaLista, LinhaItem, Quadro, plural, useEditorNaUrl } from "../pecas";
 
 export interface FluxoDaLista {
   id: string;
@@ -24,7 +25,7 @@ export interface FluxoDaLista {
 }
 
 // Liga e desliga na linha da lista (como os interruptores do Ajustes), salvando na hora
-function ChaveDoFluxo({ fluxo, valido }: { fluxo: FluxoDaLista; valido: boolean }) {
+function ChaveDoFluxo({ fluxo, valido, guardado }: { fluxo: FluxoDaLista; valido: boolean; guardado: boolean }) {
   const router = useRouter();
   const { run, isPending } = useAction();
   const [ligado, setLigado] = useState(fluxo.ativo);
@@ -34,13 +35,13 @@ function ChaveDoFluxo({ fluxo, valido }: { fluxo: FluxoDaLista; valido: boolean 
     setLigado(fluxo.ativo);
   }
   return (
-    <label className="flex shrink-0 cursor-pointer items-center px-1" title={!valido && !ligado ? "Arrume o fluxo para ligar" : undefined}>
+    <label className="flex shrink-0 cursor-pointer items-center px-1" title={guardado && !ligado ? "Assine o Marcon para ligar este fluxo" : !valido && !ligado ? "Arrume o fluxo para ligar" : undefined}>
       <span className="sr-only">{ligado ? `Desligar ${fluxo.titulo}` : `Ligar ${fluxo.titulo}`}</span>
       <input
         type="checkbox"
         role="switch"
         checked={ligado}
-        disabled={isPending}
+        disabled={isPending || (guardado && !ligado)}
         onChange={(e) => {
           const novo = e.currentTarget.checked;
           setLigado(novo);
@@ -159,7 +160,22 @@ function quando(iso: string, agora: number) {
   return data.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 }
 
-export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoDaLista[]; criar: boolean; extensao: { ligado: boolean; atualizadoEm: string }[]; agora: number }) {
+export function ListaFluxos({
+  fluxos,
+  criar,
+  extensao,
+  agora,
+  guardados = [],
+  limiteGratis = null,
+}: {
+  fluxos: FluxoDaLista[];
+  criar: boolean;
+  extensao: { ligado: boolean; atualizadoEm: string }[];
+  agora: number;
+  // fluxos fora do plano grátis (0088) e o limite do grátis (null fora do plano grátis)
+  guardados?: string[];
+  limiteGratis?: number | null;
+}) {
   const router = useRouter();
   const fav = useAction();
   const [busca, setBusca] = useState("");
@@ -168,6 +184,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
   const novo = useEditorNaUrl<true>(criar ? true : null);
   const [acoesDe, setAcoesDe] = useState<FluxoDaLista | null>(null);
   const cheio = fluxos.length >= LIMITE_FLUXOS;
+  const noLimiteGratis = limiteGratis !== null && fluxos.length >= limiteGratis;
 
   const favorito = (f: FluxoDaLista) => favLocal[f.id] ?? f.favorito;
   const temFavorito = fluxos.some((f) => favorito(f));
@@ -192,7 +209,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
   const modal = (
     <>
       <Modal open={novo.aberto !== null} onClose={novo.fechar} title="Novo fluxo" folha>
-        {novo.aberto !== null && <NovoFluxo fechar={novo.fechar} />}
+        {novo.aberto !== null && (noLimiteGratis ? <AvisoDeLimite texto={TEXTO_LIMITE.fluxos} /> : <NovoFluxo fechar={novo.fechar} />)}
       </Modal>
       <Modal open={acoesDe !== null} onClose={() => setAcoesDe(null)} title={acoesDe?.titulo ?? "Fluxo"} folha>
         {acoesDe && <AcoesDoFluxo fluxo={acoesDe} fechar={() => setAcoesDe(null)} favorito={favorito(acoesDe)} alternarFavorito={() => alternarFavorito(acoesDe)} />}
@@ -278,6 +295,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
             const valido = validarGrafo(grafo).ok;
             const ini = grafo.nos.find((n) => n.tipo === "iniciar");
             const gatilho = ini && ini.tipo === "iniciar" ? resumoDoIniciar(ini.dados) : "Sem Iniciar";
+            const guardado = guardados.includes(f.id);
             const estado = f.ativo ? "Ligado" : valido ? "Desligado" : "Para arrumar";
             const rodou = f.execucoes7d ? ` · ${plural(f.execucoes7d, "vez", "vezes")} em 7 dias` : "";
             return (
@@ -289,11 +307,16 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
                   </Quadro>
                 }
                 titulo={f.titulo}
+                guardado={guardado}
                 detalhe={
-                  <>
-                    <span className={f.ativo ? "font-medium text-positive" : valido ? "" : "font-medium text-warning"}>{estado}</span>
-                    {` · ${gatilho}${rodou}`}
-                  </>
+                  guardado ? (
+                    "Assine o Marcon para ligar este fluxo."
+                  ) : (
+                    <>
+                      <span className={f.ativo ? "font-medium text-positive" : valido ? "" : "font-medium text-warning"}>{estado}</span>
+                      {` · ${gatilho}${rodou}`}
+                    </>
+                  )
                 }
                 onAbrir={() => router.push(`/zap/fluxos/${f.id}`)}
                 fim={
@@ -301,7 +324,7 @@ export function ListaFluxos({ fluxos, criar, extensao, agora }: { fluxos: FluxoD
                     <button type="button" onClick={() => setAcoesDe(f)} aria-label={`Mais ações de ${f.titulo}`} title="Favorito, duplicar ou apagar" className={`${btnIcon} h-11 w-11 shrink-0`}>
                       <IconEllipsis width={20} height={20} />
                     </button>
-                    <ChaveDoFluxo fluxo={f} valido={valido} />
+                    <ChaveDoFluxo fluxo={f} valido={valido} guardado={guardado} />
                   </>
                 }
               />

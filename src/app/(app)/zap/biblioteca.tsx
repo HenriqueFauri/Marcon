@@ -93,6 +93,8 @@ interface Props {
   arquivosNaConta: number;
   respostas: { id: string; titulo: string }[];
   inicial: Midia | "novo" | null;
+  // arquivos fora do plano grátis (0088): selo Guardado
+  guardados?: string[];
 }
 
 // duração do áudio ou do vídeo pelo próprio navegador (sem baixar nada de novo); null se não der em 3 s
@@ -155,7 +157,7 @@ export function Icone({ midia, url, tamanho = 44 }: { midia: Pick<Midia, "tipo" 
   );
 }
 
-export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta, respostas, inicial }: Props) {
+export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta, respostas, inicial, guardados = [] }: Props) {
   const cfg = CONFIG[secao];
   const [busca, setBusca] = useState("");
   const [sujo, setSujo] = useState(false);
@@ -227,6 +229,7 @@ export function Biblioteca({ secao, midias, miniaturas, usados, arquivosNaConta,
                   titulo={m.titulo}
                   detalhe={`${detalheDaMidia(m)}${ligada ? ` · ${ligada}` : ""}`}
                   favorito={fav.favorito(m.id)}
+                  guardado={guardados.includes(m.id)}
                   onFavorito={() => fav.alternar(m.id)}
                   onAbrir={() => editor.abrir(m)}
                 />

@@ -8,6 +8,7 @@ import { formatarMensagem } from "./formatar.ts";
 import { produtoPorId } from "./busca.ts";
 import { BUCKET_MIDIAS } from "./midias.ts";
 import { paraBase64 } from "./base64.ts";
+import { bloqueadosDaConta } from "./plano-db.ts";
 import { lerGrafo, validarGrafo, type EstadoExecucao, type No, type TipoEnvio } from "../../src/lib/fluxos.ts";
 import type { FluxoAtivo, RecusaEnvio, RecusaInicio } from "./motor.ts";
 
@@ -24,9 +25,11 @@ export async function fluxosAtivos(db: SupabaseClient): Promise<Resposta<FluxoAt
   if (!(await logado(db))) return { ok: true, dados: [] };
   const { data, error } = await db.from("fluxos").select("id, titulo, grafo, reiniciar_horas").eq("ativo", true).order("ordem").order("created_at");
   if (error) return { ok: false, erro: "Não deu para carregar os fluxos." };
+  // fluxo guardado (fora do plano grátis) não vai ao motor; a trava de verdade é do banco (0088)
+  const guardados = new Set((await bloqueadosDaConta(db)).fluxos);
   return {
     ok: true,
-    dados: (data ?? []).map((f) => ({ id: f.id as string, titulo: f.titulo as string, grafo: f.grafo, reiniciarHoras: Number(f.reiniciar_horas) || 24 })),
+    dados: (data ?? []).filter((f) => !guardados.has(f.id as string)).map((f) => ({ id: f.id as string, titulo: f.titulo as string, grafo: f.grafo, reiniciarHoras: Number(f.reiniciar_horas) || 24 })),
   };
 }
 
