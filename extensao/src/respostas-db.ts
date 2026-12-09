@@ -6,6 +6,7 @@ import type { Resposta } from "./mensagens.ts";
 import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "./respostas.ts";
 import { favoritosDaBarra, juntarItens } from "../../src/lib/itens-whatsapp.ts";
 import type { TipoMidia } from "./midias.ts";
+import { bloqueadosDaConta, esquecerBloqueados, itensGuardados, type Bloqueados } from "./plano-db.ts";
 
 // mídia ligada a uma resposta (parte 3): aparece junto dela, com o botão Anexar
 export interface MidiaDaResposta {
@@ -19,6 +20,8 @@ export interface RespostasDaConta {
   respostas: RespostaPronta[];
   dados: DadosDaConta;
   midias?: MidiaDaResposta[];
+  // itens fora do plano grátis (0088): o painel mostra o selo Guardado e não oferece Inserir nem Anexar
+  bloqueados?: Bloqueados;
 }
 
 // Link da loja só quando ela está no ar para o cliente: ativa e plano pago ou teste (a mesma regra
@@ -27,6 +30,7 @@ export interface RespostasDaConta {
 let cacheLink: { ate: number; link: string | null } | null = null;
 export function esquecerLinkDaVitrine() {
   cacheLink = null;
+  esquecerBloqueados();
 }
 
 async function linkDaVitrine(db: SupabaseClient, baseLoja: string): Promise<string | null> {
@@ -74,8 +78,11 @@ export interface AtalhoDaMensagem {
 export async function carregarAtalhos(db: SupabaseClient, baseLoja: string): Promise<Resposta<AtalhoDaMensagem[]>> {
   const r = await carregarRespostas(db, baseLoja);
   if (!r.ok) return r;
-  const { respostas, dados } = r.dados;
+  const { respostas, dados, bloqueados } = r.dados;
+  // mensagem guardada não entra no autocomplete com /
+  const guardadas = new Set(bloqueados?.mensagens ?? []);
   const lista = respostas
+    .filter((x) => !guardadas.has(x.id))
     .map((x) => ({ id: x.id, titulo: x.titulo, atalho: x.atalho, texto: preencherVariaveis(x.texto, dados) }))
     .filter((x) => x.texto.trim() !== "");
   return { ok: true, dados: lista };
@@ -85,12 +92,13 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
   const { data: sessao } = await db.auth.getSession();
   if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
   // getUser busca no servidor: pega Pix, endereço e telefone que o dono acabou de mudar no app
-  const [{ data: usuario }, lista, vitrine, ligadas] = await Promise.all([
+  const [{ data: usuario }, lista, vitrine, ligadas, bloqueados] = await Promise.all([
     db.auth.getUser(),
     db.from("respostas_prontas").select("id, titulo, texto, atalho, ordem, favorito").order("ordem").order("created_at"),
     linkDaVitrine(db, baseLoja),
     // sem a tabela (banco sem a 0074) ou com erro, as respostas seguem sem mídia
     db.from("midias").select("id, tipo, titulo, resposta_id").not("resposta_id", "is", null).order("created_at"),
+    bloqueadosDaConta(db),
   ]);
   if (lista.error) return { ok: false, erro: "Não deu para carregar as respostas. Tente de novo." };
   const meta = (usuario.user?.user_metadata ?? sessao.session.user.user_metadata ?? {}) as Record<string, unknown>;
@@ -107,6 +115,7 @@ export async function carregarRespostas(db: SupabaseClient, baseLoja: string): P
         vitrine,
       },
       midias: ligadas.error ? [] : ((ligadas.data ?? []) as MidiaDaResposta[]),
+      bloqueados,
     },
   };
 }
@@ -126,13 +135,14 @@ export interface FavoritoDaBarra {
 export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): Promise<Resposta<FavoritoDaBarra[]>> {
   const { data: sessao } = await db.auth.getSession();
   if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
-  const [{ data: usuario }, respostas, midias, fluxosFav, vitrine] = await Promise.all([
+  const [{ data: usuario }, respostas, midias, fluxosFav, vitrine, bloqueados] = await Promise.all([
     db.auth.getUser(),
     db.from("respostas_prontas").select("id, titulo, texto, atalho").eq("favorito", true).order("ordem").order("created_at").limit(30),
     db.from("midias").select("id, tipo, titulo, nome_arquivo").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
     // fluxo favorito e ligado; sem a coluna (banco sem a 0079) ou com erro, a barra segue sem fluxo
     db.from("fluxos").select("id, titulo").eq("favorito", true).eq("ativo", true).order("ordem").order("created_at").limit(30),
     linkDaVitrine(db, baseLoja),
+    bloqueadosDaConta(db),
   ]);
   if (respostas.error && midias.error) return { ok: false, erro: "Não deu para carregar os favoritos." };
   const meta = (usuario.user?.user_metadata ?? sessao.session.user.user_metadata ?? {}) as Record<string, unknown>;
@@ -144,8 +154,10 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
     telefone: texto(meta.empresa_telefone),
     vitrine,
   };
-  const msgs = (respostas.data ?? []) as { id: string; titulo: string; texto: string; atalho: string | null }[];
-  const arqs = (midias.data ?? []) as { id: string; tipo: TipoMidia; titulo: string; nome_arquivo: string }[];
+  // item guardado (fora do plano grátis) não vira atalho na barra
+  const guardados = itensGuardados(bloqueados);
+  const msgs = ((respostas.data ?? []) as { id: string; titulo: string; texto: string; atalho: string | null }[]).filter((m) => !guardados.has(m.id));
+  const arqs = ((midias.data ?? []) as { id: string; tipo: TipoMidia; titulo: string; nome_arquivo: string }[]).filter((m) => !guardados.has(m.id));
   const itens = favoritosDaBarra(
     juntarItens(
       msgs.map((m) => ({ ...m, favorito: true })),
@@ -154,7 +166,7 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
   );
   const porId = new Map(msgs.map((m) => [m.id, m]));
   // fluxos entram por último (fluxo não é Item); o total continua cortado em 30
-  const fluxos: FavoritoDaBarra[] = fluxosFav.error ? [] : ((fluxosFav.data ?? []) as { id: string; titulo: string }[]).map((f) => ({ tipo: "fluxo", id: f.id, titulo: f.titulo }));
+  const fluxos: FavoritoDaBarra[] = fluxosFav.error ? [] : ((fluxosFav.data ?? []) as { id: string; titulo: string }[]).filter((f) => !bloqueados.fluxos.includes(f.id)).map((f) => ({ tipo: "fluxo", id: f.id, titulo: f.titulo }));
   const principais = itens.map((i): FavoritoDaBarra =>
       i.tipo === "mensagem"
         ? { tipo: "mensagem", id: i.id, titulo: i.titulo, texto: preencherVariaveis(porId.get(i.id)?.texto ?? "", dados) }

@@ -65,6 +65,27 @@ function UsoGrupo({ uso }: { uso: Uso }) {
   );
 }
 
+// itens da extensão do WhatsApp em relação ao plano grátis (0088); no teste mostra o que vai valer depois
+function UsoExtensaoGrupo({ uso }: { uso: Uso }) {
+  const emTeste = uso.plano === "teste";
+  const g = PLANO_GRATIS.limites;
+  return (
+    <Grupo
+      titulo="Extensão do WhatsApp"
+      rodape={
+        emTeste
+          ? "No teste não há limite. Depois dele, vale o do plano grátis."
+          : "Passou do limite? Nada é apagado. Os primeiros itens que você criou continuam funcionando. Os outros ficam guardados até você assinar ou apagar algum."
+      }
+    >
+      <Barra rotulo="Mensagens prontas" usado={uso.zapMensagens} limite={g.mensagens} />
+      <Barra rotulo="Áudios" usado={uso.zapAudios} limite={g.audios} />
+      <Barra rotulo="Fotos e arquivos" usado={uso.zapArquivos} limite={g.arquivos} />
+      <Barra rotulo="Fluxos" usado={uso.zapFluxos} limite={g.fluxos} />
+    </Grupo>
+  );
+}
+
 function Lista({ itens }: { itens: readonly string[] }) {
   return (
     <ul className="flex flex-col gap-2">
@@ -311,6 +332,7 @@ export function AssinaturaPainel({
       {perguntarMotivo && <PerguntaDoCancelamento aoFechar={() => setPerguntarMotivo(false)} />}
 
       {uso && uso.plano !== "pago" && <UsoGrupo uso={uso} />}
+      {uso && uso.plano !== "pago" && <UsoExtensaoGrupo uso={uso} />}
 
       <div className="grid grid-cols-1 items-start gap-7 sm:grid-cols-2 sm:gap-4">
         <Grupo titulo={`Plano ${PLANO_GRATIS.nome.toLowerCase()}`}>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Grupo, LinhaLink } from "@/components/ajustes";
@@ -12,11 +13,12 @@ import { EmptyState, PageHeader, btnPrimary, btnSecondary } from "@/components/u
 import { filtrarItens, juntarItens, totalDeArquivos, type UsoWhatsapp } from "@/lib/itens-whatsapp";
 import { LIMITE_ARQUIVOS, LIMITE_CONTA, ROTULO_TIPO, detalheDaMidia, formatarTamanho, type Midia } from "@/lib/midias";
 import { LIMITE_RESPOSTAS, preencherVariaveis, type DadosDaConta } from "@/lib/respostas";
+import { TEXTO_LIMITE, noLimiteGratis, resumoDoGratis, type PlanoZap } from "@/lib/zap-plano";
 import { AbasZap } from "./abas";
 import { criarExemplos } from "./actions";
 import { EditorArquivo, Icone, NovoArquivo } from "./biblioteca";
 import { EditorMensagem, type ArquivoLigado, type Mensagem } from "./mensagens/mensagens";
-import { LinhaItem, Quadro, useFavoritos } from "./pecas";
+import { AvisoDeLimite, LinhaItem, Quadro, useFavoritos } from "./pecas";
 
 interface Props {
   uso: UsoWhatsapp;
@@ -24,6 +26,8 @@ interface Props {
   midias: Midia[];
   miniaturas: Record<string, string>;
   dados: DadosDaConta;
+  // plano na extensão (0088): null se o banco ainda não tem a função
+  plano: PlanoZap | null;
 }
 
 type FolhaAdicionar = "escolher" | "mensagem" | "fotos" | "audios" | "documentos";
@@ -33,7 +37,7 @@ type EditorAberto =
   | { tipo: "arquivo"; item: Midia }
   | null;
 
-export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
+export function ItensZap({ uso, mensagens, midias, miniaturas, dados, plano }: Props) {
   const router = useRouter();
   const exemplos = useAction();
   const [busca, setBusca] = useState("");
@@ -54,6 +58,17 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
     setSujo(false);
     setAberto(null);
   };
+
+  const guardados = new Set([...(plano?.guardados.mensagens ?? []), ...(plano?.guardados.audios ?? []), ...(plano?.guardados.arquivos ?? [])]);
+  // no limite do plano grátis, escolher o tipo mostra o aviso no lugar do editor
+  const limiteDoPasso = (passo: FolhaAdicionar) =>
+    passo === "mensagem" && noLimiteGratis(plano, "mensagens")
+      ? TEXTO_LIMITE.mensagens
+      : passo === "audios" && noLimiteGratis(plano, "audios")
+        ? TEXTO_LIMITE.audios
+        : (passo === "fotos" || passo === "documentos") && noLimiteGratis(plano, "arquivos")
+          ? TEXTO_LIMITE.arquivos
+          : null;
 
   const audios = midias.filter((m) => m.tipo === "audio");
   const fotos = midias.filter((m) => m.tipo === "imagem" || m.tipo === "video");
@@ -154,13 +169,19 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
           </button>
         </Grupo>
       )}
-      {aberto?.tipo === "adicionar" && aberto.passo === "mensagem" && (
+      {aberto?.tipo === "adicionar" && aberto.passo !== "escolher" && limiteDoPasso(aberto.passo) && (
+        <>
+          {voltarAdicionar}
+          <AvisoDeLimite texto={limiteDoPasso(aberto.passo)!} />
+        </>
+      )}
+      {aberto?.tipo === "adicionar" && aberto.passo === "mensagem" && !limiteDoPasso(aberto.passo) && (
         <>
           {voltarAdicionar}
           <EditorMensagem mensagem={null} dados={dados} fechar={fechar} onSujo={setSujo} />
         </>
       )}
-      {aberto?.tipo === "adicionar" && (aberto.passo === "fotos" || aberto.passo === "audios" || aberto.passo === "documentos") && (
+      {aberto?.tipo === "adicionar" && (aberto.passo === "fotos" || aberto.passo === "audios" || aberto.passo === "documentos") && !limiteDoPasso(aberto.passo) && (
         <>
           {voltarAdicionar}
           <NovoArquivo secao={aberto.passo} fechar={fechar} onSujo={setSujo} />
@@ -239,6 +260,7 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
         }
         favorito={favMsg.favorito(m.id)}
         onFavorito={() => favMsg.alternar(m.id)}
+        guardado={guardados.has(m.id)}
         onAbrir={() => setAberto({ tipo: "mensagem", item: m })}
       />
     );
@@ -254,6 +276,7 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
         detalhe={`${detalheDaMidia(m)}${ligada ? ` · ${ligada}` : ""}`}
         favorito={favMid.favorito(m.id)}
         onFavorito={() => favMid.alternar(m.id)}
+        guardado={guardados.has(m.id)}
         onAbrir={() => setAberto({ tipo: "arquivo", item: m })}
       />
     );
@@ -288,6 +311,16 @@ export function ItensZap({ uso, mensagens, midias, miniaturas, dados }: Props) {
       <AbasZap />
       {modal}
       <div className="flex flex-col gap-7">
+        {plano?.plano === "gratis" && (
+          <Grupo semPadding>
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <p className="min-w-0 text-[15px] text-ink-2">{resumoDoGratis(plano)}</p>
+              <Link href="/assinatura" className={btnSecondary}>
+                Assinar
+              </Link>
+            </div>
+          </Grupo>
+        )}
         {avisosLimite.length > 0 && (
           <Grupo semPadding>
             {avisosLimite.map((av) => (

@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paraBase64, deBase64, type ArquivoAnexo } from "./base64.ts";
 import type { Resposta } from "./mensagens.ts";
+import { ERRO_GUARDADO, bloqueadosDaConta } from "./plano-db.ts";
 import {
   BUCKET_MIDIAS,
   ERRO_BIBLIOTECA_CHEIA,
@@ -106,6 +107,9 @@ export async function arquivoDaFoto(db: SupabaseClient, path: string, nomeProdut
 
 export async function arquivoDaMidia(db: SupabaseClient, id: string): Promise<Resposta<ArquivoAnexo>> {
   if (!(await logado(db))) return { ok: false, erro: SEM_SESSAO };
+  // arquivo guardado (fora do plano grátis) não é entregue, nem por anexar nem por voz
+  const b = await bloqueadosDaConta(db);
+  if (b.audios.includes(id) || b.arquivos.includes(id)) return { ok: false, erro: ERRO_GUARDADO };
   const { data, error } = await db.from("midias").select("path, mime, nome_arquivo").eq("id", id).maybeSingle();
   if (error || !data) return { ok: false, erro: "Arquivo não encontrado. Atualize a lista." };
   const r = await baixar(db, BUCKET_MIDIAS, data.path as string);

@@ -23,15 +23,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // conta nova abrindo o app pela primeira vez: avisa o admin (depois da resposta, sem atrasar a tela)
   after(() => avisarContaNova(user));
 
-  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { error: erroItens }] = await Promise.all([
+  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }] = await Promise.all([
     supabase.from("parcelas_com_status").select("id", { count: "exact", head: true }).neq("status", "pago"),
     supabase.from("vitrine_pedidos").select("id", { count: "exact", head: true }).eq("status", "novo"),
     supabase.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em").maybeSingle(),
     // só para o aviso do fim do teste dizer que a vitrine sai do ar (RLS: só a do dono)
     supabase.from("vitrines").select("ativa").maybeSingle(),
-    // área WhatsApp no menu: a extensão por enquanto é só do dono (admin) e de quem já tem itens.
-    // Uma chamada só (tem_itens_whatsapp, 0078); o uso completo fica nas páginas da área.
-    supabase.rpc("tem_itens_whatsapp"),
   ]);
   const situacao = situacaoDaAssinatura(assinaturaRow, user.created_at);
   const plano = rotuloDaSituacao(situacao);
@@ -39,9 +36,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const planoCabecalho = situacao.tipo === "pendente" && situacao.contaComo ? rotuloDaSituacao({ ...situacao, tipo: situacao.contaComo }) : plano;
   const contagens = { "/contas-a-receber": parcelasAbertas ?? 0, "/vitrine": pedidosNovos ?? 0 };
   const admin = await adminConfirmado(user);
-  // sem a 0078 no banco, o item some do menu para quem não é admin: a falha não pode passar calada
-  if (erroItens) console.error("[menu] tem_itens_whatsapp", erroItens.message);
-  const whatsapp = admin;
+  // área WhatsApp aberta para toda conta: o plano limita a quantidade (0088)
+  const whatsapp = true;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
   const nome =

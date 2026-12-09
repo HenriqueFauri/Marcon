@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { formatBRL } from "@/lib/format";
 import { ANUAL_POR_MES, DIAS_DE_TESTE, MESES_GRATIS_ANUAL, PLANO_GRATIS, PLANOS } from "@/lib/planos";
+import { EXTENSAO_PUBLICA, URL_EXTENSAO } from "@/lib/extensao";
 
 // Uma landing, várias portas de entrada: a geral (raiz do site) e uma para cada
 // canal, para mandar o link certo em cada grupo. Muda só o começo da conversa;
@@ -81,6 +82,28 @@ const PUBLICOS: Record<
   },
 };
 
+// Frase da extensão no fim do apoio de cada público. Até a publicação (EXTENSAO_PUBLICA) diz "em breve".
+const FRASE_EXTENSAO: Partial<Record<Publico, { breve: string; publica: string }>> = {
+  geral: {
+    breve: "E em breve, a extensão que coloca suas respostas prontas na conversa.",
+    publica: "E a extensão que coloca suas respostas prontas na conversa.",
+  },
+  marketplace: {
+    breve: "Em breve: mensagem pronta e foto do produto no chat do Marketplace, com um clique.",
+    publica: "Mensagem pronta e foto do produto no chat do Marketplace, com um clique.",
+  },
+  whatsapp: {
+    breve: "Em breve: mensagem pronta, áudio e foto na conversa do WhatsApp Web, com um clique.",
+    publica: "Mensagem pronta, áudio e foto na conversa do WhatsApp Web, com um clique.",
+  },
+};
+
+function apoioDo(publico: Publico): string {
+  const frase = FRASE_EXTENSAO[publico];
+  const base = PUBLICOS[publico].apoio;
+  return frase ? `${base} ${EXTENSAO_PUBLICA ? frase.publica : frase.breve}` : base;
+}
+
 export function metadataDo(publico: Publico): Metadata {
   const p = PUBLICOS[publico];
   return {
@@ -95,6 +118,7 @@ const SECOES = [
   { id: "vendas", rotulo: "Vendas" },
   { id: "anuncios", rotulo: "Anúncios" },
   { id: "vitrine", rotulo: "Vitrine" },
+  { id: "atender", rotulo: "Atender" },
   { id: "lucro", rotulo: "Lucro" },
   { id: "planos", rotulo: "Planos" },
 ];
@@ -125,12 +149,22 @@ const PERGUNTAS = [
   },
   {
     p: "Quanto custa?",
-    r: `Os primeiros ${DIAS_DE_TESTE} dias são grátis, com tudo liberado e sem cartão. Depois, o plano Marcon sai por ${formatBRL(PLANOS.marcon.valor)} por mês, sem fidelidade, ou ${formatBRL(PLANOS.marcon.valorAnual)} por ano (${formatBRL(ANUAL_POR_MES)} por mês). Se não quiser assinar, sua conta continua no plano grátis, com limite de vendas e produtos.`,
+    r: `Os primeiros ${DIAS_DE_TESTE} dias são grátis, com tudo liberado e sem cartão. Depois, o plano Marcon sai por ${formatBRL(PLANOS.marcon.valor)} por mês, sem fidelidade, ou ${formatBRL(PLANOS.marcon.valorAnual)} por ano (${formatBRL(ANUAL_POR_MES)} por mês). Se não quiser assinar, sua conta continua no plano grátis, com limite de vendas, produtos e itens da extensão. Nada do que você criou é apagado.`,
   },
   {
     p: "Precisa instalar alguma coisa?",
-    r: "Não. O Marcon abre no navegador do celular ou do computador. Se quiser, é só adicionar à tela de início: ele vira um app, com ícone e notificações.",
+    r: EXTENSAO_PUBLICA
+      ? "O app não: o UseMarcon abre no navegador do celular ou do computador, e dá pra adicionar à tela de início. A extensão é opcional e só pro computador: ela entra no Chrome, no Edge ou no Brave e coloca suas mensagens, áudios e fotos na conversa do WhatsApp Web e do Marketplace."
+      : "Não. O UseMarcon abre no navegador do celular ou do computador. Se quiser, é só adicionar à tela de início: ele vira um app, com ícone e notificações. A extensão para computador, que coloca suas mensagens, áudios e fotos na conversa do WhatsApp Web, chega em breve.",
   },
+  ...(EXTENSAO_PUBLICA
+    ? [
+        {
+          p: "A extensão manda mensagem sozinha?",
+          r: "Só num fluxo que você ligou. Mensagem pronta, áudio e foto entram na conversa e quem aperta enviar é você. Fluxo automático roda só no WhatsApp Web, com a aba aberta, o interruptor ligado e um limite por dia. No Marketplace a extensão só coloca o texto ou o anexo.",
+        },
+      ]
+    : []),
   {
     p: "E se o cliente pagar parcelado?",
     r: "Na hora da venda você escolhe à vista ou a prazo e parcelado. As parcelas vão sozinhas pra Contas a receber e você marca como pago quando o cliente acertar.",
@@ -404,14 +438,14 @@ function Balao({ meu = false, hora, children }: { meu?: boolean; hora: string; c
   );
 }
 
-function TelaConversa({ children }: { children: ReactNode }) {
+function TelaConversa({ children, nome = "Marcon", sub = "Assistente no WhatsApp" }: { children: ReactNode; nome?: string; sub?: string }) {
   return (
     <Tela>
       <div className="-mx-3.5 -mt-3.5 flex items-center gap-2.5 rounded-t-[34px] border-b border-line bg-surface px-4 py-3">
         <Icone tamanho={36} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold tracking-tight text-ink">Marcon</span>
-          <span className="block text-[11px] text-ink-muted">Assistente no WhatsApp</span>
+          <span className="block text-[15px] font-semibold tracking-tight text-ink">{nome}</span>
+          <span className="block text-[11px] text-ink-muted">{sub}</span>
         </span>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#25d366] text-white">
           <IconWhatsapp width={15} height={15} />
@@ -558,6 +592,42 @@ function ProdutoNaVitrine({ nome, preco, tom, selo }: { nome: string; preco: str
         <p className="mt-0.5 text-[12px] font-semibold tabular-nums text-ink">{preco}</p>
       </div>
     </div>
+  );
+}
+
+// Extensão do WhatsApp Web: conversa do cliente, o painel com itens prontos e a caixa com "/pix"
+function TelaExtensao() {
+  const itens = [
+    { nome: "Pix", detalhe: "/pix" },
+    { nome: "Áudio de boas vindas", detalhe: "Voz" },
+    { nome: "Catálogo PDF e fotos", detalhe: "1 clique" },
+  ];
+  return (
+    <TelaConversa nome="Cliente" sub="WhatsApp Web">
+      <Balao hora="14:02">Oi, tem carregador?</Balao>
+      <div className="hairline mt-1 flex items-center justify-between gap-2 rounded-2xl bg-positive/10 px-3 py-2">
+        <span className="min-w-0">
+          <span className="block truncate text-[12px] font-semibold text-positive">Fluxo · Boas vindas</span>
+          <span className="block truncate text-[11px] text-ink-muted">Texto, áudio de voz e foto</span>
+        </span>
+        <span className="shrink-0 rounded-full bg-positive px-2 py-0.5 text-[10px] font-semibold text-white">Ligado</span>
+      </div>
+      <div className="hairline mt-1 flex flex-col overflow-hidden rounded-2xl bg-surface">
+        {itens.map((i) => (
+          <span key={i.nome} className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 first:border-t-0">
+            <span className="min-w-0 truncate text-[13px] font-medium text-ink">{i.nome}</span>
+            <span className="shrink-0 text-[11px] text-ink-muted">{i.detalhe}</span>
+          </span>
+        ))}
+      </div>
+      <div className="hairline mt-1 flex items-center justify-between rounded-full bg-surface px-3.5 py-2 text-[13px] text-ink">
+        <span className="flex items-center">
+          <span className="font-semibold text-brand-text">/pix</span>
+          <span className="ml-0.5 h-4 w-px bg-ink" aria-hidden="true" />
+        </span>
+        <span className="text-[11px] font-medium text-ink-muted">Vender · Estoque</span>
+      </div>
+    </TelaConversa>
   );
 }
 
@@ -709,6 +779,7 @@ function Recurso({
   invertido = false,
   fundo = "bg-surface",
   flutuante,
+  acao,
   children,
 }: {
   id: string;
@@ -719,6 +790,7 @@ function Recurso({
   invertido?: boolean;
   fundo?: string;
   flutuante?: ReactNode;
+  acao?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -740,6 +812,7 @@ function Recurso({
               </li>
             ))}
           </ul>
+          {acao}
         </div>
         <div className={`relative mx-auto w-full max-w-[380px] ${invertido ? "lg:order-1" : ""}`}>
           <Cena giro={invertido ? -2.5 : 2.5}>{children}</Cena>
@@ -788,7 +861,7 @@ export function Landing({ publico }: { publico: Publico }) {
             {p.manchete[1]}
           </h1>
           <p className="mt-5 max-w-[640px] text-[19px] font-medium leading-[1.4] tracking-[-0.015em] text-ink-muted sm:text-[22px]">
-            {p.apoio}
+            {apoioDo(publico)}
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
             <Link
@@ -953,9 +1026,46 @@ export function Landing({ publico }: { publico: Publico }) {
         </Recurso>
 
         <Recurso
+          id="atender"
+          rotulo="Extensão · WhatsApp Web e Marketplace"
+          fundo="bg-panel"
+          titulo={
+            <>
+              Cliente chamou?
+              <br />O fluxo responde por você.
+            </>
+          }
+          texto="A extensão fica ao lado da conversa no WhatsApp Web e no Marketplace. Monte fluxos automáticos no WhatsApp com espera natural, texto com os dados da loja, áudio como gravado na hora e foto do produto, e pause sozinho quando você entrar no chat."
+          pontos={[
+            "Fluxo automático no WhatsApp por palavra, horário e pausa ao responder",
+            "Digite /atalho na conversa para puxar Pix, endereço ou tabela pronta",
+            "Envie áudio como voz gravada na hora, fotos do produto e PDF em 1 clique",
+            "Consulte o estoque e registre a venda ali mesmo, sem sair da conversa",
+          ]}
+          acao={
+            EXTENSAO_PUBLICA && URL_EXTENSAO ? (
+              <a
+                href={URL_EXTENSAO}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-7 inline-flex items-center justify-center rounded-full bg-fill px-6 py-3 text-[17px] font-medium text-ink transition hover:bg-fill-strong active:scale-[0.98]"
+              >
+                Instalar no Chrome
+              </a>
+            ) : null
+          }
+          flutuante={
+            <Flutuante className="ml-auto sm:-right-16 sm:-top-16 sm:ml-0">
+              <Notificacao titulo="Fluxo · Boas vindas" corpo="Enviou áudio de voz e foto · Marcon Utilidades" />
+            </Flutuante>
+          }
+        >
+          <TelaExtensao />
+        </Recurso>
+
+        <Recurso
           id="importar"
           rotulo="Importar"
-          fundo="bg-panel"
           titulo={
             <>
               Já usa outro app?
@@ -1097,7 +1207,9 @@ export function Landing({ publico }: { publico: Publico }) {
                   {DIAS_DE_TESTE} dias grátis
                 </span>
                 <h3 className="text-[19px] font-semibold tracking-tight">{PLANOS.marcon.nome}</h3>
-                <p className="mt-1 text-[15px] text-ink-muted">Com vitrine pra mandar no status e nos grupos.</p>
+                <p className="mt-1 text-[15px] text-ink-muted">
+                  {EXTENSAO_PUBLICA ? "Com vitrine e fluxos automáticos no WhatsApp." : "Com vitrine pra mandar no status e nos grupos."}
+                </p>
                 <p className="mt-5 text-[40px] font-bold tracking-[-0.04em] tabular-nums">
                   {formatBRL(PLANOS.marcon.valor)}
                   <span className="text-[15px] font-medium tracking-normal text-ink-muted"> /mês</span>

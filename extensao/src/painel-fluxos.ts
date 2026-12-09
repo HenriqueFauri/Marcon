@@ -10,17 +10,22 @@ import { icone } from "./icones.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, confirmarApagar, h } from "./ui.ts";
 import { cabecaSecao } from "./cabeca.ts";
 import { iniciarFluxoComConfirmacao } from "./acoes.ts";
+import { AVISO_FLUXO_GUARDADO, RODAPE_FLUXOS_GRATIS } from "./plano-db.ts";
 
 interface DadosPainel {
   ligado: boolean;
   motor: RetratoMotor | null;
   historico: HistoricoFluxos;
+  // fluxos fora do plano grátis (0088) e se a conta está no grátis
+  guardados?: string[];
+  gratis?: boolean;
 }
 
 // Só o switch (checkbox role=switch + trilho), sem rótulo: o nome fica na linha, fora do label
-function entradaSwitch(ligado: boolean, aoMudar: (v: boolean) => void, rotuloAcessivel?: string) {
+function entradaSwitch(ligado: boolean, aoMudar: (v: boolean) => void, rotuloAcessivel?: string, desabilitado = false) {
   const entrada = h("input", { type: "checkbox", role: "switch", "aria-label": rotuloAcessivel });
   entrada.checked = ligado;
+  entrada.disabled = desabilitado;
   entrada.addEventListener("change", () => aoMudar(entrada.checked));
   return [entrada, h("span", { class: "trilho", "aria-hidden": "true" })];
 }
@@ -242,9 +247,10 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
             ? fluxos.map((f) => {
                 // desabilitado (não some, não avisa em vermelho): fluxo desligado ou Facebook à vista
                 const iniciar = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Iniciar ${f.titulo} nesta conversa` }, "Iniciar");
-                if (noFacebook || !f.ativo) {
+                const guardado = (d.guardados ?? []).includes(f.id);
+                if (noFacebook || !f.ativo || guardado) {
                   iniciar.disabled = true;
-                  iniciar.title = noFacebook ? "Abra a conversa no WhatsApp Web para iniciar" : "Ligue o fluxo para iniciar";
+                  iniciar.title = guardado ? AVISO_FLUXO_GUARDADO : noFacebook ? "Abra a conversa no WhatsApp Web para iniciar" : "Ligue o fluxo para iniciar";
                 }
                 iniciar.addEventListener("click", async () => {
                   if (iniciar.disabled) return;
@@ -256,7 +262,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                 return h(
                   "div",
                   { class: "linha-fluxo" },
-                  h("div", { class: "info" }, h("span", { class: "nome" }, f.titulo), h("span", { class: "detalhe" }, f.ativo ? "Ligado" : "Desligado")),
+                  h("div", { class: "info" }, h("span", { class: "nome" }, f.titulo), h("span", { class: "detalhe" }, guardado ? AVISO_FLUXO_GUARDADO : f.ativo ? "Ligado" : "Desligado")),
                   iniciar,
                   h(
                     "label",
@@ -269,12 +275,14 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                         carregar(true);
                       },
                       `Ligar ${f.titulo}`,
+                      guardado && !f.ativo,
                     ),
                   ),
                 );
               })
             : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie o primeiro no Marcon. Ele aparece aqui para ligar.")]),
         ),
+        ...(d.gratis ? [h("p", { class: "grupo-rodape" }, RODAPE_FLUXOS_GRATIS)] : []),
       ),
     );
 

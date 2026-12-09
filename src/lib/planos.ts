@@ -1,10 +1,16 @@
 // Planos do Marcon. Por enquanto há um plano pago só, cobrado por mês ou por ano; um plano maior
-// entra quando existir algo a mais para entregar nele (equipe, subdomínio da vitrine, assistente
-// no WhatsApp).
+// entra quando existir algo a mais para entregar nele (equipe, subdomínio da vitrine).
 //
-// Os LIMITES são impostos pelo banco (função limites_do_plano, hoje na migration 0063) e o app
+// Os LIMITES são impostos pelo banco (função limites_do_plano, hoje na migration 0088) e o app
 // lê o uso de lá (src/lib/uso.ts). Os números abaixo são só os textos da tela: ao mudar
 // um limite, mude nos dois lugares.
+import { EXTENSAO_PUBLICA } from "./extensao";
+
+// enquanto a extensão não está pública, as linhas dela dizem "em breve"
+const EM_BREVE = EXTENSAO_PUBLICA ? "" : " (em breve)";
+
+// limites da extensão do WhatsApp no plano Marcon e no teste (os do grátis ficam em PLANO_GRATIS.limites)
+export const LIMITES_ZAP_MARCON = { mensagens: 200, audios: 200, arquivos: 200, fluxos: 30 } as const;
 export const PLANOS = {
   marcon: {
     nome: "Marcon",
@@ -21,6 +27,7 @@ export const PLANOS = {
       "Anúncios e lembrete de cobrança",
       "30 anúncios com IA por mês",
       "Importar produtos, vendas e caixa",
+      `Extensão do WhatsApp com ${LIMITES_ZAP_MARCON.fluxos} fluxos automáticos${EM_BREVE}`,
       "Vitrine com link pro seu WhatsApp",
     ],
   },
@@ -33,7 +40,7 @@ export const PLANO_PADRAO: PlanoId = "marcon";
 // o que sobra depois do teste, para quem não assina
 export const PLANO_GRATIS = {
   nome: "Grátis",
-  limites: { vendasPorMes: 20, produtos: 30, fotosPorProduto: 3, iaPorMes: 10 },
+  limites: { vendasPorMes: 20, produtos: 30, fotosPorProduto: 3, iaPorMes: 10, mensagens: 5, audios: 2, arquivos: 3, fluxos: 1 },
   inclui: [
     "Até 20 vendas por mês",
     "Até 30 produtos, com 3 fotos cada",
@@ -41,6 +48,7 @@ export const PLANO_GRATIS = {
     "Anúncios e lembrete de cobrança",
     "10 anúncios com IA por mês",
     "Importar seus produtos",
+    `Extensão com 5 mensagens, 2 áudios, 3 arquivos e 1 fluxo${EM_BREVE}`,
   ],
 } as const;
 
