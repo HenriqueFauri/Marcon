@@ -41,11 +41,14 @@ export function Mensagens({
   dados,
   inicial,
   arquivosPorMensagem = {},
+  guardados = [],
 }: {
   mensagens: Mensagem[];
   dados: DadosDaConta;
   inicial: Mensagem | "nova" | null;
   arquivosPorMensagem?: Record<string, ArquivoLigado[]>;
+  // mensagens fora do plano grátis (0088): selo Guardado
+  guardados?: string[];
 }) {
   const router = useRouter();
   const exemplos = useAction();
@@ -159,6 +162,7 @@ export function Mensagens({
                   </>
                 }
                 favorito={fav.favorito(m.id)}
+                guardado={guardados.includes(m.id)}
                 onFavorito={organizando ? undefined : () => fav.alternar(m.id)}
                 onAbrir={() => editor.abrir(m)}
                 fim={organizando ? <Setas nome={m.titulo} i={i} total={visiveis.length} desligado={ordemAcao.isPending} mover={mover} /> : undefined}

@@ -3,10 +3,12 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
+import Link from "next/link";
+import { Grupo } from "@/components/ajustes";
 import { IconDuplicar, IconHeart, IconSearch } from "@/components/icons";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { Badge, btnGhost, btnIcon, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { marcarFavorito } from "./actions";
 
@@ -82,6 +84,7 @@ export function LinhaItem({
   onFavorito,
   onAbrir,
   fim,
+  guardado = false,
 }: {
   icone: ReactNode;
   titulo: string;
@@ -90,7 +93,10 @@ export function LinhaItem({
   onFavorito?: () => void;
   onAbrir: () => void;
   fim?: ReactNode;
+  // item fora do plano grátis (0088): selo Guardado, coração desligado. Abrir, editar e apagar seguem livres.
+  guardado?: boolean;
 }) {
+  if (guardado) detalhe = "Fora do plano grátis";
   return (
     <div className="flex items-center gap-1 border-t border-line pr-2 first:border-t-0">
       <button type="button" onClick={onAbrir} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition hover:bg-fill/60 active:bg-fill">
@@ -100,9 +106,22 @@ export function LinhaItem({
           {detalhe && <span className="line-clamp-2 text-[13px] leading-snug text-ink-muted">{detalhe}</span>}
         </span>
       </button>
-      {onFavorito && <BotaoFavorito ligado={!!favorito} nome={titulo} onMudar={onFavorito} />}
+      {guardado && <Badge tone="neutral">Guardado</Badge>}
+      {onFavorito && <BotaoFavorito ligado={guardado ? false : !!favorito} nome={titulo} onMudar={onFavorito} desligado={guardado} />}
       {fim}
     </div>
+  );
+}
+
+// Aviso de limite do plano grátis (no lugar do editor): o texto do tipo e o caminho para os planos
+export function AvisoDeLimite({ texto }: { texto: string }) {
+  return (
+    <Grupo>
+      <p className="text-[15px] text-ink-2">{texto}</p>
+      <Link href="/assinatura" className={`${btnSecondary} w-full`}>
+        Ver planos
+      </Link>
+    </Grupo>
   );
 }
 

@@ -5,6 +5,7 @@ import { estoqueTotal, formatarMensagem, formatarPreco, type ProdutoBusca } from
 import { pedir, type ResultadoAnexar, type Sessao } from "./mensagens.ts";
 import { preencherVariaveis, type RespostaPronta } from "./respostas.ts";
 import type { RespostasDaConta } from "./respostas-db.ts";
+import { ERRO_GUARDADO, RODAPE_ITENS_GRATIS, SEM_BLOQUEIOS, itensGuardados } from "./plano-db.ts";
 import {
   assinaturaDaVenda,
   canalPadrao,
@@ -553,7 +554,32 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     return b;
   }
 
+  // item fora do plano grátis (0088): selo Guardado, sem Inserir, Anexar nem Ouvir; o toque avisa e leva aos planos
+  const guardados = () => itensGuardados(conta?.bloqueados ?? SEM_BLOQUEIOS);
+
+  function linhaGuardada(icone: Node, titulo: string) {
+    const aviso = h("p", { class: "grupo-rodape estado-aviso", hidden: "" }, ERRO_GUARDADO, " ", h("a", { class: "texto-marca", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, "Ver planos"));
+    const linha = h(
+      "div",
+      { class: "item", role: "button", tabindex: "0", "aria-label": `${titulo}, guardado, fora do plano grátis` },
+      icone,
+      h("span", { class: "nome", title: titulo }, titulo),
+      h("div", { class: "info" }, h("span", { class: "detalhe" }, "Fora do plano grátis")),
+      h("div", { class: "acoes-linha" }, h("span", { class: "selo" }, "Guardado")),
+    );
+    const mostrar = () => aviso.toggleAttribute("hidden");
+    linha.addEventListener("click", mostrar);
+    linha.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        mostrar();
+      }
+    });
+    return h("div", {}, linha, aviso);
+  }
+
   function linhaMensagem(r: RespostaPronta, dados: RespostasDaConta["dados"]) {
+    if (guardados().has(r.id)) return linhaGuardada(iconeDoItem("mensagem"), r.titulo);
     const texto = () => preencherVariaveis(r.texto, dados);
     const acoesLinha = h("div", { class: "acoes-linha" }, botaoInserir(texto, r.titulo), botaoCopiar(texto, r.titulo), coracao("mensagem", r));
     return h(
@@ -564,7 +590,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
       h("div", { class: "info" }, h("span", { class: "previa" }, texto() || "Nada")),
       acoesLinha,
       ...(conta?.midias ?? [])
-        .filter((m) => m.resposta_id === r.id)
+        .filter((m) => m.resposta_id === r.id && !guardados().has(m.id))
         .map((m) => {
           const voz = m.tipo === "audio";
           const b = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
@@ -578,6 +604,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
   }
 
   function linhaArquivo(m: MidiaPainel) {
+    if (guardados().has(m.id)) return linhaGuardada(miniaturaMidia(m), m.titulo);
     const voz = m.tipo === "audio";
     const acao = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
     if (voz) marcarBotaoDeAudio(acao, true, m.titulo);
@@ -639,6 +666,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     lista.replaceChildren(
       cabecaDoGrupo(achados.length === 1 ? "1 item" : `${achados.length} itens`, atualizar),
       h("div", { class: "cartao" }, ...linhas),
+      ...(conta?.bloqueados?.gratis ? [h("p", { class: "grupo-rodape" }, RODAPE_ITENS_GRATIS)] : []),
     );
   }
 

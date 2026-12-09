@@ -7,6 +7,7 @@ import { AMBIENTE, BASE_LOJA, SUPABASE_ANON, SUPABASE_URL } from "./config.ts";
 import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from "./busca.ts";
 import { dadosDaConta } from "./conta-db.ts";
 import { carregarAtalhos, carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
+import { bloqueadosDaConta } from "./plano-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import { PEDIDOS_DA_ABA, PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
 import { atualizarExecucao, conteudoDoNo, fluxoParaDisparo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
@@ -403,14 +404,15 @@ function erroDoGrafo(bruto: unknown): string | null {
   return v.ok ? null : "Arrume o fluxo no app antes de ligar: " + v.erros[0].mensagem;
 }
 
-async function painelDosFluxos(): Promise<Resposta<{ ligado: boolean; motor: RetratoMotor | null; historico: HistoricoFluxos }>> {
+async function painelDosFluxos(): Promise<Resposta<{ ligado: boolean; motor: RetratoMotor | null; historico: HistoricoFluxos; guardados: string[]; gratis: boolean }>> {
   const [ligado, motor, historico] = await Promise.all([
     chrome.storage.local.get(CHAVE_FLUXOS_LIGADOS).then((r) => r[CHAVE_FLUXOS_LIGADOS] === true),
     pedirAoMotor({ tipo: "fluxosEstado" }),
     historicoFluxos(supabase),
   ]);
   if (!historico.ok) return historico;
-  return { ok: true, dados: { ligado, motor, historico: historico.dados } };
+  const b = await bloqueadosDaConta(supabase);
+  return { ok: true, dados: { ligado, motor, historico: historico.dados, guardados: b.fluxos, gratis: b.gratis } };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -24,7 +24,7 @@ async function dono(db: SupabaseClient): Promise<string | null> {
 // mensagens do banco: limites por conta já vêm em português (gatilhos das migrations)
 function erroDoBanco(e: { message?: string; code?: string } | null, padrao: string): string {
   const m = e?.message ?? "";
-  if (/Limite de|Não dá para|precisa de um texto|Lista grande/.test(m)) return m;
+  if (/Limite de|Não dá para|precisa de um texto|Lista grande|^Seu plano grátis|^Este fluxo está fora/.test(m)) return m;
   if (/relacionado/.test(m)) return "A resposta ou o arquivo escolhido não existe mais. Atualize a lista.";
   return padrao;
 }
