@@ -1,6 +1,6 @@
 // Painel do Marcon (painel lateral do navegador ou embutido no WhatsApp). Tela simples em DOM puro:
 // todo texto vindo do banco entra por textContent, nunca como HTML.
-import { AMBIENTE, BASE_LOJA } from "./config.ts";
+import { BASE_LOJA } from "./config.ts";
 import { estoqueTotal, formatarMensagem, formatarPreco, type ProdutoBusca } from "./formatar.ts";
 import { pedir, type ResultadoAnexar, type Sessao } from "./mensagens.ts";
 import { preencherVariaveis, type RespostaPronta } from "./respostas.ts";
@@ -37,6 +37,7 @@ import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
 import { icone, type NomeIcone } from "./icones.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, confirmarApagar, criarAviso, grupo, h, menuFlutuante, segmentado } from "./ui.ts";
+import { cabecaSecao, seloAmbiente } from "./cabeca.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
 import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
 import { SEM_TEXTO, anexarComBotao, atualizarDestino, baixarArquivo, arquivoDaMidia, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
@@ -62,9 +63,6 @@ function topo() {
   );
 }
 
-function seloAmbiente() {
-  return AMBIENTE === "staging" ? h("span", { class: "selo", title: "Versão de teste, ligada ao Staging" }, "Staging") : null;
-}
 function botaoFechar() {
   return embutido ? h("button", { class: "fechar", type: "button", "aria-label": "Fechar painel", on: { click: () => pedir({ tipo: "fecharPainel" }) } }, icone("fechar")) : null;
 }
@@ -198,7 +196,7 @@ function telaEntrar(erroInicial?: string) {
     h("h2", { class: "grupo-titulo" }, "Sua conta do Marcon"),
     h("div", { class: "cartao" }, email, senha),
     erro,
-    h("div", { style: "padding-top:10px" }, botao),
+    h("div", { class: "acao-form" }, botao),
   );
 
   app.replaceChildren(topo(), form, h("div", { class: "grupo" }, h("p", { class: "ou" }, "ou"), google));
@@ -579,7 +577,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
             { class: "vazio" },
             h("strong", {}, "Nada salvo ainda"),
             "Crie mensagens e arquivos no Marcon. Eles aparecem aqui.",
-            h("div", { style: "padding-top:12px" }, gerenciarVazio),
+            h("div", { class: "vazio-acao" }, gerenciarVazio),
           ),
         ),
       );
@@ -640,7 +638,7 @@ function secaoItens(aoPerderSessao: (erro: string) => void) {
     h(
       "div",
       { class: "topo-secao" },
-      h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Itens"), h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" }, "Gerenciar no Marcon")),
+      cabecaSecao("Itens", h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener", title: "Gerenciar no Marcon" }, "Gerenciar")),
       h("div", { class: "busca" }, iconeLupa(), campo),
       filtros,
     ),
@@ -875,8 +873,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   }
 
   // Cliente
-  const campoCliente = h("input", { class: "campo", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
-  const sugestoes = h("div", { class: "cartao sugestoes-cliente", hidden: "" });
+  const campoCliente = h("input", { class: "campo-linha", type: "text", placeholder: "Nome ou telefone (opcional)", "aria-label": "Cliente", autocomplete: "off", maxlength: "120" });
+  const sugestoes = h("div", { class: "sugestoes-cliente", hidden: "" });
   const clienteRodape = h("p", { class: "grupo-rodape", hidden: "" }, "");
 
   // Resumo e rodapé; Cliente, Pagamento, Resumo e rodapé só aparecem com item no carrinho
@@ -956,7 +954,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
             { class: "vazio" },
             h("strong", {}, "Nenhum produto ainda"),
             "Cadastre no Marcon e eles aparecem aqui.",
-            h("div", { style: "padding-top:12px" }, h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/produtos/novo`, target: "_blank", rel: "noopener" }, "Cadastrar produto")),
+            h("div", { class: "vazio-acao" }, h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/produtos/novo`, target: "_blank", rel: "noopener" }, "Cadastrar produto")),
           ),
         ),
       );
@@ -1403,7 +1401,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function telaFeita(v: VendaFeita) {
     const recibo = `${BASE_LOJA}/r/${v.reciboToken}`;
     el.replaceChildren(
-      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Vender"))),
+      h("div", { class: "topo-secao" }, cabecaSecao("Vender")),
       grupo(
         null,
         h(
@@ -1474,7 +1472,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       },
     );
     blocoPrazo.hidden = tipoPagamento !== "a_prazo";
-    grupoCliente.replaceChildren(h("h2", { class: "grupo-titulo" }, "Cliente"), campoCliente, sugestoes, clienteRodape);
+    grupoCliente.replaceChildren(h("h2", { class: "grupo-titulo" }, "Cliente"), h("div", { class: "cartao cartao-cliente" }, campoCliente, sugestoes), clienteRodape);
     grupoPagamento.replaceChildren(
       h("h2", { class: "grupo-titulo" }, "Pagamento"),
       tipoSeg,
@@ -1485,7 +1483,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     );
 
     el.replaceChildren(
-      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Vender"))),
+      h("div", { class: "topo-secao" }, cabecaSecao("Vender")),
       h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Produtos"), h("div", { class: "busca" }, iconeLupa(), campoBusca), listaProdutosEl),
       itensEl,
       grupoCliente,
@@ -1595,7 +1593,7 @@ function telaPrincipal(sessao: Sessao) {
             { class: "vazio" },
             h("strong", {}, "Nenhum produto ainda"),
             "Cadastre no Marcon e eles aparecem aqui.",
-            h("div", { style: "padding-top:12px" }, h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/produtos/novo`, target: "_blank", rel: "noopener" }, "Cadastrar produto")),
+            h("div", { class: "vazio-acao" }, h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/produtos/novo`, target: "_blank", rel: "noopener" }, "Cadastrar produto")),
           ),
         ),
       );
@@ -1659,7 +1657,7 @@ function telaPrincipal(sessao: Sessao) {
   const produtos = h(
     "div",
     { class: "secao" },
-    h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("div", { class: "cabeca-secao-titulo" }, h("h1", { class: "titulo-editor" }, "Produtos"), seloAmbiente())), h("div", { class: "busca" }, lupa, campo)),
+    h("div", { class: "topo-secao" }, cabecaSecao("Produtos"), h("div", { class: "busca" }, lupa, campo)),
     resultados,
   );
   const sairDaSessao = (erro: string) => {

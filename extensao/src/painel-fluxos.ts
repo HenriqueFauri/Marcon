@@ -5,7 +5,10 @@ import { BASE_LOJA } from "./config.ts";
 import { pedir, type RetratoMotor } from "./mensagens.ts";
 import type { HistoricoFluxos } from "./fluxos-db.ts";
 import { LIMITE_ENVIOS_DIA, ROTULO_ESTADO, type EstadoExecucao } from "../../src/lib/fluxos.ts";
+import type { Onde } from "./destino.ts";
+import { icone } from "./icones.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, confirmarApagar, h } from "./ui.ts";
+import { cabecaSecao } from "./cabeca.ts";
 import { iniciarFluxoComConfirmacao } from "./acoes.ts";
 
 interface DadosPainel {
@@ -14,19 +17,26 @@ interface DadosPainel {
   historico: HistoricoFluxos;
 }
 
-function chave(rotulo: string, ligado: boolean, aoMudar: (v: boolean) => void, ajuda?: string, destaque = false, extra?: HTMLElement) {
-  const entrada = h("input", { type: "checkbox", role: "switch" });
+// Só o switch (checkbox role=switch + trilho), sem rótulo: o nome fica na linha, fora do label
+function entradaSwitch(ligado: boolean, aoMudar: (v: boolean) => void, rotuloAcessivel?: string) {
+  const entrada = h("input", { type: "checkbox", role: "switch", "aria-label": rotuloAcessivel });
   entrada.checked = ligado;
   entrada.addEventListener("change", () => aoMudar(entrada.checked));
+  return [entrada, h("span", { class: "trilho", "aria-hidden": "true" })];
+}
+
+// Banner "Fluxos ligados": a trava principal, num cartão só dele
+function bannerGeral(rotulo: string, ligado: boolean, aoMudar: (v: boolean) => void, ajuda: string) {
   return h(
     "label",
-    { class: destaque ? "interruptor interruptor-geral" : "interruptor compacto" },
-    h("span", { class: "info" }, h("span", { class: "nome" }, rotulo), ajuda ? h("span", { class: "detalhe" }, ajuda) : null),
-    extra ?? null,
-    entrada,
-    h("span", { class: "trilho", "aria-hidden": "true" }),
+    { class: "interruptor interruptor-geral" },
+    h("span", { class: "info" }, h("span", { class: "nome" }, rotulo), h("span", { class: "detalhe" }, ajuda)),
+    ...entradaSwitch(ligado, aoMudar),
   );
 }
+
+// 80% do limite diário: o contador fica amarelo
+const AVISO_ENVIOS_DIA = Math.ceil(LIMITE_ENVIOS_DIA * 0.8);
 
 function hora(ms: number | string) {
   const d = new Date(ms);
@@ -57,6 +67,8 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
   let refazer = false;
   let aberta = false;
   let ultimoRetrato = "";
+  let onde: Onde | null | undefined; // undefined: ainda não lido
+  let ultimosDados: DadosPainel | null = null;
 
   async function carregar(forcar = false) {
     if (carregando) {
@@ -76,11 +88,25 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
       el.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
       return;
     }
+    let mudouDestino = false;
+    if (forcar || onde === undefined) {
+      const d = await pedir<Onde | null>({ tipo: "destino" });
+      if (d.ok) {
+        mudouDestino = onde !== d.dados;
+        onde = d.dados;
+      }
+    }
     const retrato = JSON.stringify(r.dados);
-    if (!forcar && retrato === ultimoRetrato) return;
+    if (!forcar && !mudouDestino && retrato === ultimoRetrato) return;
     ultimoRetrato = retrato;
     desenhar(r.dados);
   }
+
+  // o destino muda quando a aba do navegador troca (WhatsApp, Facebook): redesenha sem ir ao banco
+  window.addEventListener("marcon-destino", (ev) => {
+    onde = (ev as CustomEvent<Onde | null>).detail;
+    if (ultimosDados) desenhar(ultimosDados);
+  });
 
   async function ligarTudo(v: boolean) {
     if (v) {
@@ -98,9 +124,11 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
   }
 
   function desenhar(d: DadosPainel) {
+    ultimosDados = d;
+    const noFacebook = onde === "facebook";
     const m = d.motor;
     const execs = m?.execucoes ?? [];
-    const geral = chave(
+    const geral = bannerGeral(
       "Fluxos ligados",
       d.ligado,
       ligarTudo,
@@ -117,20 +145,48 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
         : execs.some((e) => e.manual)
           ? "Desligado: só os fluxos que você iniciou estão rodando."
           : "Desligado: nada sai sozinho.",
-      true,
     );
     geral.classList.toggle("ligado", d.ligado);
 
-    const gerenciar = h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap/fluxos`, target: "_blank", rel: "noopener" }, "Gerenciar no Marcon");
-    const blocos: HTMLElement[] = [
-      h("div", { class: "topo-secao" }, h("div", { class: "cabeca-secao" }, h("h1", { class: "titulo-editor" }, "Fluxos"), gerenciar)),
+    const gerenciar = h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap/fluxos`, target: "_blank", rel: "noopener", title: "Gerenciar no Marcon" }, "Gerenciar");
+    const envios = d.historico.enviosHoje;
+    const noLimite = envios >= LIMITE_ENVIOS_DIA;
+    const blocos: HTMLElement[] = [h("div", { class: "topo-secao" }, cabecaSecao("Fluxos", gerenciar))];
+    if (noFacebook) {
+      blocos.push(
+        h(
+          "section",
+          { class: "grupo" },
+          h(
+            "div",
+            { class: "cartao" },
+            h(
+              "div",
+              { class: "linha-seq" },
+              h("span", { class: "quadro-info", "aria-hidden": "true" }, icone("info", 16)),
+              h(
+                "div",
+                { class: "info" },
+                h("span", { class: "nome" }, "Fluxos rodam no WhatsApp Web"),
+                h("span", { class: "detalhe" }, "Aqui no Facebook, ligar e desligar vale; o envio acontece na aba do WhatsApp."),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    blocos.push(
       h(
         "section",
         { class: "grupo" },
         h("div", { class: "cartao" }, geral),
-        h("p", { class: "grupo-rodape" }, `Hoje: ${d.historico.enviosHoje} de ${LIMITE_ENVIOS_DIA} mensagens automáticas.`),
+        h(
+          "p",
+          { class: envios >= AVISO_ENVIOS_DIA ? "grupo-rodape estado-aviso" : "grupo-rodape" },
+          noLimite ? "Limite de hoje atingido. Os fluxos voltam amanhã." : `Hoje: ${envios} de ${LIMITE_ENVIOS_DIA} mensagens automáticas.`,
+        ),
       ),
-    ];
+    );
 
     if (execs.length) {
       blocos.push(
@@ -184,29 +240,37 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
           { class: "cartao" },
           ...(fluxos.length
             ? fluxos.map((f) => {
+                // desabilitado (não some, não avisa em vermelho): fluxo desligado ou Facebook à vista
                 const iniciar = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Iniciar ${f.titulo} nesta conversa` }, "Iniciar");
-                iniciar.addEventListener("click", async (ev) => {
-                  // dentro do label do interruptor: nunca mexe nele
-                  ev.preventDefault();
-                  ev.stopPropagation();
+                if (noFacebook || !f.ativo) {
+                  iniciar.disabled = true;
+                  iniciar.title = noFacebook ? "Abra a conversa no WhatsApp Web para iniciar" : "Ligue o fluxo para iniciar";
+                }
+                iniciar.addEventListener("click", async () => {
                   if (iniciar.disabled) return;
-                  if (!f.ativo) return avisar(`Ligue o fluxo ${f.titulo} para iniciar.`, true);
                   iniciar.disabled = true;
                   const ok = await iniciarFluxoComConfirmacao(f.id, f.titulo);
                   iniciar.disabled = false;
                   if (ok) carregar(true);
                 });
-                return chave(
-                  f.titulo,
-                  f.ativo,
-                  async (v) => {
-                    const r = await pedir({ tipo: "ligarFluxo", id: f.id, ativo: v });
-                    if (!r.ok) avisar(r.erro, true);
-                    carregar(true);
-                  },
-                  undefined,
-                  false,
+                return h(
+                  "div",
+                  { class: "linha-fluxo" },
+                  h("div", { class: "info" }, h("span", { class: "nome" }, f.titulo), h("span", { class: "detalhe" }, f.ativo ? "Ligado" : "Desligado")),
                   iniciar,
+                  h(
+                    "label",
+                    { class: "interruptor-so" },
+                    ...entradaSwitch(
+                      f.ativo,
+                      async (v) => {
+                        const r = await pedir({ tipo: "ligarFluxo", id: f.id, ativo: v });
+                        if (!r.ok) avisar(r.erro, true);
+                        carregar(true);
+                      },
+                      `Ligar ${f.titulo}`,
+                    ),
+                  ),
                 );
               })
             : [h("div", { class: "vazio" }, h("strong", {}, "Nenhum fluxo ainda"), "Crie o primeiro no Marcon. Ele aparece aqui para ligar.")]),
@@ -221,7 +285,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
           "section",
           { class: "grupo" },
           h("h2", { class: "grupo-titulo" }, "O que aconteceu agora há pouco"),
-          h("div", { class: "cartao" }, ...atividade.slice(0, 8).map((ev) => h("div", { class: "linha info" }, h("span", { class: "nome" }, ev.texto), h("span", { class: "detalhe" }, `${ev.nome} · ${hora(ev.em)}`)))),
+          h("div", { class: "cartao" }, ...atividade.slice(0, 8).map((ev) => h("div", { class: "linha-seq" }, h("div", { class: "info" }, h("span", { class: "nome" }, ev.texto), h("span", { class: "detalhe" }, `${ev.nome} · ${hora(ev.em)}`))))),
         ),
       );
     }
@@ -265,7 +329,7 @@ export function secaoFluxos(aoPerderSessao: (erro: string) => void) {
                   encerrar,
                 );
               })
-            : [h("div", { class: "vazio" }, "Nenhuma execução ainda.")]),
+            : [h("div", { class: "vazio" }, h("strong", {}, "Nenhuma execução ainda"), "Cada fluxo que rodar fica registrado aqui.")]),
         ),
       ),
     );

@@ -276,7 +276,7 @@ export async function confirmarInicioDeFluxo(titulo: string, aoAbrir?: { abrir: 
     return null;
   }
   if (onde.dados === "facebook") {
-    avisar("Fluxo só roda no WhatsApp Web.", true);
+    avisar("Abra a conversa no WhatsApp Web para iniciar o fluxo.");
     return null;
   }
   const c = await pedir<{ id: string; nome: string; rascunho?: boolean }>({ tipo: "conversaAberta" });
