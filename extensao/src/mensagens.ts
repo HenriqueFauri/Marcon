@@ -15,6 +15,8 @@ export type Pedido =
   | { tipo: "sair" }
   | { tipo: "buscar"; termo: string }
   | { tipo: "respostas" }
+  // autocomplete com / na caixa do WhatsApp Web (script da aba): mensagens com o texto preenchido
+  | { tipo: "atalhos" }
   | { tipo: "inserir"; texto: string }
   // Facebook (0.7.0): para qual aba vai o clique, e anexar um áudio já convertido para WAV
   | { tipo: "destino" }
@@ -64,6 +66,8 @@ export type PedidoMotor =
   | { tipo: "motorMudou"; ligado: boolean; rodando: number; pausados: number };
 
 export const PEDIDOS_DO_MOTOR = ["motorFluxos", "motorIniciar", "motorAtualizar", "motorReservar", "motorConteudo", "motorMudou"];
+// O script da aba do WhatsApp pede só isto ao service worker: o motor e a lista do autocomplete com /
+export const PEDIDOS_DA_ABA: string[] = [...PEDIDOS_DO_MOTOR, "atalhos"];
 
 // O que a aba conta ao painel sobre o motor
 export interface RetratoMotor {

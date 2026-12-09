@@ -45,12 +45,40 @@ async function linkDaVitrine(db: SupabaseClient, baseLoja: string): Promise<stri
   return link;
 }
 
-// Só os dados que preenchem as variáveis (fluxos automáticos montam o texto na hora do envio)
-export async function dadosDasVariaveis(db: SupabaseClient, baseLoja: string): Promise<DadosDaConta> {
-  const [{ data: usuario }, vitrine] = await Promise.all([db.auth.getUser(), linkDaVitrine(db, baseLoja)]);
-  const meta = (usuario.user?.user_metadata ?? {}) as Record<string, unknown>;
+// Só os dados que preenchem as variáveis (fluxos automáticos e o autocomplete com / montam o texto na hora).
+// getUser busca no servidor; se falhar ou vier sem usuário, cai na sessão guardada (user_metadata), como
+// carregarRespostas. `falhou` avisa quem guarda cache para não prender uma falha.
+export async function lerDadosDasVariaveis(db: SupabaseClient, baseLoja: string): Promise<{ dados: DadosDaConta; falhou: boolean }> {
+  const [{ data: usuario, error }, vitrine] = await Promise.all([db.auth.getUser(), linkDaVitrine(db, baseLoja)]);
+  let user = usuario?.user ?? null;
+  if (!user) user = (await db.auth.getSession()).data.session?.user ?? null;
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
   const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
-  return { negocio: texto(meta.nome_negocio), pix: texto(meta.empresa_pix), endereco: texto(meta.empresa_endereco), telefone: texto(meta.empresa_telefone), vitrine };
+  const dados = { negocio: texto(meta.nome_negocio), pix: texto(meta.empresa_pix), endereco: texto(meta.empresa_endereco), telefone: texto(meta.empresa_telefone), vitrine };
+  return { dados, falhou: Boolean(error) || !usuario?.user };
+}
+
+export async function dadosDasVariaveis(db: SupabaseClient, baseLoja: string): Promise<DadosDaConta> {
+  return (await lerDadosDasVariaveis(db, baseLoja)).dados;
+}
+
+// Mensagens para o autocomplete com / na caixa do WhatsApp Web: texto já preenchido. Mensagem que fica
+// sem texto depois de preenchida (todas as linhas caíram por variável sem valor) fica fora.
+export interface AtalhoDaMensagem {
+  id: string;
+  titulo: string;
+  atalho: string | null;
+  texto: string;
+}
+
+export async function carregarAtalhos(db: SupabaseClient, baseLoja: string): Promise<Resposta<AtalhoDaMensagem[]>> {
+  const r = await carregarRespostas(db, baseLoja);
+  if (!r.ok) return r;
+  const { respostas, dados } = r.dados;
+  const lista = respostas
+    .map((x) => ({ id: x.id, titulo: x.titulo, atalho: x.atalho, texto: preencherVariaveis(x.texto, dados) }))
+    .filter((x) => x.texto.trim() !== "");
+  return { ok: true, dados: lista };
 }
 
 export async function carregarRespostas(db: SupabaseClient, baseLoja: string): Promise<Resposta<RespostasDaConta>> {

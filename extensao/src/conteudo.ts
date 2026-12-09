@@ -9,11 +9,14 @@
 // 6) fluxos automáticos (desde a 0.6.0, só com o interruptor "Fluxos ligados" do painel): o motor
 //    (fluxos-aba.ts e motor.ts) recebe as mensagens novas da página, confere as condições e envia os
 //    passos. Fala com o banco só pelo service worker, com os pedidos "motor*".
+// 7) autocomplete com / na caixa (atalhos-aba.ts, desde a 0.8.3): menu de mensagens rápidas que troca o
+//    "/termo" pelo texto preenchido. Nunca envia. Só pede ao service worker a lista, com "atalhos".
 import { acharCaixa, inserirTexto } from "./inserir.ts";
 import { anexarArquivo, montarArquivo } from "./anexar.ts";
 import { falarComPagina } from "./voz.ts";
 import type { PedidoAba } from "./mensagens.ts";
 import { iniciarBarra } from "./barra-aba.ts";
+import { iniciarAtalhos } from "./atalhos-aba.ts";
 import { dispararManual, iniciarFluxos, pararConversa, recarregarFluxos, retomarConversa, retratoDoMotor } from "./fluxos-aba.ts";
 
 import { alternarPainel, recolherPainel } from "./painel-embutido.ts";
@@ -78,3 +81,4 @@ chrome.runtime.onMessage.addListener((pedido: PedidoAba, remetente, responder) =
 
 iniciarBarra();
 iniciarFluxos();
+iniciarAtalhos();

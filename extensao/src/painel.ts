@@ -32,10 +32,11 @@ import {
   type VendaFeita,
   type VendaRapida,
 } from "./venda.ts";
-import { ROTULO_TIPO, detalheDaMidia, rotuloDaMidia } from "./midias.ts";
+import { BUCKET_MIDIAS, ROTULO_TIPO, detalheDaMidia, rotuloDaMidia } from "./midias.ts";
 import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
-import { icone, type NomeIcone } from "./icones.ts";
+import { icone, iconeGoogle, type NomeIcone } from "./icones.ts";
+import { soltarMiniaturas, urlDaMiniatura } from "./miniatura.ts";
 import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, confirmarApagar, criarAviso, grupo, h, menuFlutuante, segmentado } from "./ui.ts";
 import { cabecaSecao, seloAmbiente } from "./cabeca.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
@@ -57,7 +58,7 @@ function topo() {
     "header",
     { class: "topo" },
     h("div", { class: "marca-inicial", "aria-hidden": "true" }, "M"),
-    h("div", { class: "marca-textos" }, h("p", { class: "marca-negocio" }, "Marcon")),
+    h("div", { class: "marca-textos" }, h("p", { class: "marca-negocio" }, "UseMarcon")),
     seloAmbiente(),
     botaoFechar(),
   );
@@ -150,30 +151,46 @@ function telaEntrar(erroInicial?: string) {
   const senha = h("input", { class: "campo-linha", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
   const erro = h("p", { class: "erro-campo", role: "alert" }, erroInicial ?? "");
   const botao = h("button", { class: "btn btn-principal", type: "submit" }, "Entrar");
+  const mostrar = h("button", { class: "mostrar-senha", type: "button", "aria-label": "Mostrar senha", "aria-pressed": "false" }, "Mostrar");
+  const volta = (visivel: boolean) => {
+    senha.type = visivel ? "text" : "password";
+    mostrar.textContent = visivel ? "Ocultar" : "Mostrar";
+    mostrar.setAttribute("aria-label", visivel ? "Ocultar senha" : "Mostrar senha");
+    mostrar.setAttribute("aria-pressed", String(visivel));
+  };
+  mostrar.addEventListener("click", () => {
+    volta(senha.type === "password");
+    senha.focus();
+  });
+  const textoGoogle = h("span", {}, "Continuar com Google");
+  // fora do form: Enter nos campos envia o email, não abre o Google
   const google = h(
     "button",
     {
-      class: "btn btn-secundario",
+      class: "btn btn-google",
       type: "button",
       on: {
         click: async () => {
           google.disabled = true;
+          textoGoogle.textContent = "Aguarde...";
           erro.textContent = "";
           const r = await pedir<Sessao | "aba">({ tipo: "entrarGoogle" });
           google.disabled = false;
+          textoGoogle.textContent = "Continuar com Google";
           if (!r.ok) erro.textContent = r.erro;
           else if (r.dados === "aba") erro.textContent = "Termine o login na aba que abriu. Depois volte aqui.";
           else telaPrincipal(r.dados);
         },
       },
     },
-    "Entrar com Google",
+    iconeGoogle(),
+    textoGoogle,
   );
 
   const form = h(
     "form",
     {
-      class: "grupo",
+      class: "form-entrar",
       on: {
         submit: async (e) => {
           e.preventDefault();
@@ -186,6 +203,7 @@ function telaEntrar(erroInicial?: string) {
           erro.textContent = "";
           const r = await pedir<Sessao>({ tipo: "entrar", email: email.value, senha: senha.value });
           senha.value = "";
+          volta(false);
           botao.disabled = false;
           botao.textContent = "Entrar";
           if (r.ok) telaPrincipal(r.dados);
@@ -193,32 +211,56 @@ function telaEntrar(erroInicial?: string) {
         },
       },
     },
-    h("h2", { class: "grupo-titulo" }, "Sua conta do Marcon"),
-    h("div", { class: "cartao" }, email, senha),
+    h("div", { class: "cartao" }, email, h("div", { class: "campo-senha" }, senha, mostrar)),
     erro,
-    h("div", { class: "acao-form" }, botao),
+    botao,
   );
 
-  app.replaceChildren(topo(), form, h("div", { class: "grupo" }, h("p", { class: "ou" }, "ou"), google));
+  app.replaceChildren(
+    topo(),
+    h(
+      "section",
+      { class: "tela-entrar" },
+      h("h1", { class: "titulo-editor" }, "Entrar"),
+      google,
+      h("div", { class: "divisor-ou", role: "separator" }, h("span", { class: "divisor-linha" }), h("span", { class: "divisor-texto" }, "ou com email"), h("span", { class: "divisor-linha" })),
+      form,
+      h("a", { class: "link-discreto", href: `${BASE_LOJA}/login`, target: "_blank", rel: "noopener" }, "Criar conta ou recuperar senha"),
+    ),
+  );
   email.focus();
 }
 
 // ---------------------------------------------------------------------------------------------
 // Busca e resultados
 
-// Imagem com URL assinada: se a URL falhar (arquivo sumido, assinatura vencida), a imagem dá lugar à reserva
-function imagemOuIcone(src: string, reserva: () => Node, classe?: string): Node {
-  const img = h("img", { ...(classe ? { class: classe } : {}), src, alt: "", loading: "lazy" });
-  img.addEventListener("error", () => img.replaceWith(reserva()), { once: true });
-  return img;
+// Imagem com URL assinada: se a URL falhar (arquivo sumido, assinatura vencida), a imagem dá lugar à reserva.
+// Com chave (bucket/path), baixa por fetch e mostra por Blob URL (miniatura.ts): o iframe dentro do
+// WhatsApp pode barrar <img> de outra origem. Enquanto baixa, um quadro vazio do mesmo tamanho (sem letra).
+function imagemOuIcone(src: string, reserva: () => Node, classe?: string, chave?: string): Node {
+  const montar = (url: string) => {
+    const img = h("img", { ...(classe ? { class: classe } : {}), src: url, alt: "", loading: "lazy" });
+    img.addEventListener("error", () => img.replaceWith(reserva()), { once: true });
+    return img;
+  };
+  if (!chave) return montar(src);
+  const espera = h("span", { class: classe ? `${classe} vazia` : "foto-espera", "aria-hidden": "true" });
+  // a troca espera o quadro entrar na tela (a lista pode ser montada depois do retorno)
+  const trocar = (no: Node, tentativa = 0) => {
+    if (espera.parentNode) espera.replaceWith(no);
+    else if (tentativa < 20) setTimeout(() => trocar(no, tentativa + 1), 100);
+  };
+  void urlDaMiniatura(chave, src).then((url) => trocar(url ? montar(url) : reserva()));
+  return espera;
 }
+window.addEventListener("pagehide", soltarMiniaturas);
 
 function inicialDe(nome: string) {
   return h("div", { class: "capa vazia", "aria-hidden": "true" }, (nome.trim()[0] ?? "?").toUpperCase());
 }
 
 function capa(p: ProdutoBusca) {
-  if (p.capa) return imagemOuIcone(p.capa, () => inicialDe(p.nome), "capa");
+  if (p.capa) return imagemOuIcone(p.capa, () => inicialDe(p.nome), "capa", p.capaPath ? `produto-fotos/${p.capaPath}` : undefined);
   return inicialDe(p.nome);
 }
 
@@ -276,7 +318,7 @@ function fotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalF
     grade.replaceChildren(
       ...r.dados.map((f, i) => {
         const rotulo = `Anexar foto ${i + 1} de ${p.nome}${f.variacao ? `, ${f.variacao}` : ""}`;
-        const b = h("button", { class: "foto", type: "button", "aria-label": rotulo, title: f.variacao ?? `Foto ${i + 1}` }, imagemOuIcone(f.url, () => iconeDoItem("imagem")));
+        const b = h("button", { class: "foto", type: "button", "aria-label": rotulo, title: f.variacao ?? `Foto ${i + 1}` }, imagemOuIcone(f.url, () => iconeDoItem("imagem"), undefined, `produto-fotos/${f.path}`));
         b.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: f.path, nome: p.nome }, b, perderSessao));
         return b;
       }),
@@ -666,6 +708,7 @@ interface ItemCarrinho {
   nome: string;
   rotulo: string | null;
   foto: string | null;
+  fotoPath: string | null;
   custo: number;
   estoque: number;
   quantidade: number;
@@ -1052,6 +1095,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         nome: p.nome,
         rotulo: v?.nome ?? null,
         foto: p.capa,
+        fotoPath: p.capaPath ?? null,
         custo: v ? (v.custo ?? p.custo ?? 0) : (p.custo ?? 0),
         estoque: v ? v.estoque : p.estoque,
         quantidade: 1,
@@ -1118,7 +1162,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     });
     refletir();
 
-    const miniatura = item.foto ? imagemOuIcone(item.foto, () => inicialDe(item.nome), "capa") : inicialDe(item.nome);
+    const miniatura = item.foto ? imagemOuIcone(item.foto, () => inicialDe(item.nome), "capa", item.fotoPath ? `produto-fotos/${item.fotoPath}` : undefined) : inicialDe(item.nome);
 
     return h(
       "div",
@@ -1520,7 +1564,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 // Mídia: biblioteca da conta (criada no app).
 
 function miniaturaMidia(m: MidiaPainel) {
-  if (m.miniatura) return imagemOuIcone(m.miniatura, () => iconeDoItem(m.tipo), "capa");
+  if (m.miniatura) return imagemOuIcone(m.miniatura, () => iconeDoItem(m.tipo), "capa", `${BUCKET_MIDIAS}/${m.path}`);
   return iconeDoItem(m.tipo);
 }
 

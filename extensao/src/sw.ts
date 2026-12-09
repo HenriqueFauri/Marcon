@@ -6,11 +6,11 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AMBIENTE, BASE_LOJA, SUPABASE_ANON, SUPABASE_URL } from "./config.ts";
 import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from "./busca.ts";
 import { dadosDaConta } from "./conta-db.ts";
-import { carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
+import { carregarAtalhos, carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
-import { PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
+import { PEDIDOS_DA_ABA, PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
 import { atualizarExecucao, conteudoDoNo, fluxoParaDisparo, fluxosAtivos, gravarInterruptor, historicoFluxos, iniciarExecucao, ligarFluxo, reservarEnvio, type HistoricoFluxos } from "./fluxos-db.ts";
-import { dadosDasVariaveis } from "./respostas-db.ts";
+import { lerDadosDasVariaveis } from "./respostas-db.ts";
 import { CHAVE_FLUXOS_LIGADOS } from "./ajustes.ts";
 import { lerGrafo, tipoDaConversa, validarGrafo } from "../../src/lib/fluxos.ts";
 import type { DadosDaConta } from "./respostas.ts";
@@ -303,8 +303,10 @@ async function inserir(texto: string, remetente: chrome.runtime.MessageSender): 
 let cacheDados: { ate: number; dados: DadosDaConta } | null = null;
 async function dadosDoEnvio(): Promise<DadosDaConta> {
   if (cacheDados && cacheDados.ate > Date.now()) return cacheDados.dados;
-  const dados = await dadosDasVariaveis(supabase, BASE_LOJA);
-  cacheDados = { ate: Date.now() + 2 * 60 * 1000, dados };
+  const { dados, falhou } = await lerDadosDasVariaveis(supabase, BASE_LOJA);
+  // uma falha (rede, sessão) com tudo vazio não fica presa por 2 minutos: a próxima chamada tenta de novo
+  const vazio = !dados.negocio && !dados.pix && !dados.endereco && !dados.telefone;
+  if (!(falhou && vazio)) cacheDados = { ate: Date.now() + 2 * 60 * 1000, dados };
   return dados;
 }
 
@@ -438,6 +440,8 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return buscarProdutos(supabase, String(p.termo ?? ""), BASE_LOJA);
     case "respostas":
       return carregarRespostas(supabase, BASE_LOJA);
+    case "atalhos":
+      return carregarAtalhos(supabase, BASE_LOJA);
     case "dadosVenda":
       return carregarDadosDaVenda(supabase);
     case "vender": {
@@ -531,7 +535,14 @@ chrome.runtime.onMessage.addListener((pedido: Pedido | PedidoMotor, remetente, r
   // fluxos ligados, registrar execução e envio e montar o conteúdo de um passo. Nada além disso.
   const daAba = !remetente.url?.startsWith(ORIGEM) && remetente.tab?.url?.startsWith(WHATSAPP) && remetente.frameId === 0;
   if (daAba) {
-    if (!PEDIDOS_DO_MOTOR.includes((pedido as PedidoMotor).tipo)) return false;
+    if (!PEDIDOS_DA_ABA.includes((pedido as PedidoMotor).tipo)) return false;
+    // lista do autocomplete com /: só leitura das mensagens do dono, já preenchidas
+    if ((pedido as Pedido).tipo === "atalhos") {
+      carregarAtalhos(supabase, BASE_LOJA)
+        .then(responder)
+        .catch(() => responder({ ok: false, erro: "Algo deu errado." } satisfies Resposta));
+      return true;
+    }
     atenderMotor(pedido as PedidoMotor)
       .then(responder)
       .catch(() => responder({ ok: false, erro: "Algo deu errado." } satisfies Resposta));
