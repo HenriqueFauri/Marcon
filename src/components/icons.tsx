@@ -270,6 +270,15 @@ export const IconChart = (p: P) => (
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
   </Icon>
 );
+// foto da vitrine
+export const IconFoto = (p: P) => (
+  <Icon {...p}>
+    <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m20.5 16-4.5-4.5L6 19" />
+  </Icon>
+);
+
 // coração: favorito (preenchido com fill="currentColor")
 export const IconHeart = (p: P) => (
   <Icon {...p}>
