@@ -96,13 +96,13 @@ export default async function AnunciosPage({ searchParams }: PageProps<"/anuncio
     <div>
       <PageHeader title="Anúncios" />
 
-      <div className="mb-4 flex flex-col gap-3">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Segmentos
           rotulo="Filtrar anúncios"
-          className="sm:w-96"
+          className="sm:w-96 lg:w-80 lg:shrink-0"
           itens={FILTROS.map((f) => ({ href: href({ filtro: f.valor }), label: f.label, ativo: filtro === f.valor }))}
         />
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:justify-end">
           <SearchInput placeholder="Buscar produto..." />
           <VistaToggle vista={vista} hrefLista={href({ vista: "lista" })} hrefGaleria={href({ vista: "galeria" })} />
         </div>
