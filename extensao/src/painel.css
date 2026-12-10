@@ -373,7 +373,7 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 /* Barra de favoritos (barra.html, num quadro acima da caixa do WhatsApp). Fundo transparente: só os
    chips aparecem, numa fileira sem quebra nem rolagem; avisos e o início de fluxo sobem por cima da
    conversa quando o quadro cresce. */
-html:has(body.corpo-barra), body.corpo-barra { background: transparent; height: 100%; overflow: hidden; }
+html:has(body.corpo-barra), body.corpo-barra { background: transparent; color-scheme: normal; height: 100%; overflow: hidden; }
 body.corpo-barra #app { min-height: 0; height: 100%; max-width: none; margin: 0; padding: 0; gap: 0; }
 .barra { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 0 12px 6px; }
 .barra .aviso { position: static; margin: 0 4px; }

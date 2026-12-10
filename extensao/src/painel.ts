@@ -235,9 +235,9 @@ function telaEntrar(erroInicial?: string) {
       "section",
       { class: "tela-entrar" },
       h("h1", { class: "titulo-editor" }, "Entrar"),
-      google,
-      h("div", { class: "divisor-ou", role: "separator" }, h("span", { class: "divisor-linha" }), h("span", { class: "divisor-texto" }, "ou com email"), h("span", { class: "divisor-linha" })),
       form,
+      h("div", { class: "divisor-ou", role: "separator" }, h("span", { class: "divisor-linha" }), h("span", { class: "divisor-texto" }, "ou"), h("span", { class: "divisor-linha" })),
+      google,
       h("a", { class: "link-discreto", href: `${BASE_LOJA}/login`, target: "_blank", rel: "noopener" }, "Criar conta ou recuperar senha"),
     ),
   );
