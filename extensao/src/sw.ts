@@ -1,12 +1,14 @@
 // Service worker da extensão. Guarda a sessão própria (chrome.storage.local), fala com o Supabase
 // usando só a chave anon e o login do dono (as regras de RLS do banco valem igual ao site) e repassa
 // o texto pronto ou o arquivo escolhido (foto, PDF, áudio) para a aba do WhatsApp, que só abre a
-// prévia de anexo. Nada aqui lê conversa nem manda conversa a servidor.
+// prévia de anexo. Nada aqui manda conversa a servidor (o script da aba lê a conversa à vista só no
+// computador, para Quem recebe e a sugestão).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AMBIENTE, BASE_LOJA, SUPABASE_ANON, SUPABASE_URL } from "./config.ts";
-import { buscarProdutos, esquecerVitrine, listarProdutos, produtosComFoto } from "./busca.ts";
+import { buscarProdutos, carregarCatalogo, esquecerVitrine, listarProdutos, produtosComFoto } from "./busca.ts";
 import { dadosDaConta } from "./conta-db.ts";
-import { carregarAtalhos, carregarFavoritos, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
+import { carregarFavoritos, carregarPaleta, carregarRespostas, esquecerLinkDaVitrine } from "./respostas-db.ts";
+import type { Oferta } from "./regras-painel.ts";
 import { bloqueadosDaConta } from "./plano-db.ts";
 import { carregarDadosDaVenda, enviarVenda, validarVendaRapida } from "./venda.ts";
 import { PEDIDOS_DA_ABA, PEDIDOS_DO_MOTOR, type Alvo, type Pedido, type PedidoAba, type PedidoMotor, type Resposta, type ResultadoAnexar, type RetratoMotor, type Sessao } from "./mensagens.ts";
@@ -93,8 +95,7 @@ function traduzirErro(msg: string | undefined): string {
 }
 
 async function entrar(email: string, senha: string): Promise<Resposta<Sessao>> {
-  esquecerVitrine();
-  esquecerLinkDaVitrine();
+  esquecerCaches();
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha });
   if (error) return { ok: false, erro: traduzirErro(error.message) };
   const s = await sessaoAtual();
@@ -106,8 +107,7 @@ async function trocarCodigo(code: string): Promise<Resposta<Sessao>> {
   const marca = (await chrome.storage.local.get(CHAVE_FLUXO))[CHAVE_FLUXO] as number | undefined;
   await chrome.storage.local.remove(CHAVE_FLUXO);
   if (!marca || Date.now() - marca > 10 * 60 * 1000) return { ok: false, erro: "Login expirou. Tente de novo." };
-  esquecerVitrine();
-  esquecerLinkDaVitrine();
+  esquecerCaches();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return { ok: false, erro: traduzirErro(error.message) };
   const s = await sessaoAtual();
@@ -181,6 +181,8 @@ async function destinoDoClique(remetente: chrome.runtime.MessageSender): Promise
 }
 
 const MUDOU = "A conversa mudou. Nada foi anexado. Confira e clique de novo.";
+const SEM_LEGENDA = "A foto abriu, mas a legenda não entrou. Cole o texto na prévia.";
+const SEM_LEGENDA_FB = "A foto abriu, mas a legenda não entrou. Cole o texto na caixa.";
 
 // A conversa escolhida agora: aba, site e a identidade da conversa. No Facebook, sem uma conversa
 // certa não há alvo. No WhatsApp a identidade vem da WA-JS; se ela não responder, vale a aba.
@@ -200,7 +202,12 @@ async function alvoDoClique(remetente: chrome.runtime.MessageSender): Promise<Al
 
 // Arquivo na prévia de anexo da conversa escolhida NO CLIQUE. Baixar o arquivo leva tempo: se nesse
 // meio tempo a aba ou a conversa mudou, nada é anexado. Quem envia é o dono, na própria prévia.
-async function anexar(arquivo: Resposta<ArquivoAnexo>, alvo: Alvo, remetente: chrome.runtime.MessageSender): Promise<Resposta<ResultadoAnexar>> {
+async function anexar(
+  arquivo: Resposta<ArquivoAnexo>,
+  alvo: Alvo,
+  remetente: chrome.runtime.MessageSender,
+  extra: { legenda?: string; oferta?: Oferta } = {},
+): Promise<Resposta<ResultadoAnexar>> {
   if (!arquivo.ok) return arquivo;
   const naoFoi = (mensagem: string): Resposta<ResultadoAnexar> => ({ ok: true, dados: { anexou: false, mensagem, arquivo: arquivo.dados } });
   if (!alvo?.ok) return naoFoi(alvo?.mensagem ?? MUDOU);
@@ -210,9 +217,10 @@ async function anexar(arquivo: Resposta<ArquivoAnexo>, alvo: Alvo, remetente: ch
   const aba = alvo.aba;
   if (alvo.onde === "facebook") {
     try {
-      const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados, conversa: alvo.conversa ?? "" } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
+      const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados, conversa: alvo.conversa ?? "", ...extra } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
       if (!r?.ok) return naoFoi(mensagemDeFalhaFb(r?.motivo ?? "nao-abriu", true));
       await chrome.tabs.update(aba, { active: true });
+      if (r.semLegenda) return { ok: true, dados: { anexou: true, semLegenda: true, mensagem: SEM_LEGENDA_FB } };
       const com = r.nome ? ` com ${r.nome}` : "";
       return { ok: true, dados: { anexou: true, mensagem: `Anexado na conversa${com}. Confira e envie no Facebook.` } };
     } catch {
@@ -220,9 +228,10 @@ async function anexar(arquivo: Resposta<ArquivoAnexo>, alvo: Alvo, remetente: ch
     }
   }
   try {
-    const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados } satisfies PedidoAba, { frameId: 0 })) as ResultadoAnexo;
+    const r = (await chrome.tabs.sendMessage(aba, { tipo: "anexar", arquivo: arquivo.dados, ...extra } satisfies PedidoAba, { frameId: 0 })) as ResultadoAnexo;
     if (r?.ok) {
       await chrome.tabs.update(aba, { active: true });
+      if (r.semLegenda) return { ok: true, dados: { anexou: true, semLegenda: true, mensagem: SEM_LEGENDA } };
       return { ok: true, dados: { anexou: true, mensagem: "Arquivo na prévia do WhatsApp. Confira e envie." } };
     }
     return naoFoi(mensagemDeFalhaAnexo(r?.motivo ?? "nao-abriu"));
@@ -268,16 +277,17 @@ async function enviarVoz(conversa: string, base64: string, remetente: chrome.run
   }
 }
 
-async function inserir(texto: string, remetente: chrome.runtime.MessageSender): Promise<Resposta<string>> {
+// desfazer: no Facebook o painel mostra o Desfazer; no WhatsApp ele aparece acima da caixa
+type Inserido = { mensagem: string; desfazer: "aba" | "painel" };
+async function inserir(texto: string, remetente: chrome.runtime.MessageSender, oferta?: Oferta): Promise<Resposta<Inserido>> {
   const d = await destinoDoClique(remetente);
   if (!d.ok && d.motivo !== "sem-aba") return { ok: false, erro: RECUSAS[d.motivo] };
   if (d.ok && d.onde === "facebook") {
     try {
-      const r = (await chrome.tabs.sendMessage(d.id, { tipo: "inserir", texto } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
+      const r = (await chrome.tabs.sendMessage(d.id, { tipo: "inserir", texto, oferta } satisfies PedidoAba, { frameId: 0 })) as ResultadoFb;
       if (!r?.ok) return { ok: false, erro: mensagemDeFalhaFb(r?.motivo ?? "nao-entrou", false) };
       await chrome.tabs.update(d.id, { active: true });
-      const com = r.nome ? ` da conversa com ${r.nome}` : "";
-      return { ok: true, dados: `Texto na caixa${com}. Revise e envie.` };
+      return { ok: true, dados: { mensagem: "Texto inserido", desfazer: "painel" } };
     } catch {
       return { ok: false, erro: "Recarregue a aba do Facebook (F5) e tente de novo." };
     }
@@ -285,15 +295,47 @@ async function inserir(texto: string, remetente: chrome.runtime.MessageSender): 
   const aba = d.ok ? d.id : await abaDoWhatsApp(remetente);
   if (!aba) return { ok: false, erro: mensagemDeFalha("sem-aba") };
   try {
-    const r = (await chrome.tabs.sendMessage(aba, { tipo: "inserir", texto } satisfies PedidoAba, { frameId: 0 })) as ResultadoInsercao;
+    const r = (await chrome.tabs.sendMessage(aba, { tipo: "inserir", texto, oferta } satisfies PedidoAba, { frameId: 0 })) as ResultadoInsercao;
     if (r?.ok) {
       await chrome.tabs.update(aba, { active: true });
-      return { ok: true, dados: "Texto na caixa. Revise e envie." };
+      return { ok: true, dados: { mensagem: "Texto inserido", desfazer: "aba" } };
     }
     return { ok: false, erro: mensagemDeFalha(r?.motivo ?? "nao-entrou") };
   } catch {
     return { ok: false, erro: "Recarregue a aba do WhatsApp (F5) e tente de novo." };
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedidos do painel e da barra que são respondidos pelo script da aba à vista (modo, conversa à
+// vista, confirmação de voz, Desfazer e "Você ofereceu agora")
+
+async function pedirAAba(p: PedidoAba, remetente: chrome.runtime.MessageSender): Promise<Resposta> {
+  const d = await destinoDoClique(remetente);
+  if (!d.ok) return { ok: false, erro: d.motivo === "sem-aba" ? "Abra o WhatsApp Web nesta janela e tente de novo." : RECUSAS[d.motivo] };
+  const r = (await chrome.tabs.sendMessage(d.id, p, { frameId: 0 }).catch(() => null)) as Resposta | null;
+  return r ?? { ok: false, erro: "Recarregue a página da conversa (F5) e tente de novo." };
+}
+
+// catálogo guardado por 2 minutos: o painel, a sugestão e a paleta pedem o mesmo
+let cacheCatalogo: { ate: number; resposta: Awaited<ReturnType<typeof carregarCatalogo>> } | null = null;
+async function catalogo() {
+  if (cacheCatalogo && cacheCatalogo.ate > Date.now()) return cacheCatalogo.resposta;
+  const resposta = await carregarCatalogo(supabase, BASE_LOJA);
+  if (resposta.ok) cacheCatalogo = { ate: Date.now() + 2 * 60 * 1000, resposta };
+  return resposta;
+}
+
+async function paleta() {
+  const [itens, produtos] = await Promise.all([carregarPaleta(supabase, BASE_LOJA), catalogo()]);
+  if (!itens.ok) return itens;
+  return { ok: true as const, dados: { ...itens.dados, produtos: produtos.ok ? produtos.dados : [] } };
+}
+
+function esquecerCaches() {
+  esquecerVitrine();
+  esquecerLinkDaVitrine();
+  cacheCatalogo = null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -435,15 +477,30 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       await chrome.storage.local.set({ [CHAVE_FLUXOS_LIGADOS]: false });
       await gravarInterruptor(supabase, false, await idDoDispositivo()).catch(() => {});
       await supabase.auth.signOut({ scope: "local" });
-      esquecerVitrine();
-      esquecerLinkDaVitrine();
+      esquecerCaches();
       return { ok: true, dados: null };
     case "buscar":
       return buscarProdutos(supabase, String(p.termo ?? ""), BASE_LOJA);
     case "respostas":
       return carregarRespostas(supabase, BASE_LOJA);
-    case "atalhos":
-      return carregarAtalhos(supabase, BASE_LOJA);
+    case "paleta":
+      return paleta();
+    case "catalogo":
+      return catalogo();
+    case "estadoAba":
+      return pedirAAba({ tipo: "estado" }, remetente);
+    case "modoPainel":
+      return pedirAAba({ tipo: "modoPainel", modo: p.modo, salvar: p.salvar }, remetente);
+    case "menuRecolhido":
+      return pedirAAba({ tipo: "menuRecolhido", aberto: p.aberto === true }, remetente);
+    case "confirmarVoz":
+      return pedirAAba({ tipo: "confirmarVoz", conversa: String(p.conversa), nome: String(p.nome), titulo: String(p.titulo), duracao: String(p.duracao), rascunho: p.rascunho === true }, remetente);
+    case "fecharVoz":
+      return pedirAAba({ tipo: "fecharVoz" }, remetente);
+    case "desfazer":
+      return pedirAAba({ tipo: "desfazer" }, remetente);
+    case "vendaFeita":
+      return pedirAAba({ tipo: "vendaFeita" }, remetente);
     case "dadosVenda":
       return carregarDadosDaVenda(supabase);
     case "vender": {
@@ -453,11 +510,14 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
       return enviarVenda(supabase, BASE_LOJA, v.dados);
     }
     case "inserir":
-      return inserir(String(p.texto ?? "").slice(0, 4000), remetente);
+      return inserir(String(p.texto ?? "").slice(0, 4000), remetente, p.oferta);
     case "fotosProduto":
       return fotosDoProduto(supabase, String(p.produtoId ?? ""));
     case "anexarFoto":
-      return anexar(await arquivoDaFoto(supabase, String(p.path ?? ""), String(p.nome ?? "foto")), p.alvo, remetente);
+      return anexar(await arquivoDaFoto(supabase, String(p.path ?? ""), String(p.nome ?? "foto")), p.alvo, remetente, {
+        legenda: p.legenda ? String(p.legenda).slice(0, 1000) : undefined,
+        oferta: p.oferta,
+      });
     case "midias":
       return listarMidias(supabase);
     case "anexarMidia":
@@ -514,18 +574,6 @@ async function atender(p: Pedido, remetente: chrome.runtime.MessageSender): Prom
     case "fecharPainel":
       if (remetente.tab?.id) chrome.tabs.sendMessage(remetente.tab.id, { tipo: "alternarPainel" } satisfies PedidoAba, { frameId: 0 }).catch(() => {});
       return { ok: true, dados: null };
-    case "recolherPainel":
-      // espera a aba aplicar o tamanho: o painel só mostra o menu da conta depois de o quadro crescer
-      if (remetente.tab?.id) {
-        await chrome.tabs
-          .sendMessage(
-            remetente.tab.id,
-            { tipo: "recolherPainel", recolhido: p.recolhido === true, altura: typeof p.altura === "number" ? p.altura : undefined } satisfies PedidoAba,
-            { frameId: 0 },
-          )
-          .catch(() => {});
-      }
-      return { ok: true, dados: null };
     default:
       return { ok: false, erro: "Pedido desconhecido." };
   }
@@ -538,9 +586,10 @@ chrome.runtime.onMessage.addListener((pedido: Pedido | PedidoMotor, remetente, r
   const daAba = !remetente.url?.startsWith(ORIGEM) && remetente.tab?.url?.startsWith(WHATSAPP) && remetente.frameId === 0;
   if (daAba) {
     if (!PEDIDOS_DA_ABA.includes((pedido as PedidoMotor).tipo)) return false;
-    // lista do autocomplete com /: só leitura das mensagens do dono, já preenchidas
-    if ((pedido as Pedido).tipo === "atalhos") {
-      carregarAtalhos(supabase, BASE_LOJA)
+    // paleta "/" e catálogo da sugestão: só leitura dos itens e produtos do próprio dono
+    const doDono = (pedido as Pedido).tipo;
+    if (doDono === "paleta" || doDono === "catalogo") {
+      (doDono === "paleta" ? paleta() : catalogo())
         .then(responder)
         .catch(() => responder({ ok: false, erro: "Algo deu errado." } satisfies Resposta));
       return true;

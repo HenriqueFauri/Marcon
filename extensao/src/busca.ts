@@ -102,10 +102,23 @@ export async function buscarProdutos(db: SupabaseClient, bruto: string, baseLoja
   return { ok: true, dados: await montar(db, linhas, baseLoja) };
 }
 
+// Primeira foto de cada variação (para anexar a foto daquela opção)
+async function fotosDasVariacoes(db: SupabaseClient, produtos: string[]): Promise<Map<string, string>> {
+  const fotos = new Map<string, string>();
+  if (produtos.length === 0) return fotos;
+  const { data } = await db.from("produto_fotos").select("variacao_id, path").in("produto_id", produtos).not("variacao_id", "is", null).order("ordem").order("created_at");
+  for (const f of data ?? []) {
+    const id = f.variacao_id as string;
+    if (!fotos.has(id)) fotos.set(id, f.path as string);
+  }
+  return fotos;
+}
+
 // Linhas do banco viram o que o painel mostra: capa assinada, variações, link da vitrine quando vale
 async function montar(db: SupabaseClient, linhas: LinhaProduto[], baseLoja: string): Promise<ProdutoBusca[]> {
   const ids = linhas.map((l) => l.id);
-  const [fotos, vitrine] = await Promise.all([capas(db, ids), produtosComLink(db)]);
+  const comVariacoes = linhas.filter((l) => l.tem_variacoes).map((l) => l.id);
+  const [fotos, vitrine, porVariacao] = await Promise.all([capas(db, ids), produtosComLink(db), fotosDasVariacoes(db, comVariacoes)]);
 
   const dados: ProdutoBusca[] = linhas.map((l) => {
     const preco = Number(l.preco_varejo) || 0;
@@ -120,6 +133,7 @@ async function montar(db: SupabaseClient, linhas: LinhaProduto[], baseLoja: stri
             custo: v.custo === null || v.custo === "" ? custo : Number(v.custo),
             estoque: v.estoque,
             sku: v.sku,
+            fotoPath: porVariacao.get(v.id) ?? null,
           }))
       : [];
     return {
@@ -155,6 +169,21 @@ export async function listarProdutos(db: SupabaseClient, pagina: number, baseLoj
   const linhas = (data ?? []) as unknown as LinhaProduto[];
   const temMais = linhas.length > POR_PAGINA;
   return { ok: true, dados: { produtos: await montar(db, linhas.slice(0, POR_PAGINA), baseLoja), temMais } };
+}
+
+// Catálogo da conta para a aba Responder, a sugestão pela mensagem e a paleta "/": até 500 produtos
+// ativos em ordem de nome, em fatias de 100 (o filtro "in" das capas tem limite de tamanho).
+export const MAX_CATALOGO = 500;
+export async function carregarCatalogo(db: SupabaseClient, baseLoja: string): Promise<Resposta<ProdutoBusca[]>> {
+  const { data: sessao } = await db.auth.getSession();
+  if (!sessao.session) return { ok: false, erro: "Sua sessão acabou. Entre de novo." };
+  const { data, error } = await db.from("produtos").select(CAMPOS).eq("status", "ativo").order("nome").order("id").range(0, MAX_CATALOGO - 1);
+  if (error) return { ok: false, erro: "Não deu para carregar os produtos. Tente de novo." };
+  const linhas = (data ?? []) as unknown as LinhaProduto[];
+  const fatias: LinhaProduto[][] = [];
+  for (let i = 0; i < linhas.length; i += 100) fatias.push(linhas.slice(i, i + 100));
+  const montadas = await Promise.all(fatias.map((f) => montar(db, f, baseLoja)));
+  return { ok: true, dados: montadas.flat() };
 }
 
 // Aba Mídia: produtos com foto no estoque, para anexar a foto direto dali. Sem termo, os primeiros 30

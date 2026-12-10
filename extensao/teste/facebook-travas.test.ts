@@ -135,6 +135,8 @@ function chromeFalso(destino: "whatsapp" | "facebook", atraso = 40) {
           destino,
           alvo: { ok: true, onde: destino, aba: 1, conversa: "c1" },
           anexarAudio: { anexou: true, mensagem: "Anexado." },
+          conversaAberta: { id: "c1", nome: "Bruna" },
+          confirmarVoz: "cancelar",
         };
         setTimeout(() => responder({ ok: true, dados: respostas[p.tipo] ?? null }), atraso);
       },
@@ -213,4 +215,22 @@ test("áudio no Facebook: converte, anexa e nunca pede envio de voz", async () =
   assert.ok(pedidos.indexOf("alvo") < pedidos.indexOf("anexarAudio"));
   assert.ok(!pedidos.includes("enviarVoz"));
   assert.ok(!pedidos.includes("conversaAberta"));
+});
+
+test("áudio com sempre=true (barra e paleta): pergunta mesmo com perguntarAudio desligado e não envia", async () => {
+  const pedidos = chromeFalso("whatsapp");
+  const g = globalThis as Record<string, unknown>;
+  g.AudioData = class { close() {} };
+  g.AudioEncoder = class {
+    #out: (c: { byteLength: number; duration: number; copyTo: (d: Uint8Array) => void }) => void;
+    constructor(init: { output: (c: { byteLength: number; duration: number; copyTo: (d: Uint8Array) => void }) => void }) { this.#out = init.output; }
+    configure() {}
+    encode() { this.#out({ byteLength: 4, duration: 20000, copyTo: (d) => d.set([1, 2, 3, 4]) }); }
+    async flush() {}
+    close() {}
+  };
+  const { enviarAudioDeVoz } = await import("../src/acoes.ts");
+  assert.equal(await enviarAudioDeVoz("Garantia", async () => new ArrayBuffer(8), botao("Voz"), undefined, "0:24", true), false);
+  assert.ok(pedidos.includes("confirmarVoz"));
+  assert.ok(!pedidos.includes("enviarVoz"));
 });

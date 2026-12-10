@@ -66,8 +66,7 @@ export async function dadosDasVariaveis(db: SupabaseClient, baseLoja: string): P
   return (await lerDadosDasVariaveis(db, baseLoja)).dados;
 }
 
-// Mensagens para o autocomplete com / na caixa do WhatsApp Web: texto já preenchido. Mensagem que fica
-// sem texto depois de preenchida (todas as linhas caíram por variável sem valor) fica fora.
+// Mensagem pronta para a paleta "/"
 export interface AtalhoDaMensagem {
   id: string;
   titulo: string;
@@ -75,17 +74,25 @@ export interface AtalhoDaMensagem {
   texto: string;
 }
 
-export async function carregarAtalhos(db: SupabaseClient, baseLoja: string): Promise<Resposta<AtalhoDaMensagem[]>> {
+// Paleta "/": mensagens já preenchidas e arquivos, sem os itens Guardados do plano grátis. Mensagem que
+// fica sem texto depois de preenchida (todas as linhas caíram por variável sem valor) fica fora.
+export interface PaletaDaConta {
+  mensagens: (AtalhoDaMensagem & { favorito: boolean })[];
+  midias: { id: string; tipo: TipoMidia; titulo: string; duracao: number | null; tamanho: number; mime: string; path: string; favorito: boolean }[];
+}
+
+export async function carregarPaleta(db: SupabaseClient, baseLoja: string): Promise<Resposta<PaletaDaConta>> {
   const r = await carregarRespostas(db, baseLoja);
   if (!r.ok) return r;
   const { respostas, dados, bloqueados } = r.dados;
-  // mensagem guardada não entra no autocomplete com /
-  const guardadas = new Set(bloqueados?.mensagens ?? []);
-  const lista = respostas
-    .filter((x) => !guardadas.has(x.id))
-    .map((x) => ({ id: x.id, titulo: x.titulo, atalho: x.atalho, texto: preencherVariaveis(x.texto, dados) }))
+  const guardados = bloqueados ? itensGuardados(bloqueados) : new Set<string>();
+  const mensagens = respostas
+    .filter((x) => !guardados.has(x.id))
+    .map((x) => ({ id: x.id, titulo: x.titulo, atalho: x.atalho, texto: preencherVariaveis(x.texto, dados), favorito: !!x.favorito }))
     .filter((x) => x.texto.trim() !== "");
-  return { ok: true, dados: lista };
+  const { data } = await db.from("midias").select("id, tipo, titulo, duracao, tamanho, mime, path, favorito").order("created_at", { ascending: false }).limit(200);
+  const midias = ((data ?? []) as PaletaDaConta["midias"]).filter((m) => !guardados.has(m.id));
+  return { ok: true, dados: { mensagens, midias } };
 }
 
 export async function carregarRespostas(db: SupabaseClient, baseLoja: string): Promise<Resposta<RespostasDaConta>> {
@@ -130,6 +137,8 @@ export interface FavoritoDaBarra {
   titulo: string;
   // mensagem: o texto pronto para a caixa, com as variáveis preenchidas
   texto?: string;
+  // áudio: segundos, para a confirmação de voz
+  duracao?: number | null;
 }
 
 export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): Promise<Resposta<FavoritoDaBarra[]>> {
@@ -138,7 +147,7 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
   const [{ data: usuario }, respostas, midias, fluxosFav, vitrine, bloqueados] = await Promise.all([
     db.auth.getUser(),
     db.from("respostas_prontas").select("id, titulo, texto, atalho").eq("favorito", true).order("ordem").order("created_at").limit(30),
-    db.from("midias").select("id, tipo, titulo, nome_arquivo").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
+    db.from("midias").select("id, tipo, titulo, nome_arquivo, duracao").eq("favorito", true).order("created_at", { ascending: false }).limit(30),
     // fluxo favorito e ligado; sem a coluna (banco sem a 0079) ou com erro, a barra segue sem fluxo
     db.from("fluxos").select("id, titulo").eq("favorito", true).eq("ativo", true).order("ordem").order("created_at").limit(30),
     linkDaVitrine(db, baseLoja),
@@ -165,12 +174,13 @@ export async function carregarFavoritos(db: SupabaseClient, baseLoja: string): P
     ),
   );
   const porId = new Map(msgs.map((m) => [m.id, m]));
+  const duracoes = new Map(((midias.data ?? []) as { id: string; duracao?: number | null }[]).map((m) => [m.id, m.duracao ?? null]));
   // fluxos entram por último (fluxo não é Item); o total continua cortado em 30
   const fluxos: FavoritoDaBarra[] = fluxosFav.error ? [] : ((fluxosFav.data ?? []) as { id: string; titulo: string }[]).filter((f) => !bloqueados.fluxos.includes(f.id)).map((f) => ({ tipo: "fluxo", id: f.id, titulo: f.titulo }));
   const principais = itens.map((i): FavoritoDaBarra =>
       i.tipo === "mensagem"
         ? { tipo: "mensagem", id: i.id, titulo: i.titulo, texto: preencherVariaveis(porId.get(i.id)?.texto ?? "", dados) }
-        : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo },
+        : { tipo: i.tipo as TipoMidia, id: i.id, titulo: i.titulo, duracao: duracoes.get(i.id) ?? null },
     );
   return { ok: true, dados: [...principais, ...fluxos].slice(0, 30) };
 }

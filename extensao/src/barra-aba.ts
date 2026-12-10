@@ -1,19 +1,20 @@
 // Barra de favoritos na aba do WhatsApp: um quadro (iframe) com a página barra.html da extensão,
-// posto logo ABAIXO da caixa de mensagem da conversa aberta. Para abrir lugar, a caixa sobe 48px: uma
-// única regra de estilo (marcon-barra-reserva) em #main footer, que sai sozinha quando a barra some.
-// Se o WhatsApp mudar o layout e a caixa não subir, a regra sai e a barra volta para cima da caixa
-// (nunca cobre a caixa). O quadro fica num contêiner próprio, fora do DOM do WhatsApp, e só olha onde
-// está o rodapé da conversa. Não lê mensagens. Some sem conversa aberta, com o interruptor desligado
-// (Ajustes) ou sem login (a própria barra pede altura 0).
+// posto logo ACIMA da caixa de mensagem da conversa aberta. Para não tapar as mensagens, o rodapé ganha
+// uma folga em cima (marcon-barra-reserva), que sai sozinha quando a barra some. Se o WhatsApp mudar o
+// layout e a folga não abrir espaço, ela sai e a barra fica por cima da conversa (nunca cobre a caixa).
+// O quadro fica num contêiner próprio, fora do DOM do WhatsApp, e só olha onde está o rodapé da
+// conversa. Some sem conversa aberta, com o interruptor desligado (Ajustes) ou sem login (a própria
+// barra pede altura 0). Desligada, o quadro continua carregado e escondido: é ele que anexa e envia o
+// que a paleta "/" escolhe, e aparece só enquanto tiver um aviso para mostrar.
 import { CHAVE_AJUSTES, normalizarAjustes } from "./ajustes.ts";
 
 const ID_BARRA = "marcon-barra-favoritos";
 const ID_RESERVA = "marcon-barra-reserva";
 const ID_PAINEL = "marcon-painel-embutido";
-const ALTURA_PADRAO = 48;
+// chips (32) e a folga de baixo (6) mais a de cima
+const ALTURA_PADRAO = 42;
 // cabe a confirmação do áudio (cresce para cima, presa na borda de baixo)
 const ALTURA_MAXIMA = 360;
-const LARGURA_PAINEL_ABERTO = 372;
 
 let ligada = true;
 // começa escondida: a barra diz o tamanho quando carrega (e altura 0 sem login)
@@ -21,7 +22,7 @@ let alturaPedida = 0;
 let larguraPedida = 0;
 let quadro: HTMLIFrameElement | null = null;
 let caixa: HTMLDivElement | null = null;
-// a reserva não subiu a caixa neste rodapé: a barra fica acima dela
+// a reserva não abriu espaço neste rodapé: a barra fica por cima da conversa
 let semReserva = false;
 let rodapeVisto: HTMLElement | null = null;
 
@@ -49,16 +50,17 @@ function tirarReserva() {
   document.getElementById(ID_RESERVA)?.remove();
 }
 
-// põe a reserva e confere se a caixa subiu cerca de 48px; se não subiu, tira e volta ao fallback
+// põe a reserva e confere se a conversa encolheu; se não, tira e a barra fica por cima
 function porReserva(r: HTMLElement): boolean {
   if (document.getElementById(ID_RESERVA)) return true;
-  const antes = r.getBoundingClientRect().bottom;
+  const conversa = r.previousElementSibling;
+  const antes = conversa?.getBoundingClientRect().bottom ?? 0;
   const estilo = document.createElement("style");
   estilo.id = ID_RESERVA;
-  estilo.textContent = `#main footer { margin-bottom: ${ALTURA_PADRAO}px !important }`;
+  estilo.textContent = `#main footer { margin-top: ${ALTURA_PADRAO}px !important }`;
   document.head.appendChild(estilo);
   // a leitura força o layout: o retângulo já vem com a regra
-  const depois = r.getBoundingClientRect().bottom;
+  const depois = conversa?.getBoundingClientRect().bottom ?? 0;
   if (antes - depois < ALTURA_PADRAO / 2) {
     estilo.remove();
     return false;
@@ -71,10 +73,16 @@ function esconder() {
   tirarReserva();
 }
 
-// encaixa a barra embaixo da caixa, do tamanho dos chips; some sem conversa, desligada ou sem login.
-// Desligada, nem olha o rodapé.
+export const barraLigada = () => ligada;
+
+// topo da barra na tela (0 sem barra): a confirmação de voz e o Desfazer ficam em cima dela
+export function topoDaBarra(): number {
+  return caixa && caixa.style.display !== "none" ? caixa.getBoundingClientRect().top : 0;
+}
+
+// encaixa a barra acima da caixa, do tamanho dos chips; some sem conversa, desligada ou sem login
 export function posicionar() {
-  const r = ligada ? rodape() : null;
+  const r = rodape();
   // outro rodapé (trocou de conversa ou o WhatsApp refez a tela): tenta a reserva de novo
   if (r !== rodapeVisto) {
     rodapeVisto = r;
@@ -82,27 +90,24 @@ export function posicionar() {
   }
   // o quadro nasce escondido na primeira conversa aberta: carrega e diz o tamanho (altura 0 sem login)
   if (r && !caixa) criar();
-  if (!r || alturaPedida <= 0) return esconder();
+  // desligada, só aparece para mostrar um aviso
+  if (!r || alturaPedida <= 0 || (!ligada && alturaPedida <= ALTURA_PADRAO)) return esconder();
   let ret = r.getBoundingClientRect();
   if (ret.width < 200) return esconder();
   // reserva só vale com o rodapé do WhatsApp (#main footer): a simulação usa outro elemento
-  const dosApp = r.matches("#main footer");
-  let embaixo = false;
-  if (dosApp && !semReserva) {
-    embaixo = porReserva(r);
-    if (!embaixo) semReserva = true;
+  if (ligada && r.matches("#main footer") && !semReserva) {
+    semReserva = !porReserva(r);
     ret = r.getBoundingClientRect();
-  } else if (!dosApp || semReserva) {
+  } else {
     tirarReserva();
   }
-  if (!embaixo && ret.top <= 0) return esconder();
-  // largura: a da caixa, a que a barra pediu e, com o painel embutido aberto, o espaço até ele
-  const painel = document.getElementById(ID_PAINEL);
-  const painelAberto = !!painel && painel.getBoundingClientRect().width >= LARGURA_PAINEL_ABERTO - 8;
-  const espaco = painelAberto ? window.innerWidth - LARGURA_PAINEL_ABERTO - ret.left - 8 : Infinity;
+  if (ret.top <= 0) return esconder();
+  // largura: a da caixa, a que a barra pediu e, com o painel embutido por cima, o espaço até ele
+  const painel = document.getElementById(ID_PAINEL)?.getBoundingClientRect();
+  const espaco = painel && painel.width > 0 ? painel.left - ret.left - 8 : Infinity;
   const largura = Math.max(120, Math.min(ret.width, Math.max(160, larguraPedida), espaco));
   // preso pela borda de baixo: quando cresce (confirmação, avisos), cresce para cima
-  const bottom = embaixo ? Math.max(0, window.innerHeight - ret.bottom - ALTURA_PADRAO) : Math.max(0, window.innerHeight - ret.top);
+  const bottom = Math.max(0, window.innerHeight - ret.top);
   const teto = Math.max(ALTURA_PADRAO, window.innerHeight - bottom);
   const altura = Math.min(alturaPedida, ALTURA_MAXIMA, teto);
   Object.assign(caixa!.style, {

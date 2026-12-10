@@ -33,7 +33,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
-| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim; painel de 372px (faixa de 52 + 320 de conteúdo) | `extensao/src/painel.ts` |
+| Linha de lista no painel da extensão (288px) | Ícone, título e detalhe de uma linha, 1 ação à vista, `Foto` ao passar o mouse e botão `…` com o resto. Clicar na linha não faz nada | `extensao/src/painel-linhas.ts` |
 | Campo de texto, número, data, select | `inputClass` (única classe de campo) | `src/components/ui.tsx` |
 | Rótulo e dica de campo | `Field` (`as="div"` quando o bloco tem botões ou mais de um controle) | `src/components/ui.tsx` |
 | Busca que muda a URL | `SearchInput` | `src/components/search-input.tsx` |
@@ -93,14 +93,17 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
 
 - Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, pílula para botões e chips.
 - Campos: `.campo` (caixa) ou `.campo-linha` e `.seletor` (dentro do cartão). Todo campo tem foco visível. Nada de classe nova de campo.
-- Largura: aberto 372 (52 + 320), recolhido 52. Proibido `@media` de largura abaixo de 372: ajuste de painel estreito vai em `body.com-trilho`.
-- Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 320px.
-- Cores só por token; o tema Escuro é conferido no painel embutido aberto e recolhido.
-- **Recuo:** 16px (`--recuo`, definido no `#app`) em título de grupo, rodapé, título da aba e conteúdo de linha. Cartão, busca e segmentado ocupam a largura toda. O rodapé do Vender lê `--app-px` e `--app-pb` do mesmo `#app`.
-- **Altura de linha:** linha sozinha num cartão tem pelo menos 52px (o raio é 24: com 48px ou menos vira pílula). Interruptor e linha de fluxo têm 56px.
-- **Filtros:** mais de 4 opções no painel, grade de 3 colunas com raio 16 e 12 (o `Segmentos` quebrado do app, `.filtros`). Até 4, pílula `.segmentado`.
+- Largura: Lateral 288, Recolhido 48 (altura toda). Só no WhatsApp há também "Só na caixa" (pílula Marcon no cabeçalho da conversa). Abaixo de 1500px de janela o painel nasce Recolhido. Proibido `@media` de largura abaixo de 288: ajuste de painel estreito vai em `body.lateral`.
+- Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 268px de conteúdo.
+- Cores só por token; o tema (Automático por padrão, Claro e Escuro no menu da conta) é conferido no painel embutido aberto e recolhido.
+- **Recuo:** 12px na Lateral (`--recuo`, definido no `#app`; 16px fora dela) em título de grupo, rodapé, título da aba e conteúdo de linha. Cartão, busca e segmentado ocupam a largura toda. O rodapé do Vender lê `--app-px` e `--app-pb` do mesmo `#app`.
+- **Altura de linha:** linha sozinha num cartão tem pelo menos 52px (o raio é 24: com 48px ou menos vira pílula). Linhas em sequência (`.cartao.lista-linhas`, raio 16) têm pelo menos 44px. Interruptor e linha de fluxo têm 56px.
+- **Linha com `…`:** uma ação principal à vista (`Inserir`, `Anexar`, `Voz`), `Foto` só no hover e no foco, e o resto no menu `…`. Exceções à vista: `Ouvir` no áudio; a escolha de variação abre embaixo da linha. Guardado (0088) mostra só o selo.
+- **Abas:** 4 botões; o inativo só tem ícone, o ativo mostra ícone e nome.
+- **Barra do WhatsApp:** sempre **acima** da caixa de mensagem, nesta ordem: confirmação de voz, Desfazer (5 s), chips. Chips numa fileira, sem quebra à vista nem rolagem: o que não cabe fica escondido. Os 4 primeiros favoritos levam `Alt 1` a `Alt 4`.
+- **Filtros:** a lista de Responder não tem filtro; a busca casa também o tipo (áudio, imagem, vídeo, documento, produto) e os favoritos vêm primeiro. Até 4 opções, pílula `.segmentado`.
 - **Estilo e cor:** zero `style` inline no `painel.ts`. A única cor fixa no `painel.css` é o `#fff` do botão do switch (branco nos dois temas, como no iOS).
-- **Cabeçalho de aba:** `cabecaSecao()` (em `cabeca.ts`), com o selo de ambiente. Fluxos e Itens usam o mesmo.
+- **Cabeçalho de aba:** `cabecaSecao()` (em `cabeca.ts`), com o selo de ambiente. Fluxos usa; Responder, Produtos e Vender começam direto no conteúdo (a aba ativa já diz o nome).
 
 ## Glossário
 
@@ -131,7 +134,7 @@ Use sempre a palavra da esquerda.
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
 - **Selos (`Badge`):** com moderação. Se o mesmo selo aparece em quase todo item, troque por texto discreto na linha de detalhe.
-- **Painel da extensão:** 320px úteis, perto do celular de 390px. Testar em 320px de conteúdo e com o recolhido de 52px.
+- **Painel da extensão:** 268px úteis. Testar na Lateral de 288px e no Recolhido de 48px.
 - **Inputs de data:** já corrigidos globalmente para o iPhone em `globals.css`; não dar largura fixa.
 
 ## Tipografia e espaçamento
@@ -157,7 +160,7 @@ Use sempre a palavra da esquerda.
 - [ ] Cada rodapé, ajuda e dica passa no teste do "Pouco texto" (dado, consequência ou gesto)
 - [ ] Só peças do kit (tabela acima); nenhum item da lista "Proibido"
 - [ ] Nenhuma cor fora de `src/design/tokens.css`
-- [ ] Conferido em 375 e 1280 (app) ou 372 e 52 (extensão), claro e escuro
+- [ ] Conferido em 375 e 1280 (app) ou 288 e 48 (extensão), claro e escuro
 
 ## Carregamento
 

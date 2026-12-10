@@ -6,6 +6,8 @@ import type { MidiaPainel } from "../src/midias-db.ts";
 import { preencherVariaveis, type DadosDaConta, type RespostaPronta } from "../src/respostas.ts";
 import { armazenamentoFalso } from "./armazenamento-falso.ts";
 import type { MidiaDaResposta } from "../src/respostas-db.ts";
+import type { EstadoDaAba } from "../src/mensagens.ts";
+import { OfertasDaConversa, sugerirProduto, type ModoPainel } from "../src/regras-painel.ts";
 
 const produtos: ProdutoBusca[] = [
   {
@@ -34,8 +36,8 @@ const produtos: ProdutoBusca[] = [
     naVitrine: true,
     capa: null,
     variacoes: [
-      { id: "00000000-0000-4000-8000-000000000011", nome: "Preto", preco: 119, custo: 55, estoque: 0, sku: null },
-      { id: "00000000-0000-4000-8000-000000000012", nome: "Prata", preco: 129, custo: 60, estoque: 1, sku: null },
+      { id: "00000000-0000-4000-8000-000000000011", nome: "Preto", preco: 119, custo: 55, estoque: 0, sku: null, fotoPath: "dono/relogio-preto.jpg" },
+      { id: "00000000-0000-4000-8000-000000000012", nome: "Prata", preco: 129, custo: 60, estoque: 1, sku: null, fotoPath: "dono/relogio-prata.jpg" },
     ],
     link: "https://marcon-staging.vercel.app/loja/loja-de-teste?p=00000000-0000-4000-8000-000000000002",
   },
@@ -77,7 +79,29 @@ const midiasFalsas: MidiaPainel[] = [
 ];
 midiasFalsas[1].favorito = true;
 
-let logado = false;
+// ?logado na URL abre direto no painel
+let logado = location.search.includes("logado");
+// o que o script da aba diria: ?recolhido e ?conversa=Nome mudam o ponto de partida
+const parametros = new URLSearchParams(location.search);
+const noFacebook = parametros.get("site") === "facebook" || location.search.includes("facebook");
+const ofertas = new OfertasDaConversa();
+ofertas.trocar("5511987654321@c.us");
+let modoPainel: ModoPainel = parametros.has("recolhido") ? "recolhido" : "lateral";
+let podeDesfazer = false;
+const ouvintes: ((recado: unknown, remetente: unknown) => void)[] = [];
+const avisarAba = () => setTimeout(() => ouvintes.forEach((f) => f({ tipo: "abaMudou" }, { id: "sim", tab: { id: 1 } })), 0);
+const mensagemDoCliente = parametros.get("cliente") ?? "oi, quanto sai a torneira?";
+function estadoFalso(): EstadoDaAba {
+  const conversa = parametros.has("semconversa") ? null : { id: "5511987654321@c.us", nome: "João da Silva", individual: true, numero: "5511987654321" };
+  return {
+    site: noFacebook ? "facebook" : "whatsapp",
+    modo: modoPainel,
+    conversa,
+    sugestao: conversa && !noFacebook ? sugerirProduto(mensagemDoCliente, produtos) : null,
+    ofertas: ofertas.lista(),
+    desfazer: podeDesfazer,
+  };
+}
 let semProdutos = false;
 (globalThis as unknown as { marconSemProdutos: unknown }).marconSemProdutos = (v: boolean) => (semProdutos = v);
 // áudio de voz falso: a conversa aberta e o que foi "enviado"
@@ -180,6 +204,39 @@ function responder(p: Pedido): unknown {
   const g = gestao(p);
   if (g !== undefined) return g;
   switch (p.tipo) {
+    case "estadoAba":
+      return { ok: true, dados: estadoFalso() };
+    case "modoPainel":
+      modoPainel = p.modo;
+      avisarAba();
+      return { ok: true, dados: true };
+    case "menuRecolhido":
+    case "fecharVoz":
+    case "fecharPainel":
+      return { ok: true, dados: true };
+    case "confirmarVoz":
+      acoes.push(`confirmarVoz:${p.titulo}`);
+      return { ok: true, dados: "enviar" };
+    case "desfazer":
+      podeDesfazer = false;
+      acoes.push("desfazer");
+      avisarAba();
+      return { ok: true, dados: true };
+    case "vendaFeita":
+      ofertas.limpar();
+      avisarAba();
+      return { ok: true, dados: true };
+    case "catalogo":
+      return { ok: true, dados: semProdutos ? [] : produtos };
+    case "paleta":
+      return {
+        ok: true,
+        dados: {
+          mensagens: conta.respostas.map((r) => ({ id: r.id, titulo: r.titulo, atalho: r.atalho, texto: preencherVariaveis(r.texto, conta.dados), favorito: !!r.favorito })),
+          midias: midiasFalsas.map((m) => ({ id: m.id, tipo: m.tipo, titulo: m.titulo, duracao: m.duracao, tamanho: m.tamanho, mime: m.mime, path: m.path, favorito: !!m.favorito })),
+          produtos: semProdutos ? [] : produtos,
+        },
+      };
     case "sessao":
       return { ok: true, dados: logado ? { email: "teste@usemarcon.com", ambiente: "staging" } : null };
     case "entrar":
@@ -242,6 +299,8 @@ function responder(p: Pedido): unknown {
       return { ok: true, dados: [1, 2, 3].map((i) => ({ path: `dono/foto${i}.jpg`, url: quadrado(["#d45f30", "#1f7a4d", "#8a5a10"][i - 1], `${i}`), variacao: i === 3 ? "Preto" : null })) };
     case "anexarFoto":
       ultimo.anexo = p.path;
+      acoes.push(`foto:${p.path}${p.legenda ? ":legenda" : ""}`);
+      if (p.oferta && ofertas.registrar(p.oferta)) avisarAba();
       return { ok: true, dados: { anexou: true, mensagem: "Arquivo na prévia do WhatsApp. Confira e envie." } };
     case "midias":
       return { ok: true, dados: midiasFalsas };
@@ -339,19 +398,30 @@ function responder(p: Pedido): unknown {
     case "inserir":
       ultimo.texto = p.texto;
       acoes.push(`inserir:${p.texto.slice(0, 30)}`);
-      return p.texto.includes("Garrafa")
-        ? { ok: false, erro: "Abra uma conversa no WhatsApp e tente de novo." }
-        : { ok: true, dados: "Texto na caixa. Revise e envie." };
+      if (p.texto.includes("Garrafa")) return { ok: false, erro: "Abra uma conversa no WhatsApp e tente de novo." };
+      if (p.oferta && ofertas.registrar(p.oferta)) avisarAba();
+      podeDesfazer = true;
+      return { ok: true, dados: { mensagem: "Texto inserido", desfazer: noFacebook ? "painel" : "aba" } };
     default:
       return { ok: true, dados: null };
   }
 }
 
 (globalThis as unknown as { chrome: unknown; marconUltimo: unknown }).marconUltimo = ultimo;
+// a página do WhatsApp falso faz aqui o que o service worker faria: pede ao script da aba
+(globalThis as unknown as { marconAba: unknown }).marconAba = (pedido: unknown) =>
+  new Promise((resolve) => {
+    for (const f of ouvintes) (f as unknown as (p: unknown, r: unknown, ok: (v: unknown) => void) => void)(pedido, { id: "sim" }, resolve);
+  });
 (globalThis as unknown as { chrome: unknown }).chrome = {
   runtime: {
+    id: "sim",
     lastError: undefined,
-    sendMessage: (p: Pedido, cb: (r: unknown) => void) => setTimeout(() => cb(responder(p)), 80),
+    getURL: (p: string) => `/${p}`,
+    // sem callback é um recado do script da aba para os quadros: a simulação não repassa
+    sendMessage: (p: Pedido, cb?: (r: unknown) => void) => (cb ? void setTimeout(() => cb(responder(p)), 80) : Promise.resolve()),
+    onMessage: { addListener: (f: (recado: unknown, remetente: unknown) => void) => ouvintes.push(f) },
   },
+  tabs: { getCurrent: (cb: (t: { id: number }) => void) => cb({ id: 1 }) },
   storage: armazenamentoFalso,
 };

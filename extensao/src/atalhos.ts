@@ -1,15 +1,6 @@
-// Regras puras do autocomplete com / (sem DOM, para testar): quando o menu abre e em que ordem as
-// mensagens aparecem. O menu e o teclado ficam em atalhos-aba.ts.
-import { LIMITE_ATALHO, filtrarRespostas } from "./respostas.ts";
-
-export interface ItemDoMenu {
-  id: string;
-  titulo: string;
-  atalho: string | null;
-  texto: string;
-}
-
-export const MAX_ITENS_MENU = 30;
+// Regras puras da paleta "/" (sem DOM, para testar): quando abre e o que cada tecla faz. A ordem das
+// linhas está em regras-painel.ts (ordemDaPaleta); o menu e o teclado ficam em atalhos-aba.ts.
+import { LIMITE_ATALHO } from "./respostas.ts";
 
 // Barra no começo de uma palavra, até 20 letras ou números. "https://x" não bate: a barra vem depois de ":".
 const GATILHO = new RegExp(`(?:^|\\s)\\/([a-z0-9]{0,${LIMITE_ATALHO}})$`, "i");
@@ -20,17 +11,6 @@ export function termoDoAtalho(textoAntesDoCursor: string): { termo: string; tama
   const m = GATILHO.exec(textoAntesDoCursor);
   if (!m) return null;
   return { termo: m[1], tamanho: m[1].length + 1 };
-}
-
-// Com termo: o filtro do app (atalho exato e prefixo primeiro). Só "/": as que têm atalho primeiro, na
-// ordem da lista (que já vem pela ordem do dono), depois as outras. No máximo 30.
-export function ordemDoMenu<T extends ItemDoMenu>(lista: T[], termo: string): T[] {
-  if (!termo) {
-    const comAtalho = lista.filter((r) => r.atalho);
-    const semAtalho = lista.filter((r) => !r.atalho);
-    return [...comAtalho, ...semAtalho].slice(0, MAX_ITENS_MENU);
-  }
-  return filtrarRespostas(lista, `/${termo}`).slice(0, MAX_ITENS_MENU);
 }
 
 // Teclado com o menu aberto. A trava que importa: Enter (sem Shift) é SEMPRE engolido com o menu aberto,
@@ -66,9 +46,17 @@ export function decidirTecla(estado: EstadoDoMenu, tecla: string, shift: boolean
   }
 }
 
-// Cores do menu (o content script não recebe o tokens.css do build). Copiadas de src/design/tokens.css;
+// Cores das peças desenhadas na página (o content script não recebe o tokens.css do build). Copiadas de src/design/tokens.css;
 // o teste teste/atalhos.test.ts confere que continuam iguais.
 export const CORES_DO_MENU = {
-  light: { surface: "#ffffff", ink: "#1d1d1f", inkMuted: "#636366", fill: "#e9e9ee", line: "#d8d8dc", brandText: "#a0451f" },
-  dark: { surface: "#1c1c1e", ink: "#f5f5f7", inkMuted: "#98989d", fill: "#2c2c2e", line: "#38383a", brandText: "#e8763f" },
+  light: {
+    surface: "#ffffff", ink: "#1d1d1f", inkMuted: "#636366", fill: "#e9e9ee", line: "#d8d8dc", brandText: "#a0451f",
+    brandTint: "#f7e0cf", brand: "#d45f30", onBrand: "#1c0a02", warning: "#8a5a10",
+    brandGradient: "linear-gradient(to bottom, #e5794a, #d45f30 55%, #b85028)",
+  },
+  dark: {
+    surface: "#1c1c1e", ink: "#f5f5f7", inkMuted: "#98989d", fill: "#2c2c2e", line: "#38383a", brandText: "#e8763f",
+    brandTint: "#3a2216", brand: "#d45f30", onBrand: "#1c0a02", warning: "#e0a23c",
+    brandGradient: "linear-gradient(to bottom, #e5794a, #d45f30 55%, #b85028)",
+  },
 } as const;

@@ -1,6 +1,8 @@
 // Roda no mundo da própria página do WhatsApp Web, junto da biblioteca WA-JS (wa.js, Apache 2.0), que
 // expõe as funções internas do WhatsApp. Atende o script da extensão (conteudo.ts):
-// 1) "conversa": nome e id da conversa aberta (para o painel mostrar para quem vai);
+// 1) "conversa": nome e id da conversa aberta (para o painel mostrar para quem vai). Quando pedido, em
+//    conversa individual, também o telefone e a última mensagem com conteúdo (sugestão de produto e
+//    Vender). Fica no computador: nada disso vai a servidor.
 // 2) "enviarVoz": envia UM áudio OGG/Opus como mensagem de voz na conversa aberta, só se ela ainda é a
 //    mesma que o dono confirmou. Sem fila, sem atraso, sem "gravando" simulado.
 // 3) Fluxos automáticos (desde a 0.6.0), só enquanto o interruptor "Fluxos ligados" do painel está
@@ -26,6 +28,7 @@ interface Pedido {
   conteudo?: ConteudoAuto;
   desde?: number;
   ignorar?: string[];
+  detalhes?: boolean;
 }
 
 interface ChatWpp {
@@ -100,6 +103,25 @@ function wpp(): Wpp | null {
 
 function nomeDa(chat: ChatWpp): string {
   return (chat.formattedTitle || chat.name || chat.contact?.formattedName || chat.contact?.pushname || "Conversa sem nome").slice(0, 80);
+}
+
+// telefone (só dígitos) e última mensagem com conteúdo de uma conversa individual
+async function detalhesDa(w: Wpp, id: string) {
+  const chave = await chaveDa(w, id);
+  const numero = chave.endsWith("@c.us") ? chave.slice(0, -5) : null;
+  const lista = await w.chat.getMessages?.(id, { count: 10 }).catch(() => null);
+  const m = [...(lista ?? [])].reverse().find((x) => x?.id && passaAdiante(x.type, false));
+  return { numero, ultima: m ? { id: String(m.id._serialized ?? ""), deMim: m.id.fromMe === true, texto: textoDa(m) } : null };
+}
+
+// o WhatsApp avisa a troca de conversa; o script da aba também olha de tempos em tempos, de reserva
+let avisoDeTroca = false;
+function avisarTroca(w: Wpp) {
+  if (avisoDeTroca || typeof w.on !== "function") return;
+  avisoDeTroca = true;
+  const mudou = () => window.postMessage({ fonte: "marcon-pagina", evento: "conversa" }, location.origin);
+  w.on("chat.active_chat", mudou);
+  w.on("chat.new_message", mudou);
 }
 
 let enviando = false;
@@ -228,7 +250,11 @@ window.addEventListener("message", async (ev: MessageEvent) => {
 
     const chat = w.chat.getActiveChat();
     if (p.acao === "conversa") {
-      return responder({ ok: true, conversa: chat ? { id: chat.id._serialized, nome: nomeDa(chat) } : null });
+      avisarTroca(w);
+      if (!chat) return responder({ ok: true, conversa: null });
+      const id = chat.id._serialized;
+      const detalhes = p.detalhes === true && CONTATO.test(id) ? await detalhesDa(w, id) : {};
+      return responder({ ok: true, conversa: { id, nome: nomeDa(chat), ...detalhes } });
     }
     if (p.acao === "enviarVoz") {
       if (!chat) return responder({ ok: false, motivo: "sem-conversa" });

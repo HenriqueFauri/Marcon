@@ -1,6 +1,7 @@
 // Ajustes do dono na extensão, guardados neste navegador (chrome.storage.local): o painel muda, a
-// barra de favoritos e o script da aba do WhatsApp leem e ouvem a mudança na hora. O tema fica no
-// localStorage das páginas da extensão (painel e barra), como antes.
+// barra de favoritos e o script da aba do WhatsApp leem e ouvem a mudança na hora, tema incluído.
+
+import { escolhaDeTema, temaEfetivo, type EscolhaTema, type Site, type Tema } from "./regras-painel.ts";
 
 export interface Ajustes {
   // pergunta o nome da conversa antes de mandar o áudio de voz (padrão: sim)
@@ -60,29 +61,52 @@ export function ouvirMudanca(fazer: () => void) {
   });
 }
 
-// Tema como no app: Claro por padrão, Escuro só com a escolha do dono (painel e barra, mesma origem)
-export const CHAVE_TEMA = "marcon-tema";
-// espelho do tema em chrome.storage.local: o script da aba (painel embutido) não lê o localStorage das páginas da extensão
-export const CHAVE_TEMA_ABA = "marcon_tema";
-export function temaAtual(): "light" | "dark" {
-  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+// Tema: Automático (padrão), Claro ou Escuro. Automático segue o WhatsApp no WhatsApp Web e o sistema no
+// Facebook; quem descobre é o script da aba (tema-aba.ts), que grava o tema em uso por site.
+export const CHAVE_ESCOLHA_TEMA = "marcon_tema_escolha";
+// o painel antigo guardava só o tema; "dark" continua valendo para quem escolheu
+export const CHAVE_TEMA_ANTIGA = "marcon_tema";
+export const chaveDoTema = (site: Site) => `marcon_tema_${site}`;
+
+export async function lerEscolhaDeTema(): Promise<EscolhaTema> {
+  try {
+    const r = await chrome.storage.local.get([CHAVE_ESCOLHA_TEMA, CHAVE_TEMA_ANTIGA]);
+    return escolhaDeTema(r[CHAVE_ESCOLHA_TEMA], r[CHAVE_TEMA_ANTIGA]);
+  } catch {
+    return "auto";
+  }
 }
-export function aplicarTema(tema: "light" | "dark", guardar = true) {
+
+export function gravarEscolhaDeTema(escolha: EscolhaTema) {
+  return chrome.storage.local.set({ [CHAVE_ESCOLHA_TEMA]: escolha }).catch(() => {});
+}
+
+export function aplicarTema(tema: Tema) {
   if (tema === "dark") document.documentElement.setAttribute("data-theme", "dark");
   else document.documentElement.removeAttribute("data-theme");
-  if (guardar) {
-    try {
-      localStorage.setItem(CHAVE_TEMA, tema);
-      chrome.storage.local.set({ [CHAVE_TEMA_ABA]: tema }).catch(() => {});
-    } catch {
-      // sem armazenamento: vale só enquanto a página está aberta
-    }
-  }
 }
-export function temaGuardado(): "light" | "dark" {
-  try {
-    return localStorage.getItem(CHAVE_TEMA) === "dark" ? "dark" : "light";
-  } catch {
-    return "light";
-  }
+
+const escuroNoSistema = () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+
+// Páginas da extensão (painel e barra): aplica o tema do site em que estão e acompanha as mudanças.
+// Sem site (fora das abas), o Automático segue o sistema.
+export function seguirTema(site: Site | null) {
+  let doSite: Tema | null = null;
+  let escolha: EscolhaTema = "auto";
+  const aplicar = () => aplicarTema(escolha === "auto" ? (doSite ?? temaEfetivo("auto", escuroNoSistema())) : escolha);
+  const ler = async () => {
+    escolha = await lerEscolhaDeTema();
+    if (site) {
+      const chave = chaveDoTema(site);
+      const r: Record<string, unknown> = await chrome.storage.local.get(chave).catch(() => ({}));
+      doSite = r[chave] === "dark" || r[chave] === "light" ? (r[chave] as Tema) : null;
+    }
+    aplicar();
+  };
+  aplicar();
+  void ler();
+  chrome.storage.onChanged?.addListener((mudou, area) => {
+    if (area === "local" && (mudou[CHAVE_ESCOLHA_TEMA] || (site && mudou[chaveDoTema(site)]))) void ler();
+  });
+  if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", aplicar);
 }

@@ -27,6 +27,16 @@ const DESENHOS = {
   carrinho: '<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h8.8a1.5 1.5 0 0 0 1.5-1.2L21 8H6"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/>',
   fluxo: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v1.5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8.5M12 13v2.5"/>',
+  responder: '<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12.5h5"/>',
+  recibo: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  raio: '<path d="M13 3 5 13.5h6L10.5 21 19 10h-6l0-7Z"/>',
+  painel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 4.5v15"/>',
+  painelAbrir: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 4.5v15M10 9.5 7.5 12 10 14.5"/>',
+  painelFechar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 4.5v15M8 9.5l2.5 2.5L8 14.5"/>',
+  brilho: '<path d="M11 4.5 12.8 10l5.7 2-5.7 2L11 19.5 9.200 14 3.5 12l5.7-2L11 4.500Z"/><path d="M18.5 3v4M16.500 5h4"/>',
+  tresPontos: '<circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>',
+  confere: '<path d="m5 12.5 4.500 4.500L19 7.500"/>',
+  contraste: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v17a8.500 8.500 0 0 0 0-17Z" fill="currentColor"/>',
 } as const;
 
 export type NomeIcone = keyof typeof DESENHOS;

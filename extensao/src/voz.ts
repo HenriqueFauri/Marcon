@@ -6,6 +6,9 @@ export type MotivoVoz = "carregando" | "sem-conversa" | "conversa-mudou" | "audi
 export interface Conversa {
   id: string;
   nome: string;
+  // só quando pedido (sugestão e Vender): telefone da conversa individual e a última mensagem
+  numero?: string | null;
+  ultima?: { id: string; deMim: boolean; texto: string } | null;
 }
 
 export type RespostaPagina =

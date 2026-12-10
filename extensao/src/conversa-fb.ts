@@ -20,7 +20,7 @@ export type MotivoFb = "sem-conversa" | "varias" | "layout" | "nao-entrou" | "na
 export const TEXTO_INCERTO = "O texto pode não ter entrado. Confira a caixa.";
 
 export type Falha = { ok: false; motivo: MotivoFb };
-export type ResultadoFb = { ok: true; nome: string } | Falha;
+export type ResultadoFb = { ok: true; nome: string; semLegenda?: boolean } | Falha;
 export type ConversaFb = { ok: true; conversa: { id: string; nome: string } } | Falha;
 
 // "Escrever para Fulano" vira "Fulano". Outro formato: sem nome.
@@ -92,6 +92,12 @@ function esperar(ms: number) {
 
 // só letras e números: o editor pode trocar emoji por imagem e mudar espaços
 const comparavel = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, "");
+
+// A caixa da conversa escolhida agora (para o Desfazer)
+export function caixaEscolhida(doc: Document = document): HTMLElement | null {
+  const d = destino(doc);
+  return d.ok ? d.caixa : null;
+}
 
 // Uma colagem só, sem segunda tentativa: se o editor demorar, tentar de novo escreveria em dobro.
 export async function inserirNoFacebook(texto: string, doc: Document = document, prazo = 1500): Promise<ResultadoFb> {

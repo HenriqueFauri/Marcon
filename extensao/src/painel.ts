@@ -1,11 +1,8 @@
 // Painel do Marcon (painel lateral do navegador ou embutido no WhatsApp). Tela simples em DOM puro:
 // todo texto vindo do banco entra por textContent, nunca como HTML.
 import { BASE_LOJA } from "./config.ts";
-import { estoqueTotal, formatarMensagem, formatarPreco, type ProdutoBusca } from "./formatar.ts";
-import { pedir, type ResultadoAnexar, type Sessao } from "./mensagens.ts";
-import { preencherVariaveis, type RespostaPronta } from "./respostas.ts";
-import type { RespostasDaConta } from "./respostas-db.ts";
-import { ERRO_GUARDADO, RODAPE_ITENS_GRATIS, SEM_BLOQUEIOS, itensGuardados } from "./plano-db.ts";
+import { estoqueTotal, formatarPreco, type ProdutoBusca } from "./formatar.ts";
+import { pedir, type EstadoDaAba, type Sessao } from "./mensagens.ts";
 import {
   assinaturaDaVenda,
   canalPadrao,
@@ -33,25 +30,25 @@ import {
   type VendaFeita,
   type VendaRapida,
 } from "./venda.ts";
-import { BUCKET_MIDIAS, ROTULO_TIPO, detalheDaMidia, rotuloDaMidia } from "./midias.ts";
-import type { FotoProduto, MidiaPainel } from "./midias-db.ts";
 import type { DadosConta } from "./conta-db.ts";
 import { icone, iconeGoogle, type NomeIcone } from "./icones.ts";
-import { soltarMiniaturas, urlDaMiniatura } from "./miniatura.ts";
-import { avisar, botaoTexto, cabecaDoGrupo, cabecalhoEditor, confirmarApagar, criarAviso, grupo, h, menuFlutuante, segmentado } from "./ui.ts";
-import { cabecaSecao, seloAmbiente } from "./cabeca.ts";
+import { avisar, botaoTexto, cabecalhoEditor, confirmarApagar, criarAviso, grupo, h, menuFlutuante, segmentado } from "./ui.ts";
+import { seloAmbiente } from "./cabeca.ts";
 import { secaoFluxos } from "./painel-fluxos.ts";
-import { FILTROS_ITEM, filtrarItens, juntarItens, type FiltroItem, type TipoItem } from "../../src/lib/itens-whatsapp.ts";
-import { SEM_TEXTO, anexarComBotao, atualizarDestino, baixarArquivo, arquivoDaMidia, bytesDaMidia, copiar, enviarAudioDeVoz, inserirNaConversa, marcarBotaoDeAudio, pedirAnexo, rotuloAudio } from "./acoes.ts";
-import { aplicarTema, avisarMudanca, CHAVE_TEMA_ABA, gravarAjustes, lerAjustes, temaAtual, temaGuardado } from "./ajustes.ts";
+import { atualizarDestino, inserirNaConversa } from "./acoes.ts";
+import { CHAVE_FLUXOS_LIGADOS, gravarAjustes, gravarEscolhaDeTema, lerAjustes, lerEscolhaDeTema, seguirTema } from "./ajustes.ts";
+import { casarCliente, ofertaVendavel, type EscolhaTema, type Oferta, type Site } from "./regras-painel.ts";
+import { aoPerderASessao, capa, imagemOuIcone, inicialDe, linhaProduto } from "./painel-linhas.ts";
+import { secaoResponder } from "./painel-responder.ts";
+import { estadoDaAba, iniciarEstado, lerEstado, ouvirEstado } from "./painel-estado.ts";
 
 const app = document.getElementById("app")!;
-const embutido = new URLSearchParams(location.search).get("modo") === "embutido";
+const parametros = new URLSearchParams(location.search);
+const embutido = parametros.get("modo") === "embutido";
+const site: Site = parametros.get("site") === "facebook" ? "facebook" : "whatsapp";
 
-// Tema como no app: Claro por padrão, Escuro só com a escolha do dono (guardada neste navegador)
-aplicarTema(temaGuardado(), false);
-// espelha o tema para o painel embutido nascer escuro (o script da aba não lê o localStorage daqui)
-chrome.storage.local.set({ [CHAVE_TEMA_ABA]: temaGuardado() }).catch(() => {});
+// Tema: Automático (segue o site), Claro ou Escuro
+seguirTema(site);
 
 // Topo antes de entrar (ou enquanto carrega): a marca do Marcon
 function topo() {
@@ -69,30 +66,33 @@ function botaoFechar() {
   return embutido ? h("button", { class: "fechar", type: "button", "aria-label": "Fechar painel", on: { click: () => pedir({ tipo: "fecharPainel" }) } }, icone("fechar")) : null;
 }
 
-// A conta num lugar só, ancorada no pé da faixa de ícones: inicial do negócio abre o menu com
-// nome do negócio e do dono, email (uma vez), Seu plano, Claro e Escuro, Gerenciar, Ajustes e Sair.
-function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () => void, aoAbrirMenu?: () => void) {
-  const botao = h(
-    "button",
-    { class: "trilho-btn conta-inicial", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Conta", title: "Conta" },
-    "M",
-  );
+// A conta num lugar só: o botão com a inicial do negócio abre o menu com nome do negócio e do dono,
+// email (uma vez), Seu plano, o tema (Automático, Claro ou Escuro), Gerenciar, Ajustes e Sair.
+function menuDaConta(email: string, aoSair: () => Promise<void>, aoAjustes: () => void) {
   const negocio = h("p", { class: "marca-negocio" }, "Marcon");
   const dono = h("p", { class: "marca-dono", hidden: "" }, "");
   const cabeca = h("div", { class: "menu-cabeca" }, negocio, dono);
   const emailNoMenu = h("p", { class: "menu-email" }, email);
   const selo = h("span", { class: "selo-plano" }, "...");
   const plano = h("a", { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, h("span", {}, "Seu plano"), selo);
-  const botaoTema = (valor: "light" | "dark", rotulo: string) => {
-    const b = h("button", { type: "button", "aria-pressed": String(temaAtual() === valor) }, icone(valor === "light" ? "sol" : "lua", 14), rotulo);
+  const temas: [EscolhaTema, string, NomeIcone][] = [
+    ["auto", "Automático", "contraste"],
+    ["light", "Claro", "sol"],
+    ["dark", "Escuro", "lua"],
+  ];
+  const botoesTema = temas.map(([valor, rotulo, nomeIcone]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", "data-tema": valor }, icone(nomeIcone, 14), rotulo);
     b.addEventListener("click", () => {
-      aplicarTema(valor);
-      for (const x of tema.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+      marcarTema(valor);
+      void gravarEscolhaDeTema(valor);
     });
     return b;
+  });
+  const marcarTema = (valor: EscolhaTema) => {
+    for (const b of botoesTema) b.setAttribute("aria-pressed", String(b.dataset.tema === valor));
   };
-  const tema = h("div", { class: "tema", role: "group", "aria-label": "Tema" }, botaoTema("light", "Claro"), botaoTema("dark", "Escuro"));
-  const temaLinha = h("div", { class: "menu-tema" }, tema);
+  void lerEscolhaDeTema().then(marcarTema);
+  const temaLinha = h("div", { class: "menu-tema" }, h("div", { class: "tema", role: "group", "aria-label": "Tema" }, ...botoesTema));
   const gerenciar = h(
     "a",
     { class: "menu-linha", role: "menuitem", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" },
@@ -100,14 +100,20 @@ function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () 
   );
   const ajustes = h("button", { class: "menu-linha", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("ajustes"), "Ajustes"));
   const sair = h("button", { class: "menu-linha sair", type: "button", role: "menuitem" }, h("span", { class: "com-icone" }, icone("sair"), "Sair"));
-  const menu = h("div", { class: "menu-conta no-pe", role: "menu", "aria-label": "Conta", hidden: "" }, cabeca, emailNoMenu, plano, temaLinha, gerenciar, ajustes, sair);
+  const menu = h("div", { class: "menu-conta menu-do-dono", role: "menu", "aria-label": "Conta", hidden: "" }, cabeca, emailNoMenu, plano, temaLinha, gerenciar, ajustes, sair);
 
-  if (aoAbrirMenu) {
-    botao.addEventListener("click", () => {
-      if (menu.hidden) aoAbrirMenu();
-    });
+  // dois botões abrem o mesmo menu: o da linha Quem recebe e o do Recolhido
+  const botoes: HTMLButtonElement[] = [];
+  const fechadores: (() => void)[] = [];
+  const fechar = () => {
+    for (const f of fechadores) f();
+  };
+  function botao(classe: string) {
+    const b = h("button", { class: classe, type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Conta", title: "Conta" }, "M");
+    botoes.push(b);
+    fechadores.push(menuFlutuante(b, menu).fechar);
+    return b;
   }
-  const { fechar } = menuFlutuante(botao, menu);
   gerenciar.addEventListener("click", () => fechar());
   ajustes.addEventListener("click", () => {
     fechar();
@@ -118,6 +124,12 @@ function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () 
     fechar();
     await aoSair();
   });
+  // no Recolhido o quadro alarga enquanto o menu está aberto
+  new MutationObserver(() => {
+    const recolhido = document.body.classList.contains("recolhido");
+    document.body.classList.toggle("menu-aberto", !menu.hidden && recolhido);
+    if (recolhido || menu.hidden) void pedir({ tipo: "menuRecolhido", aberto: !menu.hidden && recolhido });
+  }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
 
   return {
     botao,
@@ -129,7 +141,7 @@ function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () 
         return;
       }
       negocio.textContent = conta.nomeNegocio;
-      botao.textContent = conta.nomeNegocio.trim().charAt(0).toUpperCase() || "M";
+      for (const b of botoes) b.textContent = conta.nomeNegocio.trim().charAt(0).toUpperCase() || "M";
       const temNome = Boolean(conta.nome) && conta.nome !== conta.email;
       dono.hidden = !temNome;
       dono.textContent = temNome ? conta.nome : "";
@@ -147,7 +159,7 @@ function contaNaFaixa(email: string, aoSair: () => Promise<void>, aoAjustes: () 
 // Entrar
 
 function telaEntrar(erroInicial?: string) {
-  document.body.classList.remove("com-trilho", "recolhido");
+  document.body.classList.remove("lateral", "recolhido", "menu-aberto");
   const email = h("input", { class: "campo-linha", type: "email", placeholder: "Email", autocomplete: "username", "aria-label": "Email" });
   const senha = h("input", { class: "campo-linha", type: "password", placeholder: "Senha", autocomplete: "current-password", "aria-label": "Senha" });
   const erro = h("p", { class: "erro-campo", role: "alert" }, erroInicial ?? "");
@@ -233,196 +245,9 @@ function telaEntrar(erroInicial?: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Busca e resultados
-
-// Imagem com URL assinada: se a URL falhar (arquivo sumido, assinatura vencida), a imagem dá lugar à reserva.
-// Com chave (bucket/path), baixa por fetch e mostra por Blob URL (miniatura.ts): o iframe dentro do
-// WhatsApp pode barrar <img> de outra origem. Enquanto baixa, um quadro vazio do mesmo tamanho (sem letra).
-function imagemOuIcone(src: string, reserva: () => Node, classe?: string, chave?: string): Node {
-  const montar = (url: string) => {
-    const img = h("img", { ...(classe ? { class: classe } : {}), src: url, alt: "", loading: "lazy" });
-    img.addEventListener("error", () => img.replaceWith(reserva()), { once: true });
-    return img;
-  };
-  if (!chave) return montar(src);
-  const espera = h("span", { class: classe ? `${classe} vazia` : "foto-espera", "aria-hidden": "true" });
-  // a troca espera o quadro entrar na tela (a lista pode ser montada depois do retorno)
-  const trocar = (no: Node, tentativa = 0) => {
-    if (espera.parentNode) espera.replaceWith(no);
-    else if (tentativa < 20) setTimeout(() => trocar(no, tentativa + 1), 100);
-  };
-  void urlDaMiniatura(chave, src).then((url) => trocar(url ? montar(url) : reserva()));
-  return espera;
-}
-window.addEventListener("pagehide", soltarMiniaturas);
-
-function inicialDe(nome: string) {
-  return h("div", { class: "capa vazia", "aria-hidden": "true" }, (nome.trim()[0] ?? "?").toUpperCase());
-}
-
-function capa(p: ProdutoBusca) {
-  if (p.capa) return imagemOuIcone(p.capa, () => inicialDe(p.nome), "capa", p.capaPath ? `produto-fotos/${p.capaPath}` : undefined);
-  return inicialDe(p.nome);
-}
-
 function rotuloEstoque(qtd: number) {
   if (qtd <= 0) return h("span", { class: "estado-aviso" }, "Zerado");
   return h("span", { class: "estado-positivo" }, qtd === 1 ? "1 em estoque" : `${qtd} em estoque`);
-}
-
-function botaoInserir(texto: () => string, alvo: string) {
-  const inserir = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Inserir ${alvo}` }, "Inserir");
-  inserir.addEventListener("click", async () => {
-    inserir.disabled = true;
-    await inserirNaConversa(texto(), perderSessao);
-    inserir.disabled = false;
-  });
-  return inserir;
-}
-
-function botaoCopiar(texto: () => string, alvo: string) {
-  const copiarB = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Copiar ${alvo}` }, "Copiar");
-  copiarB.addEventListener("click", async () => {
-    if (!texto().trim()) return avisar(SEM_TEXTO, true);
-    avisar((await copiar(texto())) ? "Texto copiado." : "Não deu para copiar.", false);
-  });
-  return copiarB;
-}
-
-// Foto do produto direto do estoque: Anexar foto (capa) e Fotos (n), que abre a grade embaixo do card.
-let perderSessao: (erro: string) => void = () => {};
-
-function fotosProduto(p: Pick<ProdutoBusca, "id" | "nome" | "capaPath" | "totalFotos">) {
-  if (!p.capaPath) return null;
-  const total = p.totalFotos ?? 1;
-  const anexarCapa = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar foto de ${p.nome}` }, "Anexar foto");
-  anexarCapa.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: p.capaPath!, nome: p.nome }, anexarCapa, perderSessao));
-  if (total <= 1) return { botoes: [anexarCapa], el: null };
-
-  const escolher = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-expanded": "false", "aria-label": `Escolher entre ${total} fotos de ${p.nome}` }, `Fotos (${total})`);
-  const grade = h("div", { class: "fotos", hidden: "" });
-  let carregou = false;
-
-  async function alternar() {
-    const abrir = grade.hidden;
-    grade.hidden = !abrir;
-    escolher.setAttribute("aria-expanded", String(abrir));
-    if (!abrir || carregou) return;
-    grade.replaceChildren(h("p", { class: "detalhe" }, "Carregando..."));
-    const r = await pedir<FotoProduto[]>({ tipo: "fotosProduto", produtoId: p.id });
-    if (!r.ok) {
-      if (r.erro.includes("sessão")) return perderSessao(r.erro);
-      grade.replaceChildren(h("p", { class: "erro-campo" }, r.erro));
-      return;
-    }
-    carregou = true;
-    grade.replaceChildren(
-      ...r.dados.map((f, i) => {
-        const rotulo = `Anexar foto ${i + 1} de ${p.nome}${f.variacao ? `, ${f.variacao}` : ""}`;
-        const b = h("button", { class: "foto", type: "button", "aria-label": rotulo, title: f.variacao ?? `Foto ${i + 1}` }, imagemOuIcone(f.url, () => iconeDoItem("imagem"), undefined, `produto-fotos/${f.path}`));
-        b.addEventListener("click", () => anexarComBotao({ tipo: "anexarFoto", path: f.path, nome: p.nome }, b, perderSessao));
-        return b;
-      }),
-    );
-  }
-
-  escolher.addEventListener("click", () => void alternar());
-  return { botoes: [anexarCapa, escolher], el: h("div", { class: "bloco-fotos" }, grade) };
-}
-
-function itemProduto(p: ProdutoBusca) {
-  const total = estoqueTotal(p);
-  const marcaSku = [p.marca, p.sku].filter(Boolean).join(" · ");
-  const vitrine = p.link
-    ? "Na vitrine"
-    : !p.naVitrine
-      ? "Fora da vitrine"
-      : p.vitrineConferida === false
-        ? "Na vitrine, link indisponível agora"
-        : "Na vitrine, loja fora do ar";
-
-  let preco = formatarPreco(p.preco);
-  if (p.variacoes.length > 0) {
-    const precos = p.variacoes.map((v) => v.preco);
-    const menor = Math.min(...precos);
-    preco = menor === Math.max(...precos) ? formatarPreco(menor) : `A partir de ${formatarPreco(menor)}`;
-  }
-
-  const fotos = fotosProduto(p);
-  const textoProduto = () => formatarMensagem(p);
-
-  let variacoesEl: HTMLElement | null = null;
-  let abrirVariacoes: HTMLButtonElement | null = null;
-  if (p.variacoes.length > 0) {
-    const listaVars = h(
-      "div",
-      { class: "variacoes", hidden: "" },
-      ...p.variacoes.map((v) => {
-        const textoVar = () => formatarMensagem(p, v.id);
-        const alvoVar = `${p.nome} ${v.nome}`.trim();
-        return h(
-          "div",
-          { class: "variacao" },
-          h("span", { class: "nome", title: v.nome }, v.nome),
-          h("span", { class: "detalhe" }, `${formatarPreco(v.preco)} · `, rotuloEstoque(v.estoque)),
-          h("div", { class: "acoes-linha" }, botaoInserir(textoVar, alvoVar), botaoCopiar(textoVar, alvoVar)),
-        );
-      }),
-    );
-    abrirVariacoes = h(
-      "button",
-      { class: "abrir-variacoes", type: "button", "aria-expanded": "false" },
-      h("span", {}, `${p.variacoes.length} ${p.variacoes.length === 1 ? "opção" : "opções"}`),
-      icone("abaixo", 16),
-    );
-    abrirVariacoes.addEventListener("click", () => {
-      const abrir = listaVars.hidden;
-      listaVars.hidden = !abrir;
-      abrirVariacoes!.setAttribute("aria-expanded", String(abrir));
-    });
-    variacoesEl = listaVars;
-  }
-
-  const acoesLinha = h("div", { class: "acoes-linha" }, botaoInserir(textoProduto, p.nome), botaoCopiar(textoProduto, p.nome), ...(fotos?.botoes ?? []));
-
-  return h(
-    "div",
-    { class: "produto" },
-    capa(p),
-    h("span", { class: "nome", title: p.nome }, p.nome),
-    h(
-      "div",
-      { class: "info" },
-      marcaSku ? h("span", { class: "detalhe" }, marcaSku) : null,
-      h("span", { class: "preco" }, preco),
-      h("span", { class: "detalhe" }, rotuloEstoque(total), ` · ${vitrine}`),
-    ),
-    acoesLinha,
-    fotos ? fotos.el : null,
-    abrirVariacoes,
-    variacoesEl,
-  );
-}
-
-function iconeLupa() {
-  return icone("busca");
-}
-
-// ---------------------------------------------------------------------------------------------
-// Itens: mensagens, áudios, fotos e vídeos, e documentos numa lista só (como a área
-// WhatsApp do app), com busca, filtro por tipo e "Só favoritos". O coração põe o item na barra de
-// favoritos, acima da caixa do WhatsApp. Cada clique faz uma coisa só; quem envia é o dono.
-
-const ICONE_TIPO: Record<TipoItem, NomeIcone> = {
-  mensagem: "mensagem",
-  audio: "onda",
-  imagem: "foto",
-  video: "video",
-  documento: "documento",
-};
-
-function iconeDoItem(tipo: TipoItem) {
-  return h("div", { class: `capa icone-tipo tipo-${tipo}`, "aria-hidden": "true" }, icone(ICONE_TIPO[tipo], 22));
 }
 
 // switch verde do iOS (o Interruptor do app)
@@ -437,291 +262,6 @@ function interruptor(titulo: string, ligado: boolean, aoMudar: (v: boolean) => v
     entrada,
     h("span", { class: "trilho", "aria-hidden": "true" }),
   );
-}
-
-function secaoItens(aoPerderSessao: (erro: string) => void) {
-  const campo = h("input", { type: "search", placeholder: "Nome, texto ou /atalho", "aria-label": "Buscar item", autocomplete: "off" });
-  const lista = h("div", { class: "grupo" });
-  let conta: RespostasDaConta | null = null;
-  let midias: MidiaPainel[] | null = null;
-  let emCurso: Promise<void> | null = null;
-  let tocandoAudio: { id: string; audio: HTMLAudioElement; botao: HTMLButtonElement; url: string } | null = null;
-
-  const salvo = sessionStorage.getItem("marcon_filtro") as FiltroItem | null;
-  let filtro: FiltroItem = FILTROS_ITEM.some((f) => f.valor === salvo) ? (salvo as FiltroItem) : "tudo";
-  let soFavoritos = sessionStorage.getItem("marcon_so_favoritos") === "1";
-
-  const atualizar = botaoTexto("Atualizar", () => carregar(true));
-
-  // ---- filtros por tipo (duas fileiras de três, para nenhum rótulo cortar em 380 px) e Só favoritos
-  const botoesFiltro = FILTROS_ITEM.map((f) => {
-    const curto = f.rotulo === "Fotos e vídeos" ? "Fotos" : f.rotulo;
-    const b = h(
-      "button",
-      {
-        type: "button",
-        "aria-pressed": String(f.valor === filtro),
-        ...(curto !== f.rotulo ? { "aria-label": f.rotulo, title: f.rotulo } : {}),
-      },
-      curto,
-    );
-    b.addEventListener("click", () => {
-      filtro = f.valor;
-      sessionStorage.setItem("marcon_filtro", filtro);
-      for (const x of botoesFiltro) x.setAttribute("aria-pressed", String(x === b));
-      desenhar();
-    });
-    return b;
-  });
-  const filtros = h("div", { class: "filtros", role: "group", "aria-label": "Tipo de item" }, ...botoesFiltro);
-  const soFav = interruptor(
-    "Só favoritos",
-    soFavoritos,
-    (v) => {
-      soFavoritos = v;
-      sessionStorage.setItem("marcon_so_favoritos", v ? "1" : "0");
-      desenhar();
-    },
-  );
-
-  // ---- Ouvir um áudio aqui no painel, antes de mandar
-  // Para o que estiver tocando e libera o Blob URL. Cobre ended, error, Parar, troca de áudio e pagehide.
-  function soltarAudio() {
-    const atual = tocandoAudio;
-    if (!atual) return;
-    tocandoAudio = null;
-    atual.audio.pause();
-    URL.revokeObjectURL(atual.url);
-    atual.botao.textContent = "Ouvir";
-  }
-  window.addEventListener("pagehide", soltarAudio);
-
-  // Baixa pelo mesmo caminho do envio de voz (arquivoMidia) e toca de um Blob URL local
-  async function ouvir(m: MidiaPainel, botao: HTMLButtonElement) {
-    if (tocandoAudio) {
-      const mesmo = tocandoAudio.id === m.id;
-      soltarAudio();
-      if (mesmo) return;
-    }
-    botao.disabled = true;
-    botao.textContent = "Abrindo";
-    const r = await arquivoDaMidia(m.id);
-    if (typeof r === "string") {
-      botao.textContent = "Ouvir";
-      botao.disabled = false;
-      return avisar(r, true);
-    }
-    const url = URL.createObjectURL(new Blob([r.bytes], { type: r.mime }));
-    const audio = new Audio(url);
-    tocandoAudio = { id: m.id, audio, botao, url };
-    botao.disabled = false;
-    botao.textContent = "Parar";
-    audio.addEventListener("ended", soltarAudio);
-    audio.addEventListener("error", soltarAudio);
-    audio.play().catch((e: unknown) => {
-      console.warn("Marcon: áudio não tocou", e instanceof Error ? e.name : "erro");
-      soltarAudio();
-      avisar("Este áudio não toca no painel. Ele pode ser enviado normalmente.", true);
-    });
-  }
-
-  // coração: muda na hora e volta se o banco recusar; a barra do WhatsApp recarrega. Vai no fim da linha de ações.
-  function coracao(qual: "mensagem" | "midia", alvo: { id: string; titulo: string; favorito?: boolean }) {
-    const b = h("button", { class: "coracao", type: "button" }, icone("coracao", 18));
-    const pintar = () => {
-      b.setAttribute("aria-pressed", String(!!alvo.favorito));
-      b.setAttribute("aria-label", alvo.favorito ? `Tirar ${alvo.titulo} dos favoritos` : `Pôr ${alvo.titulo} nos favoritos`);
-      b.title = alvo.favorito ? "Favorito: está na barra do WhatsApp" : "Pôr na barra de favoritos";
-    };
-    pintar();
-    b.addEventListener("click", async () => {
-      if (b.disabled) return;
-      const novo = !alvo.favorito;
-      alvo.favorito = novo;
-      pintar();
-      b.disabled = true;
-      const r = await pedir({ tipo: "favoritar", qual, id: alvo.id, favorito: novo });
-      b.disabled = false;
-      if (!r.ok) {
-        alvo.favorito = !novo;
-        pintar();
-        if (r.erro.includes("sessão")) return aoPerderSessao(r.erro);
-        return avisar(r.erro, true);
-      }
-      avisarMudanca();
-      if (soFavoritos && !novo) desenhar();
-    });
-    return b;
-  }
-
-  // item fora do plano grátis (0088): selo Guardado, sem Inserir, Anexar nem Ouvir; o toque avisa e leva aos planos
-  const guardados = () => itensGuardados(conta?.bloqueados ?? SEM_BLOQUEIOS);
-
-  function linhaGuardada(icone: Node, titulo: string) {
-    const aviso = h("p", { class: "grupo-rodape estado-aviso", hidden: "" }, ERRO_GUARDADO, " ", h("a", { class: "texto-marca", href: `${BASE_LOJA}/assinatura`, target: "_blank", rel: "noopener" }, "Ver planos"));
-    const linha = h(
-      "div",
-      { class: "item", role: "button", tabindex: "0", "aria-label": `${titulo}, guardado, fora do plano grátis` },
-      icone,
-      h("span", { class: "nome", title: titulo }, titulo),
-      h("div", { class: "info" }, h("span", { class: "detalhe" }, "Fora do plano grátis")),
-      h("div", { class: "acoes-linha" }, h("span", { class: "selo" }, "Guardado")),
-    );
-    const mostrar = () => aviso.toggleAttribute("hidden");
-    linha.addEventListener("click", mostrar);
-    linha.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        mostrar();
-      }
-    });
-    return h("div", {}, linha, aviso);
-  }
-
-  function linhaMensagem(r: RespostaPronta, dados: RespostasDaConta["dados"]) {
-    if (guardados().has(r.id)) return linhaGuardada(iconeDoItem("mensagem"), r.titulo);
-    const texto = () => preencherVariaveis(r.texto, dados);
-    const acoesLinha = h("div", { class: "acoes-linha" }, botaoInserir(texto, r.titulo), botaoCopiar(texto, r.titulo), coracao("mensagem", r));
-    return h(
-      "div",
-      { class: "item" },
-      iconeDoItem("mensagem"),
-      h("span", { class: "nome", title: r.titulo }, r.titulo, r.atalho ? h("span", { class: "atalho" }, ` /${r.atalho}`) : null),
-      h("div", { class: "info" }, h("span", { class: "previa" }, texto() || "Nada")),
-      acoesLinha,
-      ...(conta?.midias ?? [])
-        .filter((m) => m.resposta_id === r.id && !guardados().has(m.id))
-        .map((m) => {
-          const voz = m.tipo === "audio";
-          const b = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
-          if (voz) marcarBotaoDeAudio(b, true, m.titulo);
-          b.addEventListener("click", () =>
-            voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), b, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, b, aoPerderSessao),
-          );
-          return h("div", { class: "anexo-ligado" }, h("span", { class: "detalhe" }, `${ROTULO_TIPO[m.tipo]}: ${m.titulo}`), b);
-        }),
-    );
-  }
-
-  function linhaArquivo(m: MidiaPainel) {
-    if (guardados().has(m.id)) return linhaGuardada(miniaturaMidia(m), m.titulo);
-    const voz = m.tipo === "audio";
-    const acao = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Anexar ${m.titulo}` }, "Anexar");
-    if (voz) marcarBotaoDeAudio(acao, true, m.titulo);
-    acao.addEventListener("click", () =>
-      voz ? enviarAudioDeVoz(m.titulo, () => bytesDaMidia(m.id), acao, aoPerderSessao) : anexarComBotao({ tipo: "anexarMidia", id: m.id }, acao, aoPerderSessao),
-    );
-    let ouvirB: HTMLButtonElement | null = null;
-    if (voz) {
-      const tocandoEste = tocandoAudio?.id === m.id;
-      const novoOuvir = h("button", { class: "btn-pequeno neutro compacto", type: "button", "aria-label": `Ouvir ${m.titulo}` }, tocandoEste ? "Parar" : "Ouvir");
-      novoOuvir.addEventListener("click", () => void ouvir(m, novoOuvir));
-      if (tocandoEste && tocandoAudio) tocandoAudio.botao = novoOuvir;
-      ouvirB = novoOuvir;
-    }
-    const acoesLinha = h("div", { class: "acoes-linha" }, acao, ouvirB, coracao("midia", m));
-    return h(
-      "div",
-      { class: "item" },
-      miniaturaMidia(m),
-      h("span", { class: "nome", title: m.titulo }, m.titulo),
-      h("div", { class: "info" }, h("span", { class: "detalhe" }, detalheDaMidia(m))),
-      acoesLinha,
-    );
-  }
-
-  function desenhar() {
-    if (!conta || !midias) return;
-    const respostas = conta.respostas;
-    const itens = juntarItens(respostas, midias);
-    if (itens.length === 0) {
-      const gerenciarVazio = h("a", { class: "btn btn-principal", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener" }, "Gerenciar no Marcon");
-      lista.replaceChildren(
-        cabecaDoGrupo("Itens", atualizar),
-        h(
-          "div",
-          { class: "cartao" },
-          h(
-            "div",
-            { class: "vazio" },
-            h("strong", {}, "Nada salvo ainda"),
-            "Crie mensagens e arquivos no Marcon. Eles aparecem aqui.",
-            h("div", { class: "vazio-acao" }, gerenciarVazio),
-          ),
-        ),
-      );
-      return;
-    }
-    const achados = filtrarItens(itens, campo.value, filtro, soFavoritos);
-    if (achados.length === 0) {
-      const motivo = soFavoritos ? "Nenhum favorito aqui. Toque no coração de um item." : "Tente outra palavra ou outro tipo.";
-      lista.replaceChildren(h("div", { class: "cartao" }, h("div", { class: "vazio" }, h("strong", {}, "Nada encontrado"), motivo)));
-      return;
-    }
-    const porResposta = new Map(respostas.map((r) => [r.id, r]));
-    const porMidia = new Map(midias.map((m) => [m.id, m]));
-    const linhas = achados.map((i) =>
-      i.tipo === "mensagem" ? linhaMensagem(porResposta.get(i.id)!, conta!.dados) : linhaArquivo(porMidia.get(i.id)!),
-    );
-    lista.replaceChildren(
-      cabecaDoGrupo(achados.length === 1 ? "1 item" : `${achados.length} itens`, atualizar),
-      h("div", { class: "cartao" }, ...linhas),
-      ...(conta?.bloqueados?.gratis ? [h("p", { class: "grupo-rodape" }, RODAPE_ITENS_GRATIS)] : []),
-    );
-  }
-
-  // pedido que chega durante outro espera ele acabar e carrega de novo (item salvo agora aparece)
-  async function carregar(manual = false): Promise<void> {
-    if (emCurso) {
-      await emCurso.catch(() => {});
-      if (manual) return;
-    }
-    const agora = (async () => {
-      atualizar.disabled = true;
-      atualizar.textContent = "Atualizando...";
-      if (!conta) lista.replaceChildren(h("p", { class: "vazio" }, "Carregando..."));
-      const [r, m] = await Promise.all([pedir<RespostasDaConta>({ tipo: "respostas" }), pedir<MidiaPainel[]>({ tipo: "midias" })]);
-      atualizar.disabled = false;
-      atualizar.textContent = "Atualizar";
-      const erro = !r.ok ? r.erro : !m.ok ? m.erro : null;
-      if (erro) {
-        if (erro.includes("sessão")) return aoPerderSessao(erro);
-        if (conta) avisar(erro, true);
-        else lista.replaceChildren(h("p", { class: "erro-campo" }, erro));
-        return;
-      }
-      conta = r.ok ? r.dados : conta;
-      midias = m.ok ? m.dados : midias;
-      desenhar();
-      if (manual) avisar("Lista atualizada.");
-    })().finally(() => {
-      if (emCurso === agora) emCurso = null;
-    });
-    emCurso = agora;
-    return agora;
-  }
-
-  campo.addEventListener("input", desenhar);
-  const el = h(
-    "div",
-    { class: "secao" },
-    h(
-      "div",
-      { class: "topo-secao" },
-      cabecaSecao("Itens", h("a", { class: "texto-marca pequeno", href: `${BASE_LOJA}/zap`, target: "_blank", rel: "noopener", title: "Gerenciar no Marcon" }, "Gerenciar")),
-      h("div", { class: "busca" }, iconeLupa(), campo),
-      filtros,
-    ),
-    h("div", { class: "grupo" }, h("div", { class: "cartao" }, soFav)),
-    lista,
-  );
-  return {
-    el,
-    carregar,
-    focar: () => campo.focus(),
-    carregou: () => conta !== null && midias !== null,
-    parar: soltarAudio,
-  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -743,17 +283,26 @@ interface ItemCarrinho {
   preco: string; // como está no campo ("49,90")
 }
 
+// "Você ofereceu agora": o que o dono mandou nesta conversa entra na venda com 1 un, a menos que tire
+const foraDaVenda = new Set<string>();
+let oferecidos: Oferta[] = [];
+
 // A venda em andamento é da conta que a montou. Se a sessão cai e a mesma conta volta, tudo fica
 // (carrinho, cliente e chave: tentar de novo não duplica). Outra conta ou Sair limpa tudo.
 const carrinho: ItemCarrinho[] = [];
 let tentativa: { chave: string; assinatura: string } | null = null;
-let clienteDaVenda: { escolhido: ClienteBusca | null; texto: string } = { escolhido: null, texto: "" };
+// daConversa: id da conversa que preencheu o campo (null quando o dono digitou)
+let clienteDaVenda: { escolhido: ClienteBusca | null; texto: string; daConversa: string | null } = { escolhido: null, texto: "", daConversa: null };
+let conversaDaVenda: string | null = null;
 let contaDaVenda: string | null = null;
 
 function limparVenda() {
   carrinho.length = 0;
   tentativa = null;
-  clienteDaVenda = { escolhido: null, texto: "" };
+  clienteDaVenda = { escolhido: null, texto: "", daConversa: null };
+  conversaDaVenda = null;
+  foraDaVenda.clear();
+  oferecidos = [];
 }
 
 function vendaDaConta(email: string) {
@@ -785,9 +334,10 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   let carregandoProdutos = false;
   const abertasVars = new Set<string>();
 
-  const campoBusca = h("input", { type: "search", placeholder: "Buscar produto, marca ou SKU", "aria-label": "Buscar produto para vender", autocomplete: "off" });
+  const campoBusca = h("input", { type: "search", placeholder: "Produto, marca ou SKU", "aria-label": "Buscar produto para vender", autocomplete: "off" });
   const listaProdutosEl = h("div", { class: "grupo" });
   const itensEl = h("section", { class: "grupo" });
+  const oferecidosEl = h("section", { class: "grupo", hidden: "" });
 
   // SelectOuTexto: cadastrados + sugestões ainda não cobertas + "Outro (digitar)"
   function criarSelectOuTexto(rotulo: string, placeholderOutro: string, sugestoesLista: readonly string[], aoMudar: () => void) {
@@ -863,7 +413,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 
   window.addEventListener("marcon-destino", (ev) => {
     const onde = (ev as CustomEvent<string | null>).detail;
-    if (!dados || canalEscolhido || !onde || carrinho.length > 0) return;
+    if (!dados || canalEscolhido || !onde || linhasDaVenda().length > 0) return;
     const isFb = onde === "facebook";
     const sugerido = canalPadrao(dados.canais, isFb ? "facebook" : "whatsapp");
     canal.popular(dados.canais, sugerido ? { id: sugerido.id } : { sug: isFb ? "Facebook Marketplace" : "WhatsApp" });
@@ -1237,17 +787,99 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     );
   }
 
-  // ---- cliente
+  // ---- "Você ofereceu agora"
+  const naVenda = () => oferecidos.filter((o) => !carrinho.some((i) => i.chave === o.chave));
+  // o carrinho mais os oferecidos que continuam marcados
+  function linhasDaVenda(): ItemCarrinho[] {
+    return [
+      ...carrinho,
+      ...naVenda()
+        .filter((o) => !foraDaVenda.has(o.chave))
+        .map((o) => ({ ...o, quantidade: 1, preco: precoNoCampo(o.preco) })),
+    ];
+  }
+  function desenharOferecidos() {
+    const lista = naVenda();
+    oferecidosEl.hidden = lista.length === 0;
+    if (lista.length === 0) return oferecidosEl.replaceChildren();
+    oferecidosEl.replaceChildren(
+      h("h2", { class: "grupo-titulo" }, "Você ofereceu agora"),
+      h(
+        "div",
+        { class: "cartao" },
+        ...lista.map((o) => {
+          const dentro = !foraDaVenda.has(o.chave);
+          const nome = o.rotulo ? `${o.nome} (${o.rotulo})` : o.nome;
+          const marcar = h("button", { class: "marcar", type: "button", "aria-pressed": String(dentro), "aria-label": `Incluir ${nome} na venda` }, icone("confere", 16));
+          marcar.addEventListener("click", () => {
+            if (foraDaVenda.has(o.chave)) foraDaVenda.delete(o.chave);
+            else foraDaVenda.add(o.chave);
+            desenharOferecidos();
+            atualizarResumo();
+          });
+          return h(
+            "div",
+            { class: "linha-lista" },
+            capa({ nome: o.nome, capa: o.foto, capaPath: o.fotoPath }),
+            h("div", { class: "info" }, h("span", { class: "nome", title: nome }, nome), h("span", { class: "detalhe" }, `1 un · ${formatarPreco(o.preco)}`)),
+            h("div", { class: "acoes-lista" }, marcar),
+          );
+        }),
+      ),
+    );
+  }
+
+  // ---- cliente: a conversa à vista preenche o campo (no WhatsApp, casa o telefone com o cadastro)
+  function clienteDaConversa(e: EstadoDaAba | null) {
+    const c = e?.conversa ?? null;
+    if (!c?.individual) {
+      // grupo ou nenhuma conversa: tira o que veio da conversa anterior
+      if (!clienteDaVenda.daConversa) return;
+      clienteDaVenda = { escolhido: null, texto: "", daConversa: null };
+    } else {
+      const achado = dados ? casarCliente(dados.clientes, c.numero) : null;
+      clienteDaVenda = { escolhido: achado, texto: achado?.nome ?? c.nome, daConversa: c.id };
+    }
+    campoCliente.value = clienteDaVenda.texto;
+    desenharSugestoes();
+    atualizarResumo();
+  }
+  function receberEstado(e: EstadoDaAba | null) {
+    const id = e?.conversa?.id ?? null;
+    const trocou = id !== conversaDaVenda;
+    if (trocou) {
+      conversaDaVenda = id;
+      foraDaVenda.clear();
+    }
+    const antes = JSON.stringify(oferecidos);
+    oferecidos = e?.ofertas ?? [];
+    // o telefone pode chegar depois do nome
+    const faltaCasar = !trocou && !!id && clienteDaVenda.daConversa === id && !clienteDaVenda.escolhido && !!e?.conversa?.numero;
+    if (trocou || faltaCasar) clienteDaConversa(e);
+    if (trocou || antes !== JSON.stringify(oferecidos)) {
+      desenharOferecidos();
+      atualizarResumo();
+    }
+  }
+
   campoCliente.value = clienteDaVenda.texto;
   campoCliente.addEventListener("input", () => {
     clienteDaVenda.escolhido = null;
+    clienteDaVenda.daConversa = null;
     clienteDaVenda.texto = campoCliente.value;
     desenharSugestoes();
     atualizarResumo();
   });
   function atualizarRodapeCliente() {
+    const daConversa = clienteDaVenda.daConversa ? "Desta conversa" : "";
     if (clienteDaVenda.escolhido) {
-      clienteRodape.textContent = clienteDaVenda.escolhido.telefone ? `Cliente cadastrado · ${clienteDaVenda.escolhido.telefone}` : "Cliente cadastrado";
+      const cadastro = clienteDaVenda.escolhido.telefone ? `Cliente cadastrado · ${clienteDaVenda.escolhido.telefone}` : "Cliente cadastrado";
+      clienteRodape.textContent = daConversa ? `${daConversa} · ${cadastro}` : cadastro;
+      clienteRodape.hidden = false;
+      return;
+    }
+    if (daConversa) {
+      clienteRodape.textContent = daConversa;
       clienteRodape.hidden = false;
       return;
     }
@@ -1277,7 +909,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
 
   function desenharSugestoes() {
     const termo = campoCliente.value;
-    if (clienteDaVenda.escolhido) {
+    // preenchido pela conversa: a lista de cadastrados só abre quando o dono digitar
+    if (clienteDaVenda.escolhido || clienteDaVenda.daConversa) {
       sugestoes.replaceChildren();
       sugestoes.hidden = true;
       atualizarRodapeCliente();
@@ -1294,6 +927,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
             on: {
               click: () => {
                 clienteDaVenda.escolhido = c;
+                clienteDaVenda.daConversa = null;
                 campoCliente.value = clienteDaVenda.texto = c.nome;
                 desenharSugestoes();
                 atualizarResumo();
@@ -1315,14 +949,15 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   }
 
   function montarVenda(): Omit<VendaRapida, "chave"> | string {
-    if (carrinho.length === 0) return "Adicione pelo menos um produto.";
+    const linhas = linhasDaVenda();
+    if (linhas.length === 0) return "Adicione pelo menos um produto.";
     const itens: ItemVendaRapida[] = [];
-    for (const i of carrinho) {
+    for (const i of linhas) {
       const p = lerPreco(i.preco);
       if (!Number.isFinite(p)) return `Confira o preço de ${i.nome}.`;
       itens.push({ produto_id: i.produtoId, variacao_id: i.variacaoId, quantidade: i.quantidade, preco_unitario: p });
     }
-    const falta = carrinho.find((i) => i.quantidade > i.estoque);
+    const falta = linhas.find((i) => i.quantidade > i.estoque);
     if (falta) {
       return falta.estoque <= 0
         ? `${falta.nome} está zerado.`
@@ -1356,7 +991,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   }
 
   function atualizarResumo() {
-    const itens = carrinho.map((i) => ({ quantidade: i.quantidade, preco_unitario: lerPreco(i.preco), custo: i.custo }));
+    const linhas = linhasDaVenda();
+    const itens = linhas.map((i) => ({ quantidade: i.quantidade, preco_unitario: lerPreco(i.preco), custo: i.custo }));
     const validos = itens.every((i) => Number.isFinite(i.preco_unitario));
     const subtotalCent = validos ? Math.round(totalDaVenda(itens) * 100) : 0;
     const descontoCent = emCentavos(lerCampoDinheiro(descontoInput));
@@ -1367,7 +1003,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const total = totalCent / 100;
 
     // carrinho vazio: só a busca e os produtos; o resto fica guardado, escondido
-    const vazio = carrinho.length === 0;
+    const vazio = linhas.length === 0;
     grupoCliente.hidden = vazio;
     grupoPagamento.hidden = vazio;
     resumoGrupoEl.hidden = vazio;
@@ -1392,7 +1028,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         h("span", { class: lucroCent < 0 ? "erro-campo" : "estado-positivo" }, formatarPreco(Math.abs(lucroCent) / 100)),
       ),
     );
-    if (tipoPagamento === "a_prazo" && carrinho.length > 0 && validos) {
+    if (tipoPagamento === "a_prazo" && linhas.length > 0 && validos) {
       const entCent = emCentavos(lerCampoDinheiro(entradaInput));
       const nParc = Math.max(1, Math.min(MAX_PARCELAS, Math.trunc(Number(parcelasInput.value)) || 1));
       const restanteCent = Math.max(0, totalCent - entCent);
@@ -1403,8 +1039,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     resumoGrupoEl.replaceChildren(h("h2", { class: "grupo-titulo" }, "Resumo"), h("div", { class: "cartao" }, ...linhasResumo));
 
     if (!enviando) {
-      confirmar.disabled = carrinho.length === 0 || !validos;
-      confirmar.textContent = carrinho.length === 0 ? "Registrar venda" : validos ? `Registrar venda · ${formatarPreco(total)}` : "Confira os preços";
+      confirmar.disabled = linhas.length === 0 || !validos;
+      confirmar.textContent = linhas.length === 0 ? "Registrar venda" : validos ? `Registrar venda · ${formatarPreco(total)}` : "Confira os preços";
     }
     erroEl.textContent = "";
   }
@@ -1447,7 +1083,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       return;
     }
 
-    const zerados = carrinho.filter((i) => emCentavos(lerPreco(i.preco)) === 0);
+    const zerados = linhasDaVenda().filter((i) => emCentavos(lerPreco(i.preco)) === 0);
     if (zerados.length > 0) {
       const texto = zerados.length === 1 ? `${zerados[0].nome} está com preço zerado.` : `${zerados.length} itens estão com preço zerado.`;
       if (!(await confirmarApagar("Registrar com preço R$ 0,00?", texto, "Registrar assim mesmo", false))) return;
@@ -1461,6 +1097,9 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     enviando = false;
     if (r.ok) {
       resetarFormularioVenda();
+      // a oferta virou venda: sai da lista desta conversa
+      void pedir({ tipo: "vendaFeita" });
+      desenharOferecidos();
       telaFeita(r.dados);
       return;
     }
@@ -1473,7 +1112,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
   function telaFeita(v: VendaFeita) {
     const recibo = `${BASE_LOJA}/r/${v.reciboToken}`;
     el.replaceChildren(
-      h("div", { class: "topo-secao" }, cabecaSecao("Vender")),
       grupo(
         null,
         h(
@@ -1506,7 +1144,7 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
         ),
         h("a", { class: "btn btn-secundario", href: `${BASE_LOJA}/vendas/${encodeURIComponent(v.vendaId)}`, target: "_blank", rel: "noopener" }, "Abrir no Marcon"),
       ),
-      h("div", {}, h("button", { class: "texto-marca", type: "button", on: { click: () => montar() } }, "Nova venda")),
+      h("div", {}, h("button", { class: "texto-marca", type: "button", on: { click: () => (montar(), receberEstado(estadoDaAba())) } }, "Nova venda")),
     );
   }
 
@@ -1524,6 +1162,8 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     const noFacebook = (await pedir<string | null>({ tipo: "destino" }).then((d) => (d.ok ? d.dados : null))) === "facebook";
     const sugerido = canalPadrao(dados.canais, noFacebook ? "facebook" : "whatsapp");
     canal.popular(dados.canais, primeira || !canalEscolhido ? (sugerido ? { id: sugerido.id } : { sug: noFacebook ? "Facebook Marketplace" : "WhatsApp" }) : undefined);
+    // com o cadastro carregado, o telefone da conversa acha o cliente
+    if (primeira && clienteDaVenda.daConversa) clienteDaConversa(estadoDaAba());
     desenharSugestoes();
   }
 
@@ -1555,19 +1195,22 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
     );
 
     el.replaceChildren(
-      h("div", { class: "topo-secao" }, cabecaSecao("Vender")),
-      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Produtos"), h("div", { class: "busca" }, iconeLupa(), campoBusca), listaProdutosEl),
+      oferecidosEl,
+      h("section", { class: "grupo" }, h("h2", { class: "grupo-titulo" }, "Produtos"), h("div", { class: "busca" }, icone("busca"), campoBusca), listaProdutosEl),
       itensEl,
       grupoCliente,
       grupoPagamento,
       resumoGrupoEl,
       rodapeEl,
     );
+    desenharOferecidos();
     desenharItens();
     desenharProdutos();
     carregando = carregar().finally(() => (carregando = null));
     if (catalogo.length === 0) void carregarCatalogo(0);
   }
+
+  ouvirEstado(receberEstado);
 
   return {
     el,
@@ -1586,14 +1229,6 @@ function secaoVender(aoPerderSessao: (erro: string) => void) {
       if (el.contains(campoBusca)) campoBusca.focus();
     },
   };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Mídia: biblioteca da conta (criada no app).
-
-function miniaturaMidia(m: MidiaPainel) {
-  if (m.miniatura) return imagemOuIcone(m.miniatura, () => iconeDoItem(m.tipo), "capa", `${BUCKET_MIDIAS}/${m.path}`);
-  return iconeDoItem(m.tipo);
 }
 
 // trocar de aba (WhatsApp ou Facebook) acerta o rótulo dos botões de áudio
@@ -1618,21 +1253,33 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") recarregarRespostas?.();
 });
 
+// o modo vem do script da aba; antes da primeira resposta, a largura do quadro diz qual é
+function aplicarModo(e: EstadoDaAba | null) {
+  const recolhido = embutido && (e ? e.modo === "recolhido" : window.innerWidth > 0 && window.innerWidth < 100);
+  document.body.classList.toggle("recolhido", recolhido);
+  document.body.classList.toggle("lateral", !recolhido);
+}
+
+const ABAS = [
+  ["responder", "Responder", "responder"],
+  ["produtos", "Produtos", "caixa"],
+  ["vender", "Vender", "recibo"],
+  ["fluxos", "Fluxos", "raio"],
+] as const;
+type Aba = (typeof ABAS)[number][0];
+
+// a aba salva pelo painel antigo ("itens", "respostas", "midia") vira Responder
+const abaSalva = (v: unknown): Aba => (ABAS.some(([a]) => a === v) ? (v as Aba) : "responder");
+
 function telaPrincipal(sessao: Sessao) {
   vendaDaConta(sessao.email);
-  const campo = h("input", {
-    type: "search",
-    placeholder: "Nome, SKU ou marca",
-    "aria-label": "Buscar produto",
-    autocomplete: "off",
-  });
-  const lupa = iconeLupa();
-
+  const campo = h("input", { type: "search", placeholder: "Produto, marca ou SKU", "aria-label": "Buscar produto", autocomplete: "off" });
   const resultados = h("div", { class: "grupo" });
   const avisoEl = criarAviso();
 
   let ultimo = 0;
   let timer: number | undefined;
+  const cartaoDe = (produtos: ProdutoBusca[]) => h("div", { class: "cartao lista-linhas" }, ...produtos.map(linhaProduto));
 
   // Busca vazia: os produtos da conta em ordem de nome, 30 por vez, com Mostrar mais
   let lista: ProdutoBusca[] = [];
@@ -1677,11 +1324,7 @@ function telaPrincipal(sessao: Sessao) {
       mais.textContent = "Carregando...";
       listar(pagina + 1);
     });
-    resultados.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, lista.length === 1 ? "1 produto" : r.dados.temMais ? `Primeiros ${lista.length} produtos` : `${lista.length} produtos`),
-      h("div", { class: "cartao" }, ...lista.map(itemProduto)),
-      ...(mais ? [mais] : []),
-    );
+    resultados.replaceChildren(h("h2", { class: "grupo-titulo" }, "Produtos"), cartaoDe(lista), ...(mais ? [mais] : []));
   }
 
   async function buscar() {
@@ -1701,11 +1344,7 @@ function telaPrincipal(sessao: Sessao) {
       );
       return;
     }
-    const titulo = r.dados.length === 1 ? "1 produto" : `${r.dados.length} produtos`;
-    resultados.replaceChildren(
-      h("h2", { class: "grupo-titulo" }, titulo),
-      h("div", { class: "cartao" }, ...r.dados.map(itemProduto)),
-    );
+    resultados.replaceChildren(h("h2", { class: "grupo-titulo" }, "Produtos"), cartaoDe(r.dados));
   }
   campo.addEventListener("input", () => {
     clearTimeout(timer);
@@ -1719,70 +1358,30 @@ function telaPrincipal(sessao: Sessao) {
   });
 
   async function sair() {
-    itens.parar();
+    responder.parar();
     await pedir({ tipo: "sair" });
     limparVenda();
     contaDaVenda = null;
     telaEntrar();
   }
 
-  const produtos = h(
-    "div",
-    { class: "secao" },
-    h("div", { class: "topo-secao" }, cabecaSecao("Produtos"), h("div", { class: "busca" }, lupa, campo)),
-    resultados,
-  );
   const sairDaSessao = (erro: string) => {
-    itens.parar();
+    responder.parar();
     telaEntrar(erro);
   };
-  perderSessao = sairDaSessao;
-  const itens = secaoItens(sairDaSessao);
-  itens.el.hidden = true;
+  aoPerderASessao(sairDaSessao);
+  const produtos = h("div", { class: "secao" }, h("div", { class: "busca" }, icone("busca"), campo), resultados);
+  const responder = secaoResponder(sairDaSessao);
   const vender = secaoVender(sairDaSessao);
-  vender.el.hidden = true;
   const fluxos = secaoFluxos(sairDaSessao);
-  fluxos.el.hidden = true;
+  const secoes: Record<Aba, HTMLElement> = { responder: responder.el, produtos, vender: vender.el, fluxos: fluxos.el };
+  const corpo = h("div", { class: "corpo" }, ...Object.values(secoes));
 
-  // Faixa de ícones à direita (52 px): Produtos, Itens, Vender, Fluxos, Conta e Recolher
-  type Aba = "produtos" | "itens" | "vender" | "fluxos";
-  let abaAtual: Aba = "produtos";
-  let recolhido = false;
+  let abaAtual: Aba = "responder";
   let ajustesAbertos: HTMLElement | null = null;
   let scrollAjustes = 0;
 
-  // Recolhido: a faixa é fixa (top 0, bottom 0), então scrollHeight devolveria a janela inteira.
-  // Mede o conteúdo: abas + pé + vão entre os grupos (8) + padding da faixa (16).
-  function setRecolhido(novo: boolean): Promise<unknown> {
-    if (!embutido) return Promise.resolve();
-    recolhido = novo;
-    document.body.classList.toggle("recolhido", novo);
-    recolherBtn.title = novo ? "Abrir" : "Recolher";
-    recolherBtn.setAttribute("aria-label", novo ? "Abrir" : "Recolher");
-    const altura = novo ? Math.ceil(trilhoAbas.offsetHeight + trilhoPe.offsetHeight + 8 + 16) : undefined;
-    return pedir({ tipo: "recolherPainel", recolhido: novo, altura });
-  }
-
-  // Abre o painel e só então mostra o menu da conta: antes de o quadro crescer, o menu ficaria cortado pelos 52 px.
-  async function abrirDoRecolhido() {
-    document.body.classList.add("abrindo-menu");
-    try {
-      await setRecolhido(false);
-      if (window.innerWidth < 200) {
-        await new Promise<void>((resolve) => {
-          const fim = () => {
-            window.removeEventListener("resize", fim);
-            clearTimeout(limite);
-            resolve();
-          };
-          const limite = setTimeout(fim, 400);
-          window.addEventListener("resize", fim);
-        });
-      }
-    } finally {
-      document.body.classList.remove("abrindo-menu");
-    }
-  }
+  const modo = (novo: "lateral" | "recolhido" | "caixa") => void pedir({ tipo: "modoPainel", modo: novo }).then(() => lerEstado());
 
   function fecharAjustes(restaurarScroll = false) {
     if (!ajustesAbertos) return;
@@ -1791,136 +1390,142 @@ function telaPrincipal(sessao: Sessao) {
     if (restaurarScroll) window.scrollTo(0, scrollAjustes);
   }
 
-  const botaoAba = (rotulo: string, nomeIcone: NomeIcone, aba: Aba) =>
-    h(
-      "button",
-      {
-        class: "trilho-btn",
-        type: "button",
-        role: "tab",
-        "aria-selected": "false",
-        "aria-label": rotulo,
-        title: rotulo,
-        on: {
-          click: () => {
-            if (ajustesAbertos) {
-              fecharAjustes(false);
-              if (embutido && recolhido) void setRecolhido(false);
-              mostrar(aba);
-              return;
-            }
-            if (embutido && !recolhido && abaAtual === aba) {
-              setRecolhido(true);
-              return;
-            }
-            if (embutido && recolhido) setRecolhido(false);
-            else if (!embutido && abaAtual === aba) return;
-            mostrar(aba);
-          },
-        },
-      },
-      icone(nomeIcone, 20),
-      h("span", { class: "trilho-rotulo" }, rotulo),
-    );
-
-  const abas: Record<Aba, HTMLButtonElement> = {
-    produtos: botaoAba("Produtos", "caixa", "produtos"),
-    itens: botaoAba("Itens", "lista", "itens"),
-    vender: botaoAba("Vender", "carrinho", "vender"),
-    fluxos: botaoAba("Fluxos", "fluxo", "fluxos"),
-  };
-  const listaAbas = [abas.produtos, abas.itens, abas.vender, abas.fluxos];
-  const trilhoAbas = h("div", { class: "trilho-abas", role: "tablist", "aria-orientation": "vertical", "aria-label": "Seções" }, ...listaAbas);
-  trilhoAbas.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const i = listaAbas.indexOf(document.activeElement as HTMLButtonElement);
-    if (i < 0) return;
-    e.preventDefault();
-    const prox = listaAbas[(i + (e.key === "ArrowDown" ? 1 : -1) + listaAbas.length) % listaAbas.length];
-    prox.focus();
-  });
-
-  function mostrar(aba: Aba) {
-    abaAtual = aba;
-    produtos.hidden = aba !== "produtos";
-    itens.el.hidden = aba !== "itens";
-    vender.el.hidden = aba !== "vender";
-    fluxos.el.hidden = aba !== "fluxos";
-    if (aba === "fluxos") fluxos.abrir();
-    else fluxos.fechar();
-    for (const [nome, botao] of Object.entries(abas)) botao.setAttribute("aria-selected", String(nome === aba));
-    chrome.storage?.local?.set({ marcon_aba: aba }).catch(() => {});
-    if (aba === "itens") {
-      if (!itens.carregou()) itens.carregar();
-      itens.focar();
-    } else if (aba === "vender") vender.abrir();
-    else campo.focus();
-  }
-
-  recarregarRespostas = () => {
-    if (itens.carregou() && document.body.contains(itens.el)) itens.carregar();
-  };
-
   function abrirAjustes() {
+    if (document.body.classList.contains("recolhido")) modo("lateral");
     if (ajustesAbertos) return;
     scrollAjustes = window.scrollY;
-    produtos.hidden = true;
-    itens.el.hidden = true;
-    vender.el.hidden = true;
-    fluxos.el.hidden = true;
+    for (const s of Object.values(secoes)) s.hidden = true;
     fluxos.fechar();
-    for (const botao of Object.values(abas)) botao.setAttribute("aria-selected", "false");
+    marcarAbas(null);
     ajustesAbertos = telaAjustes(() => {
       fecharAjustes(true);
       mostrar(abaAtual);
     });
-    avisoEl.before(ajustesAbertos);
+    corpo.append(ajustesAbertos);
     window.scrollTo(0, 0);
   }
 
-  const recolherBtn = h(
-    "button",
-    {
-      class: "trilho-btn recolher",
-      type: "button",
-      "aria-label": "Recolher",
-      title: "Recolher",
-      on: {
-        click: () => {
-          void setRecolhido(!recolhido);
-        },
-      },
-    },
-    icone("voltar", 20),
+  const conta = menuDaConta(sessao.email, sair, abrirAjustes);
+
+  function marcarAbas(aba: Aba | null) {
+    for (const [nome, b] of [...Object.entries(abas), ...Object.entries(abasRecolhidas)]) b.setAttribute("aria-selected", String(nome === aba));
+  }
+
+  function mostrar(aba: Aba) {
+    fecharAjustes();
+    abaAtual = aba;
+    for (const [nome, s] of Object.entries(secoes)) s.hidden = nome !== aba;
+    if (aba === "fluxos") fluxos.abrir();
+    else fluxos.fechar();
+    marcarAbas(aba);
+    chrome.storage?.local?.set({ marcon_aba: aba }).catch(() => {});
+    // no Recolhido a seção está escondida: nada de roubar o foco da conversa
+    if (document.body.classList.contains("recolhido")) return;
+    if (aba === "responder") {
+      if (!responder.carregou()) void responder.carregar();
+    } else if (aba === "vender") vender.abrir();
+  }
+
+  // Lateral: segmentado de ícones; a ativa mostra o nome
+  const abas = Object.fromEntries(
+    ABAS.map(([nome, rotulo, nomeIcone]) => {
+      const b = h("button", { type: "button", role: "tab", "aria-selected": "false", "aria-label": rotulo, title: rotulo }, icone(nomeIcone, 16), h("span", {}, rotulo));
+      b.addEventListener("click", () => mostrar(nome));
+      return [nome, b];
+    }),
+  ) as Record<Aba, HTMLButtonElement>;
+  const barraDeAbas = h("div", { class: "abas", role: "tablist", "aria-label": "Seções" }, ...Object.values(abas));
+
+  // Recolhido: coluna de ícones
+  const seloAuto = h("span", { class: "selo-auto", hidden: "" }, "AUTO");
+  const abasRecolhidas = Object.fromEntries(
+    ABAS.map(([nome, rotulo, nomeIcone]) => {
+      const b = h("button", { class: "trilho-btn", type: "button", role: "tab", "aria-selected": "false", "aria-label": rotulo, title: rotulo }, icone(nomeIcone, 19), nome === "fluxos" ? seloAuto : null);
+      b.addEventListener("click", () => {
+        document.body.classList.remove("recolhido");
+        document.body.classList.add("lateral");
+        mostrar(nome);
+        modo("lateral");
+      });
+      return [nome, b];
+    }),
+  ) as Record<Aba, HTMLButtonElement>;
+  const comSeta = (b: HTMLElement, seta: "ArrowRight" | "ArrowDown", lista: HTMLButtonElement[]) =>
+    b.addEventListener("keydown", (e) => {
+      const passo = e.key === seta ? 1 : e.key === (seta === "ArrowRight" ? "ArrowLeft" : "ArrowUp") ? -1 : 0;
+      const i = lista.indexOf(document.activeElement as HTMLButtonElement);
+      if (!passo || i < 0) return;
+      e.preventDefault();
+      lista[(i + passo + lista.length) % lista.length].focus();
+    });
+  comSeta(barraDeAbas, "ArrowRight", Object.values(abas));
+
+  const botaoTrilho = (rotulo: string, nomeIcone: NomeIcone, fazer: () => void) =>
+    h("button", { class: "trilho-btn", type: "button", "aria-label": rotulo, title: rotulo, on: { click: fazer } }, icone(nomeIcone, 19));
+  const trilhoAbas = h("div", { class: "trilho-abas", role: "tablist", "aria-orientation": "vertical", "aria-label": "Seções" }, ...Object.values(abasRecolhidas));
+  comSeta(trilhoAbas, "ArrowDown", Object.values(abasRecolhidas));
+  const trilho = h(
+    "nav",
+    { class: "trilho-nav", "aria-label": "Navegação" },
+    conta.botao("conta-inicial"),
+    trilhoAbas,
+    h(
+      "div",
+      { class: "trilho-pe" },
+      botaoTrilho("Abrir painel", "painelAbrir", () => modo("lateral")),
+      site === "whatsapp"
+        ? botaoTrilho("Esconder painel", "painel", () => modo("caixa"))
+        : botaoTrilho("Fechar painel", "fechar", () => void pedir({ tipo: "fecharPainel" })),
+    ),
   );
 
-  const conta = contaNaFaixa(sessao.email, sair, abrirAjustes, () => {
-    if (embutido && recolhido) void abrirDoRecolhido();
+  // Quem recebe: sempre à vista, no topo
+  const ponto = h("span", { class: "ponto", "aria-hidden": "true" });
+  const nomeConversa = h("span", { class: "quem-nome" }, "Nenhuma conversa aberta");
+  const canalConversa = h("span", { class: "quem-canal", hidden: "" }, "");
+  const recolher = h("button", { class: "btn-icone recolher", type: "button", "aria-label": "Recolher painel", title: "Recolher painel", on: { click: () => modo("recolhido") } }, icone("painelFechar", 18));
+  recolher.hidden = !embutido;
+  const quem = h("div", { class: "quem", "aria-label": "Quem recebe" }, ponto, nomeConversa, canalConversa, seloAmbiente(), conta.botao("conta-inicial pequena"), recolher);
+
+  ouvirEstado((e) => {
+    aplicarModo(e);
+    const c = e?.conversa ?? null;
+    ponto.classList.toggle("ativo", !!c);
+    nomeConversa.textContent = c?.nome ?? "Nenhuma conversa aberta";
+    nomeConversa.title = c?.nome ?? "";
+    canalConversa.hidden = !c;
+    canalConversa.textContent = site === "facebook" ? "Facebook" : "WhatsApp";
+    responder.estado(e);
+    // Facebook: o Desfazer do aviso some se o dono digitou, enviou ou trocou de conversa
+    if (e && site === "facebook" && !e.desfazer && avisoEl.querySelector(".aviso-acao")?.textContent === "Desfazer") avisoEl.hidden = true;
   });
-  const trilhoPe = h("div", { class: "trilho-pe" }, conta.botao, recolherBtn);
-  const trilho = h("nav", { class: "trilho-nav", "aria-label": "Navegação" }, trilhoAbas, trilhoPe);
 
-  document.body.classList.add("com-trilho");
-  app.replaceChildren(
-    trilho,
-    conta.menu,
-    produtos,
-    itens.el,
-    vender.el,
-    fluxos.el,
-    avisoEl,
-  );
-  const abaInicial = (salva: unknown): Aba =>
-    salva === "itens" || salva === "respostas" || salva === "midia" ? "itens" : salva === "vender" ? "vender" : salva === "fluxos" ? "fluxos" : "produtos";
-  mostrar("produtos");
+  const marcarAuto = (ligados: unknown) => (seloAuto.hidden = ligados !== true);
+  chrome.storage?.local
+    ?.get(CHAVE_FLUXOS_LIGADOS)
+    .then((r) => marcarAuto(r?.[CHAVE_FLUXOS_LIGADOS]))
+    .catch(() => {});
+  chrome.storage.onChanged.addListener((mudou, area) => {
+    if (area === "local" && mudou[CHAVE_FLUXOS_LIGADOS]) marcarAuto(mudou[CHAVE_FLUXOS_LIGADOS].newValue);
+  });
+
+  recarregarRespostas = () => {
+    if (responder.carregou() && document.body.contains(responder.el)) void responder.carregar();
+  };
+
+  aplicarModo(estadoDaAba());
+  app.replaceChildren(h("header", { class: "cabeca-painel" }, quem, barraDeAbas), trilho, conta.menu, corpo, avisoEl);
+  mostrar("responder");
+  void responder.carregar();
   chrome.storage?.local
     ?.get("marcon_aba")
     .then((d) => {
-      const salva = abaInicial(d?.marcon_aba);
-      if (salva !== "produtos") mostrar(salva);
+      const salva = abaSalva(d?.marcon_aba);
+      if (salva !== "responder") mostrar(salva);
     })
     .catch(() => {});
-  buscar(); // busca vazia: já abre com a lista de produtos
+  void buscar(); // busca vazia: já abre com a lista de produtos
+  iniciarEstado();
 
   // nome do negócio, do dono e o plano chegam depois; o painel já está usável
   pedir<DadosConta>({ tipo: "conta" }).then((r) => {
