@@ -128,7 +128,7 @@ function curvaMacia(valores: number[]) {
 }
 
 // número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
-function useContagem(valor: number, duracao = 1300, atraso = 200) {
+function useContagem(valor: number, duracao = 2300, atraso = 400) {
   // null até montar: o servidor mostra o valor final (invisível), nunca um R$ 0,00 falso
   const [atual, setAtual] = useState<number | null>(null);
   useEffect(() => {
@@ -172,7 +172,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
   return (
-    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.05s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
+    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.1s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <h2 className="text-[13px] text-vivo-muted">Vendas</h2>
         <Abas vivo />
@@ -244,7 +244,7 @@ export function CartaoLucro() {
   const custo = Math.max(dados.faturamento - dados.lucro, 0);
   const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
-    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.19s] lg:col-span-7">
+    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.6s] lg:col-span-7">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
@@ -292,7 +292,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
   const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
   const media = dias.length ? dias.reduce((s, d) => s + d.valor, 0) / dias.length : 0;
   return (
-    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.12s] lg:col-span-7">
+    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.35s] lg:col-span-7">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Vendas por dia</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
@@ -312,7 +312,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
                 {altura > 0 && (
                   <div
                     className={`vivo-capsula ${melhor ? "vivo-capsula-melhor" : hoje ? "vivo-capsula-hoje" : ""}`}
-                    style={{ height: `${altura}%`, animationDelay: `${0.25 + i * 0.04}s` }}
+                    style={{ height: `${altura}%`, animationDelay: `${0.7 + i * 0.07}s` }}
                   >
                     {melhor && <span className={`vivo-balao ${i === 0 ? "vivo-balao-inicio" : i === dias.length - 1 ? "vivo-balao-fim" : ""}`}>{semCentavos(d.valor)}</span>}
                   </div>

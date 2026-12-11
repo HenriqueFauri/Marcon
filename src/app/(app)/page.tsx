@@ -328,8 +328,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             <CartaoVendas nomeMes={nomeMes} />
             <VendasPorDia dias={ultimos14} />
             <CartaoLucro />
-            <CartaoAtencao itens={atencao} atraso={0.26} />
-            <UltimasVendas vendas={ultimas} atraso={0.33} />
+            <CartaoAtencao itens={atencao} atraso={0.85} />
+            <UltimasVendas vendas={ultimas} atraso={1.1} />
           </div>
 
         </PeriodoProvider>
