@@ -13,7 +13,7 @@ import { IconCheck, IconSparkles } from "@/components/icons";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { ENTREGAS, ESTADOS, LIMITE_ACOMPANHA, LIMITE_DICA, PERGUNTAS_VAZIAS, rotuloDoEstado, type PerguntasIA } from "@/lib/ia-perguntas";
 import { AutoTextarea } from "@/components/auto-textarea";
-import { escreverAnuncioIA, salvarAnuncio } from "../actions";
+import { escreverAnuncioIA, salvarAnuncio } from "../../anuncio-actions";
 
 function useCopiar() {
   const toast = useToast();
@@ -277,7 +277,7 @@ export function AnunciosEditor({
       </Grupo>
 
       {/* um só botão principal: fixo acima da barra de abas no celular, normal no computador */}
-      <div className="fixed inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] z-30 bg-gradient-to-t from-canvas via-canvas/90 to-transparent px-4 pb-2 pt-6 lg:static lg:bg-none lg:p-0">
+      <div className="fixed inset-x-0 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] z-30 bg-canvas/95 px-4 pb-2 pt-3 lg:static lg:bg-transparent lg:p-0">
         <div className="mx-auto flex max-w-4xl flex-col items-center gap-1 lg:flex-row lg:gap-3">
           {temTexto ? (
             <button

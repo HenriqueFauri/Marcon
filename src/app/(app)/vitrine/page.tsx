@@ -109,8 +109,8 @@ export default async function VitrineVisaoGeralPage() {
         ? semFoto === 1
           ? `Falta a foto de ${primeiroSemFoto.nome}.`
           : `${semFoto} produtos estão sem foto. Comece por ${primeiroSemFoto.nome}.`
-        : "Envie as fotos em Anúncios.",
-      href: primeiroSemFoto ? `/anuncios/${primeiroSemFoto.id}` : "/anuncios",
+        : "Envie as fotos em Produtos.",
+      href: primeiroSemFoto ? `/produtos/${primeiroSemFoto.id}?aba=anuncio` : "/produtos?falta=foto",
     },
     { feito: !!meta.empresa_logo_path, titulo: "Logo da loja", ajuda: "Envie em Configurações, Empresa.", href: "/configuracoes#empresa" },
     { feito: (formasPagamento ?? 0) > 0, titulo: "Formas de pagamento", ajuda: "O cliente escolhe no pedido.", href: "/configuracoes#formas-de-pagamento" },

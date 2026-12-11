@@ -9,7 +9,6 @@ import {
   IconCart,
   IconGift,
   IconHome,
-  IconMegaphone,
   IconMore,
   IconPlus,
   IconSettings,
@@ -39,7 +38,6 @@ const NAV: NavItem[] = [
   { href: "/", label: "Início", icon: IconHome },
   { href: "/vendas", label: "Vendas", icon: IconCart },
   { href: "/clientes", label: "Clientes", icon: IconUsers },
-  { href: "/anuncios", label: "Anúncios", icon: IconMegaphone },
   { href: "/vitrine", label: "Vitrine", icon: IconStore },
   // mensagens, áudios, fotos e vídeos e documentos da extensão do WhatsApp Web
   { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
@@ -55,12 +53,12 @@ const NAV: NavItem[] = [
 ];
 
 // atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa em destaque (e nada repetido)
-const NAV_MOBILE = ["/", "/vendas", "/produtos", "/anuncios"];
-const NAV_DESTAQUE = ["/fluxo-de-caixa", "/clientes", "/vitrine"];
+const NAV_MOBILE = ["/", "/vendas", "/produtos", "/clientes"];
+const NAV_DESTAQUE = ["/fluxo-de-caixa", "/vitrine", "/zap"];
 
 // no computador o menu se divide em grupos, como na barra lateral do Mac
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
-  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/anuncios", "/vitrine", "/zap"] },
+  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine", "/zap"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
   { titulo: "Dinheiro", hrefs: ["/fluxo-de-caixa", "/relatorios"] },
   { titulo: null, hrefs: ["/indique", "/configuracoes"] },
