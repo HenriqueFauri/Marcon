@@ -127,17 +127,16 @@ export function PeriodoMenu({ periodo, basePath, params = {} }: { periodo: Perio
   const noMes = periodo.modo === "mes";
   const hrefMes = (m: string) => href({ mes: m !== mesAtual() ? m : undefined });
   const noFuturo = noMes && periodo.mes >= mesAtual();
-  const seta = "flex h-10 w-9 shrink-0 items-center justify-center text-ink-muted sm:w-10";
+  const seta = "hairline flex h-10 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-ink-muted sm:w-10";
 
   return (
-    <div className="hairline flex h-10 min-w-0 items-center rounded-xl bg-surface">
-      {noMes &&
-        (
-          <Link href={hrefMes(deslocarMes(periodo.mes, -1))} replace aria-label="Mês anterior" className={`${seta} hover:text-ink`}>
-            <IconChevronLeft width={16} height={16} />
-          </Link>
-        )}
-      <MenuPopover embutido titulo="Período" rotulo={rotulo} className="min-w-0 flex-1">
+    <div className="flex min-w-0 items-center gap-1.5">
+      {noMes && (
+        <Link href={hrefMes(deslocarMes(periodo.mes, -1))} replace aria-label="Mês anterior" className={`${seta} hover:text-ink`}>
+          <IconChevronLeft width={16} height={16} />
+        </Link>
+      )}
+      <MenuPopover titulo="Período" rotulo={rotulo} className="min-w-0 flex-1">
         {itens.map((i) => (
           <ItemMenu key={i.label} href={i.href} ativo={i.ativo}>
             {i.label}

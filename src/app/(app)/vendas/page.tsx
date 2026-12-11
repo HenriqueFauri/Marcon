@@ -180,10 +180,10 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
 
       <div className="mb-4 flex flex-wrap items-center gap-2 sm:flex-nowrap">
         <BuscaVendas />
-        <div className="order-1 min-w-0 flex-1 sm:w-72 sm:flex-none">
+        <div className="min-w-0 flex-1 sm:w-72 sm:flex-none">
           <PeriodoMenu periodo={periodo} basePath="/vendas" params={paramsDaBarra} />
         </div>
-        <MenuPopover rotulo={filtro ? filtroAtivo.label : "Filtro"} destaque={!!filtro} titulo="Filtro" alinhar="direita" className="order-3 shrink-0">
+        <MenuPopover rotulo={filtro ? filtroAtivo.label : "Filtro"} destaque={!!filtro} titulo="Filtro" alinhar="direita" className="shrink-0">
           {FILTROS.map((f) => (
             <ItemMenu key={f.chave || "todas"} href={hrefVendas(busca, f.chave)} ativo={f.chave === filtro}>
               {f.label}

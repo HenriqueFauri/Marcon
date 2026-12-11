@@ -156,14 +156,14 @@ export function FaixaNumeros({
       {itens.map((i, n) => (
         <div
           key={i.label}
-          className={`min-w-0 px-[18px] sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
-            n === 0 ? "basis-full pb-1 pt-3.5" : "basis-1/2 pb-3.5 pt-2"
+          className={`min-w-0 px-3.5 sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
+            n === 0 ? "basis-full pb-3.5 pt-3.5" : `basis-1/3 border-t border-line py-3 sm:border-t-0 ${n > 1 ? "border-l" : ""}`
           }`}
         >
           <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>
           <p
             className={`mt-0.5 truncate font-bold tracking-tight tabular-nums ${TONS[i.tone ?? "neutral"]} ${
-              n === 0 ? "text-[28px] sm:text-[30px]" : "text-[20px] sm:text-[24px]"
+              n === 0 ? "text-[30px]" : "text-[17px] sm:text-[24px]"
             }`}
           >
             {i.value}
