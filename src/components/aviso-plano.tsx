@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import type { Situacao } from "@/lib/assinatura";
 import { formatData } from "@/lib/format";
 import { PLANO_GRATIS } from "@/lib/planos";
-import { btnSmall } from "./ui";
 
 // Aviso no topo do app quando o plano está para mudar ou acabou de mudar, para o fim do teste ou da
 // cortesia não pegar ninguém de surpresa (o push sozinho não bastou):
@@ -20,18 +19,14 @@ export function AvisoPlano({ situacao, vitrineNoAr }: { situacao: Situacao; vitr
   if (!aviso || pathname === "/assinatura") return null;
 
   return (
-    <div className="hairline mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-surface px-4 py-3">
+    <div className="hairline mb-4 flex items-center gap-x-3 rounded-2xl bg-surface px-4 py-2.5">
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium text-ink">{aviso.titulo}</p>
-        {aviso.detalhe && <p className="mt-0.5 text-[13px] text-ink-muted">{aviso.detalhe}</p>}
+        {aviso.detalhe && <p className="text-[13px] leading-snug text-ink-muted">{aviso.detalhe}</p>}
       </div>
       <Link
         href="/assinatura"
-        className={
-          aviso.acao === "Assinar"
-            ? `${btnSmall} shrink-0 bg-botao`
-            : "shrink-0 text-[15px] font-medium text-brand-text hover:underline"
-        }
+        className="shrink-0 text-[15px] font-semibold text-brand-text hover:underline"
       >
         {aviso.acao}
       </Link>
@@ -59,7 +54,7 @@ function textoDoAviso(s: Situacao, vitrineNoAr: boolean) {
   if (s.contaComo === "gratis" && s.virouGratisHoje) {
     return {
       titulo: s.virouGratisHoje === "teste" ? "Seu teste acabou." : "Sua cortesia acabou.",
-      detalhe: `A conta agora é grátis: ${oQueMuda(vitrineNoAr, true)}`,
+      detalhe: `Plano grátis: ${oQueMuda(vitrineNoAr, true)}`,
       acao: "Assinar",
     };
   }

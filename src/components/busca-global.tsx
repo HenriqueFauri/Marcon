@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { buscarGeral, type ResultadoBusca } from "@/app/(app)/busca/actions";
 import { FotoProduto } from "./foto-produto";
@@ -21,6 +22,9 @@ export function BuscaGlobal({ variante }: { variante: "barra" | "icone" }) {
   const [texto, setTexto] = useState("");
   const [resultado, setResultado] = useState<ResultadoBusca | null>(null);
   const [buscando, setBuscando] = useState(false);
+  // a lista de Vendas tem a própria busca: a lupa do topo some por lá
+  const pathname = usePathname();
+  const lupaRepetida = variante === "icone" && pathname === "/vendas";
 
   useEffect(() => {
     const dialog = ref.current;
@@ -81,7 +85,7 @@ export function BuscaGlobal({ variante }: { variante: "barra" | "icone" }) {
           <span className="flex-1 text-left">Buscar</span>
           <kbd className="rounded-md border border-line px-1.5 text-xs">/</kbd>
         </button>
-      ) : (
+      ) : lupaRepetida ? null : (
         <button
           ref={gatilho}
           type="button"
