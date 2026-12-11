@@ -23,12 +23,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // conta nova abrindo o app pela primeira vez: avisa o admin (depois da resposta, sem atrasar a tela)
   after(() => avisarContaNova(user));
 
-  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }] = await Promise.all([
+  // logo da loja no topo do menu (a mesma de Configurações, Empresa); sem logo, o menu mostra as iniciais
+  const logoPath = user.user_metadata?.empresa_logo_path as string | undefined;
+  const [{ count: parcelasAbertas }, { count: pedidosNovos }, { data: assinaturaRow }, { data: vitrineRow }, { data: logoAssinada }] = await Promise.all([
     supabase.from("parcelas_com_status").select("id", { count: "exact", head: true }).neq("status", "pago"),
     supabase.from("vitrine_pedidos").select("id", { count: "exact", head: true }).eq("status", "novo"),
     supabase.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em").maybeSingle(),
     // só para o aviso do fim do teste dizer que a vitrine sai do ar (RLS: só a do dono)
     supabase.from("vitrines").select("ativa").maybeSingle(),
+    logoPath ? supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600) : Promise.resolve({ data: null }),
   ]);
   const situacao = situacaoDaAssinatura(assinaturaRow, user.created_at);
   const plano = rotuloDaSituacao(situacao);
@@ -40,6 +43,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const whatsapp = true;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
+  const logoUrl = logoAssinada?.signedUrl ?? null;
   const nome =
     (user.user_metadata?.nome as string | undefined) ??
     (user.user_metadata?.full_name as string | undefined) ??
@@ -54,9 +58,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <AvisoOffline />
       <div data-clarity-mask="true" className="flex min-h-dvh">
-        <Sidebar nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
+        <Sidebar nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileNav nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
+          <MobileNav nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8 2xl:max-w-[100rem] 2xl:px-8">
             <AvisoPlano situacao={situacao} vitrineNoAr={vitrineRow?.ativa === true} />
             {children}
