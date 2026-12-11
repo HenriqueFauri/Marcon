@@ -44,6 +44,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Janela, folha do celular, confirmação | `Modal` (`folha` no celular) | `src/components/modal.tsx` |
 | Erro de formulário | `ErrorMessage` | `src/components/ui.tsx` |
 | Cartão com título | `Card` (ou `Grupo` com `titulo`) | `src/components/ui.tsx`, `src/components/ajustes.tsx` |
+| Números do Início (vendas, vendas por dia, lucro) | `CartaoVendas` (curva macia com Dia, Semana e Mês), `VendasPorDia` (cápsulas dos últimos 14 dias, 7 no celular) e `CartaoLucro` (meio arco da margem). Estilo em `.cartao-vivo` e `vivo-*`, só com tokens | `src/app/(app)/painel-periodo.tsx`, `src/app/globals.css` |
 | Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
@@ -170,4 +171,4 @@ Toda espera tem de aparecer na tela. Peças prontas, sem biblioteca:
 - **Linha que navega:** termine o `Link` com `<SetaLink />` (o "›" vira spinner) e some `linkPendente` à classe do `Link` (a linha escurece). Tem de estar dentro do `Link` (`useLinkStatus`). `LinhaLink` já faz isso.
 - **Botão que chama server action:** `useAction()` e `disabled={isPending}`; o texto vai em `<RotuloAcao pendente={isPending} ocupado="Salvando...">Salvar</RotuloAcao>`, que mostra spinner sem mudar a largura do botão.
 - **Rota lenta:** crie `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` (`src/components/esqueleto.tsx`). Sem ele, vale o esqueleto genérico de `(app)/loading.tsx`.
-- Movimento respeita `prefers-reduced-motion` (`motion-reduce:`).
+- Movimento respeita `prefers-reduced-motion` (`motion-reduce:`). Exceção: os cartões vivos do Início mantêm uma entrada curta e sem pulo, porque o carregamento faz parte da leitura do painel (decisão do dono, 11/12).
