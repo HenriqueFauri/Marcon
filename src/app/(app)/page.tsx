@@ -295,7 +295,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
       {/* o pedido de avisos só vem depois da primeira venda, quando o app já mostrou valor */}
       {temVenda && (
-        <div className="entra-cartao [animation-delay:0.03s]">
+        <div className="entra-cartao [animation-delay:0.03s] empty:hidden">
           <AvisoNotificacoes />
         </div>
       )}
