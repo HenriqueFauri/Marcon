@@ -29,7 +29,7 @@ export function AvisoPlano({ situacao, vitrineNoAr }: { situacao: Situacao; vitr
         href="/assinatura"
         className={
           aviso.acao === "Assinar"
-            ? `${btnSmall} shrink-0 bg-brand-fill text-on-brand`
+            ? `${btnSmall} shrink-0 bg-botao`
             : "shrink-0 text-[15px] font-medium text-brand-text hover:underline"
         }
       >

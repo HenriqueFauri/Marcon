@@ -23,7 +23,7 @@ export function PagarButton({ id, descricao, valor, mensal }: { id: string; desc
           setData(hojeISO());
           setAberto(true);
         }}
-        className={`${btnSmall} min-h-9 bg-brand-fill text-on-brand`}
+        className={`${btnSmall} min-h-9 bg-botao`}
       >
         <IconCheck width={14} height={14} />
         Pagar
