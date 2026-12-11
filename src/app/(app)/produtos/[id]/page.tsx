@@ -20,7 +20,7 @@ import { IconPencil } from "@/components/icons";
 import { ProdutoAcoes } from "./produto-acoes";
 import { VariacoesSection } from "./variacoes-section";
 import { ExcluirProdutoButton } from "./excluir-produto-button";
-import { AnunciosEditor } from "./anuncio/anuncios-editor";
+import { AnunciosVersoes } from "./anuncio/versoes";
 import { FotosSection } from "./anuncio/fotos-section";
 
 const TIPO_MOVIMENTO: Record<string, string> = { compra: "Compra", ajuste: "Ajuste", devolucao: "Devolução" };
@@ -118,9 +118,12 @@ export default async function ProdutoDetalhePage({ params, searchParams }: PageP
             variacoes={variacoes}
             maxFotos={anuncioDados.maxFotos}
           />
-          <AnunciosEditor
+          <AnunciosVersoes
             produtoId={p.id}
-            anuncio={anuncioDados.anuncio}
+            anuncios={anuncioDados.anuncios}
+            fotos={anuncioDados.fotos}
+            fotosPorVersao={anuncioDados.fotosPorVersao}
+            limite={anuncioDados.limiteVersoes}
             iaDisponivel={iaDisponivel()}
             dados={{
               nome: p.nome,
@@ -258,20 +261,28 @@ export default async function ProdutoDetalhePage({ params, searchParams }: PageP
   );
 }
 
-// Fotos (com a URL assinada) e o anúncio do produto: a versão geral, ou a mais recente.
+// Fotos (com a URL assinada), as versões de anúncio do produto (da mais antiga à mais nova) e a escolha de fotos de cada uma.
 async function carregarAnuncio(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
   const [{ data: fotosData }, { data: anunciosData }, uso] = await Promise.all([
     supabase.from("produto_fotos").select("*").eq("produto_id", id).order("ordem").order("created_at"),
-    supabase.from("produto_anuncios").select("*").eq("produto_id", id).order("updated_at", { ascending: false }),
+    supabase.from("produto_anuncios").select("*").eq("produto_id", id).order("created_at").order("id"),
     lerUso(supabase),
   ]);
   const fotos = (fotosData ?? []) as ProdutoFoto[];
   const anuncios = (anunciosData ?? []) as ProdutoAnuncio[];
+  // sem a migration 0089 a tabela não existe: a leitura falha e todas as versões usam todas as fotos
+  const { data: escolhas } = anuncios.length
+    ? await supabase.from("anuncio_fotos").select("anuncio_id, foto_id").in("anuncio_id", anuncios.map((a) => a.id)).order("ordem")
+    : { data: [] };
+  const fotosPorVersao: Record<string, string[]> = {};
+  for (const e of escolhas ?? []) (fotosPorVersao[e.anuncio_id] ??= []).push(e.foto_id);
   const { data: assinadas } = fotos.length
     ? await supabase.storage.from("produto-fotos").createSignedUrls(fotos.map((f) => f.path), 3600)
     : { data: [] };
   return {
-    anuncio: anuncios.find((a) => a.variacao_id === null) ?? anuncios[0] ?? null,
+    anuncios,
+    fotosPorVersao,
+    limiteVersoes: uso?.limites.anunciosPorProduto ?? null,
     maxFotos: uso?.limites.fotosPorItem,
     fotos: fotos.map((foto, i) => ({
       id: foto.id,
