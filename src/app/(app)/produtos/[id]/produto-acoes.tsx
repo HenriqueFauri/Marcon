@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Fornecedor, ProdutoVariacao } from "@/types/domain";
 import { Modal } from "@/components/modal";
 import { btnPrimary } from "@/components/ui";
-import { IconCart, IconMegaphone, IconMinus, IconPencil, IconPlus } from "@/components/icons";
+import { IconCart, IconMinus, IconPencil, IconPlus } from "@/components/icons";
 import { EntradaEstoqueForm } from "./entrada-estoque-form";
 import { SaidaEstoqueForm } from "./saida-estoque-form";
 import { AjusteEstoqueForm } from "./ajuste-estoque-form";
@@ -43,7 +43,7 @@ export function ProdutoAcoes({
   // atalhos como nos Contatos do iPhone (ícone em cima do nome) e "Vender" como ação principal
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-stretch">
-      <div className="grid grid-cols-4 gap-2 sm:flex-1">
+      <div className="grid grid-cols-3 gap-2 sm:flex-1">
         <button type="button" disabled={precisaVariacao} onClick={() => setJanela("entrada")} title={travado ?? "Compra de mercadoria"} className={atalho}>
           <span className={icone}>
             <IconPlus width={17} height={17} />
@@ -68,12 +68,6 @@ export function ProdutoAcoes({
           </span>
           Ajustar
         </button>
-        <Link href={`/anuncios/${produtoId}`} className={atalho}>
-          <span className={icone}>
-            <IconMegaphone width={16} height={16} />
-          </span>
-          Anúncios
-        </Link>
       </div>
       <Link href={`/vendas/novo?produto=${produtoId}`} className={`${btnPrimary} py-3 sm:px-8`}>
         <IconCart width={17} height={17} /> Vender

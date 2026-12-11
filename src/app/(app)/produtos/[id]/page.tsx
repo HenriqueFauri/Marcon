@@ -5,17 +5,23 @@ import { createClient } from "@/lib/supabase/server";
 import type {
   Fornecedor,
   MovimentoEstoque,
+  ProdutoAnuncio,
   ProdutoComEstoque,
+  ProdutoFoto,
   ProdutoVariacao,
 } from "@/types/domain";
+import { iaDisponivel } from "@/lib/ia-anuncio";
+import { lerUso } from "@/lib/uso";
 import { formatBRL, formatData, hojeISO } from "@/lib/format";
 import { situacaoEstoque } from "@/lib/estoque";
-import { Badge, EmptyState, PageHeader, StatCard, btnSecondary, tbodyClass, tdClass, thClass, theadClass } from "@/components/ui";
+import { Badge, EmptyState, PageHeader, Segmentos, StatCard, btnSecondary, tbodyClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
 import { IconPencil } from "@/components/icons";
 import { ProdutoAcoes } from "./produto-acoes";
 import { VariacoesSection } from "./variacoes-section";
 import { ExcluirProdutoButton } from "./excluir-produto-button";
+import { AnunciosEditor } from "./anuncio/anuncios-editor";
+import { FotosSection } from "./anuncio/fotos-section";
 
 const TIPO_MOVIMENTO: Record<string, string> = { compra: "Compra", ajuste: "Ajuste", devolucao: "Devolução" };
 
@@ -27,8 +33,11 @@ export async function generateMetadata({ params }: PageProps<"/produtos/[id]">):
   return { title: data?.nome ?? "Produto" };
 }
 
-export default async function ProdutoDetalhePage({ params }: PageProps<"/produtos/[id]">) {
+export default async function ProdutoDetalhePage({ params, searchParams }: PageProps<"/produtos/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
+  // duas abas na mesma tela: o estoque e o anúncio (fotos e texto) do produto
+  const aba = sp.aba === "anuncio" ? "anuncio" : "estoque";
   const supabase = await createClient();
 
   const [
@@ -54,6 +63,7 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
   if (!produto) notFound();
 
   const p = produto as ProdutoComEstoque;
+  const anuncioDados = aba === "anuncio" ? await carregarAnuncio(supabase, id) : null;
   const historico = (movimentos ?? []) as MovimentoEstoque[];
   const variacoes = (variacoesData ?? []) as ProdutoVariacao[];
   const fornecedores = (fornecedoresData ?? []) as Fornecedor[];
@@ -89,6 +99,42 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
         }
       />
 
+      <Segmentos
+        rotulo="Seções do produto"
+        substituir={false}
+        className="mb-6 sm:w-72"
+        itens={[
+          { href: `/produtos/${p.id}`, label: "Estoque", ativo: aba === "estoque" },
+          { href: `/produtos/${p.id}?aba=anuncio`, label: "Anúncio", ativo: aba === "anuncio" },
+        ]}
+      />
+
+      {anuncioDados ? (
+        <div className="flex flex-col gap-7 pb-24 lg:pb-0">
+          <FotosSection
+            produtoId={p.id}
+            nomeProduto={p.nome}
+            fotos={anuncioDados.fotos}
+            variacoes={variacoes}
+            maxFotos={anuncioDados.maxFotos}
+          />
+          <AnunciosEditor
+            produtoId={p.id}
+            anuncio={anuncioDados.anuncio}
+            iaDisponivel={iaDisponivel()}
+            dados={{
+              nome: p.nome,
+              marca: p.marca,
+              descricao: p.descricao,
+              categoria: p.categorias?.nome ?? null,
+              precoVarejo: Number(p.preco_varejo),
+              unidade: p.unidade_medida,
+              variacoes,
+            }}
+          />
+        </div>
+      ) : (
+      <>
       <ProdutoAcoes
         produtoId={p.id}
         custoAtual={Number(p.custo_min)}
@@ -206,6 +252,32 @@ export default async function ProdutoDetalhePage({ params }: PageProps<"/produto
         </Link>
         <ExcluirProdutoButton produtoId={p.id} nome={p.nome} />
       </div>
+      </>
+      )}
     </div>
   );
+}
+
+// Fotos (com a URL assinada) e o anúncio do produto: a versão geral, ou a mais recente.
+async function carregarAnuncio(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  const [{ data: fotosData }, { data: anunciosData }, uso] = await Promise.all([
+    supabase.from("produto_fotos").select("*").eq("produto_id", id).order("ordem").order("created_at"),
+    supabase.from("produto_anuncios").select("*").eq("produto_id", id).order("updated_at", { ascending: false }),
+    lerUso(supabase),
+  ]);
+  const fotos = (fotosData ?? []) as ProdutoFoto[];
+  const anuncios = (anunciosData ?? []) as ProdutoAnuncio[];
+  const { data: assinadas } = fotos.length
+    ? await supabase.storage.from("produto-fotos").createSignedUrls(fotos.map((f) => f.path), 3600)
+    : { data: [] };
+  return {
+    anuncio: anuncios.find((a) => a.variacao_id === null) ?? anuncios[0] ?? null,
+    maxFotos: uso?.limites.fotosPorItem,
+    fotos: fotos.map((foto, i) => ({
+      id: foto.id,
+      path: foto.path,
+      variacao_id: foto.variacao_id,
+      url: assinadas?.[i]?.signedUrl ?? null,
+    })),
+  };
 }
