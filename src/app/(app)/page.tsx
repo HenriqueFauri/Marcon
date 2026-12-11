@@ -8,7 +8,7 @@ import { formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDia
 import { situacaoEstoque } from "@/lib/estoque";
 import { EmptyState, btnPrimary } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
-import { CartaoLucro, CartaoVendas, PeriodoProvider, VendasPorDia, type DadosPeriodo, type DadosPorPeriodo, type DiaVenda, type Periodo, type PontoSerie } from "./painel-periodo";
+import { CartaoLucro, CartaoVendas, PeriodoProvider, type DadosPeriodo, type DadosPorPeriodo, type Periodo, type PontoSerie } from "./painel-periodo";
 import { CartaoAtencao, UltimasVendas, type ItemAtencao, type VendaRecente } from "./inicio-blocos";
 import { AvisoNotificacoes } from "./aviso-notificacoes";
 import { LinkPassoLucro } from "./passo-lucro";
@@ -111,8 +111,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const { inicio } = intervaloDoMes(mes);
   const inicioSemana = somarDias(hoje, -6);
   // 14 dias para o gráfico de vendas por dia
-  const inicio14 = somarDias(hoje, -13);
-  const desde = inicio14 < inicio ? inicio14 : inicio;
+  const desde = inicioSemana < inicio ? inicioSemana : inicio;
 
   const [
     {
@@ -197,7 +196,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     };
   };
   const dadosPorPeriodo: DadosPorPeriodo = { hoje: dadosDe("hoje"), semana: dadosDe("semana"), mes: dadosDe("mes") };
-  const ultimos14: DiaVenda[] = diasEntre(inicio14, hoje).map((d) => ({ data: d, dia: String(Number(d.slice(8, 10))), valor: somaDoDia(d) }));
   const nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
 
   const caixaHoje = Number(saldoData ?? 0);
@@ -328,7 +326,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         <PeriodoProvider inicial={periodo} dados={dadosPorPeriodo}>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
             <CartaoVendas nomeMes={nomeMes} />
-            <VendasPorDia dias={ultimos14} />
             <CartaoLucro />
             <CartaoAtencao itens={atencao} atraso={0.9} />
             <UltimasVendas vendas={ultimas} atraso={1.15} />
