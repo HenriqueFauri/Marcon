@@ -9,7 +9,7 @@ import { formatBRL, formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMe
 import { situacaoEstoque } from "@/lib/estoque";
 import { EmptyState, btnPrimary } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
-import { PainelMetas, PainelVendas, PeriodoProvider, type DadosPeriodo, type DadosPorPeriodo, type Periodo, type VendaResumo } from "./painel-periodo";
+import { CartaoLucro, CartaoVendas, PainelVendas, PeriodoProvider, VendasPorDia, type DadosPeriodo, type DadosPorPeriodo, type DiaVenda, type Periodo, type PontoSerie, type VendaResumo } from "./painel-periodo";
 import { AvisoNotificacoes } from "./aviso-notificacoes";
 import { LinkPassoLucro } from "./passo-lucro";
 import { IconAlert, IconBox, IconCheck, IconPlus, IconReceipt, IconSearch, IconWallet } from "@/components/icons";
@@ -17,19 +17,20 @@ import { IconAlert, IconBox, IconCheck, IconPlus, IconReceipt, IconSearch, IconW
 export const metadata: Metadata = { title: "Início" };
 
 const FUSO = "America/Sao_Paulo";
-function diasNoMes(mes: string) {
-  const [a, m] = mes.split("-").map(Number);
-  return new Date(a, m, 0).getDate();
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const diaCurto = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1]}`;
+const diaDaSemana = (iso: string) => SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()];
+
+function horaNoFuso(d: Date) {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: FUSO, hour: "2-digit", hour12: false }).format(d)) % 24;
 }
 
-// Projeção do mês pelo ritmo até hoje. Só com meta de vendas e a partir do 3º dia (antes disso o ritmo engana).
-function projecaoDoMes(faturamento: number, meta: number | null, dia: number, dias: number) {
-  if (!meta || dia < 3 || faturamento <= 0) return null;
-  const projetado = (faturamento / dia) * dias;
-  const restantes = dias - dia;
-  const texto = `No ritmo atual você fecha o mês em ${formatBRL(projetado)}.`;
-  if (projetado >= meta || restantes <= 0) return texto;
-  return `${texto} Para bater a meta faltam ${formatBRL((meta - faturamento) / restantes)} por dia.`;
+// dias de A até B (inclusive), em yyyy-mm-dd
+function diasEntre(a: string, b: string) {
+  const lista: string[] = [];
+  for (let d = a; d <= b; d = somarDias(d, 1)) lista.push(d);
+  return lista;
 }
 
 function resumoItens(itens: { produto_nome: string; quantidade: number }[] | null) {
@@ -138,7 +139,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const hoje = hojeISO();
   const { inicio } = intervaloDoMes(mes);
   const inicioSemana = somarDias(hoje, -6);
-  const desde = inicioSemana < inicio ? inicioSemana : inicio;
+  // 14 dias para o gráfico de vendas por dia
+  const inicio14 = somarDias(hoje, -13);
+  const desde = inicio14 < inicio ? inicio14 : inicio;
 
   const [
     {
@@ -193,28 +196,44 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   });
 
   const meta = user?.user_metadata ?? {};
-  const metaMensalVendas = typeof meta.meta_vendas === "number" ? meta.meta_vendas : null;
-  const metaMensalLucro = typeof meta.meta_lucro === "number" ? meta.meta_lucro : null;
 
-  // a meta é mensal; em "hoje" e "semana" vale a fatia proporcional dos dias
+  const somaDoDia = (dia: string) => todasVendas.filter((v) => v.data === dia).reduce((s, v) => s + Number(v.valor_total), 0);
+
+  // pontos do cartão de vendas: horas de hoje, os 7 dias ou os dias do mês até hoje
+  const serieDe = (qual: Periodo): PontoSerie[] => {
+    if (qual === "hoje") {
+      const deHoje = todasVendas.filter((v) => v.data === hoje);
+      const agora = horaNoFuso(new Date());
+      const primeira = Math.min(8, Math.max(agora - 1, 0), ...deHoje.map((v) => horaNoFuso(new Date(v.created_at))));
+      const ultima = agora;
+      return Array.from({ length: ultima - primeira + 1 }, (_, i) => {
+        const h = primeira + i;
+        const valor = deHoje.filter((v) => horaNoFuso(new Date(v.created_at)) === h).reduce((s, v) => s + Number(v.valor_total), 0);
+        return { rotulo: `${h}h`, valor };
+      });
+    }
+    const dias = diasEntre(qual === "semana" ? inicioSemana : inicio, hoje);
+    const pontos = dias.map((d) => ({ rotulo: qual === "semana" ? diaDaSemana(d) : diaCurto(d), valor: somaDoDia(d) }));
+    // no dia 1 o mês tem um ponto só: a curva começa do zero (a véspera é de outro mês e não conta)
+    return pontos.length > 1 ? pontos : [{ rotulo: "início", valor: 0 }, ...pontos];
+  };
+
   const dadosDe = (qual: Periodo): DadosPeriodo => {
     const limite = qual === "hoje" ? hoje : qual === "semana" ? inicioSemana : inicio;
     const lista = todasVendas.filter((v) => (qual === "hoje" ? v.data === hoje : v.data >= limite));
     const faturamento = lista.reduce((s, v) => s + Number(v.valor_total), 0);
-    const fatia = qual === "mes" ? 1 : (qual === "hoje" ? 1 : 7) / diasNoMes(mes);
     return {
       faturamento,
       lucro: lista.reduce((s, v) => s + Number(v.valor_total) - Number(v.custo_total), 0),
-      metaVendas: metaMensalVendas ? metaMensalVendas * fatia : null,
-      metaLucro: metaMensalLucro ? metaMensalLucro * fatia : null,
-      tituloMeta: qual === "mes" ? `Meta de ${nomeDoMes(mes).split(" ")[0].toLowerCase()}` : qual === "hoje" ? "Meta de hoje" : "Meta da semana",
-      projecao: qual === "mes" ? projecaoDoMes(faturamento, metaMensalVendas, Number(hoje.slice(8, 10)), diasNoMes(mes)) : null,
+      serie: serieDe(qual),
       qtd: lista.length,
       ticketMedio: lista.length ? faturamento / lista.length : null,
       vendas: lista.slice(0, 10).map(resumoDe),
     };
   };
   const dadosPorPeriodo: DadosPorPeriodo = { hoje: dadosDe("hoje"), semana: dadosDe("semana"), mes: dadosDe("mes") };
+  const ultimos14: DiaVenda[] = diasEntre(inicio14, hoje).map((d) => ({ data: d, dia: String(Number(d.slice(8, 10))), valor: somaDoDia(d) }));
+  const nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
 
   // saldo em caixa = saldo acumulado até hoje (não só o movimento do dia)
   const movimentoHoje = (caixaData ?? [])
@@ -322,8 +341,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         <>
         {proximo === "venda" && passoVenda}
         <PeriodoProvider inicial={periodo} dados={dadosPorPeriodo}>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <CartaoVendas nomeMes={nomeMes} />
+            <VendasPorDia dias={ultimos14} />
+            <CartaoLucro />
+          </div>
+
           <div className="grid grid-cols-1 gap-7 lg:grid-cols-3">
-            <PainelMetas metaMensalVendas={metaMensalVendas} metaMensalLucro={metaMensalLucro} />
 
             <Grupo titulo="Resumo" className="lg:hidden" semPadding>
               <LinhaResumo
@@ -402,9 +426,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                 valor={aPagar.length ? formatBRL(valorAPagar) : undefined}
               />
             </Grupo>
+            <div className="min-w-0 lg:col-span-2">
+              <PainelVendas />
+            </div>
           </div>
-
-          <PainelVendas />
         </PeriodoProvider>
         </>
       )}

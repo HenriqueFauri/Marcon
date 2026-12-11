@@ -287,54 +287,36 @@ function Cartao({ titulo, acao, children }: { titulo?: ReactNode; acao?: ReactNo
   );
 }
 
-const C_EXTERNO = 263.9; // 2π·42
-const C_INTERNO = 157.1; // 2π·25
+// Mesmo cartão de vendas do Início do app (estilo .cartao-vivo do globals.css), com números de exemplo
+const CURVA_EXEMPLO = "M14 104 C30 100 36 86 52 82 C68 78 74 96 90 96 C106 96 112 40 128 30 C144 20 150 70 166 84 C182 98 188 60 204 54 C220 48 226 92 242 96 C258 100 270 74 286 66";
 
-function Aneis({ vendas, lucro }: { vendas: number; lucro: number }) {
+function PainelVendas() {
   return (
-    <svg viewBox="0 0 100 100" width="96" height="96" className="shrink-0">
-      <circle cx="50" cy="50" r="42" fill="none" strokeWidth="13" className="stroke-brand-tint" />
-      <circle
-        cx="50" cy="50" r="42" fill="none" strokeWidth="13" strokeLinecap="round"
-        strokeDasharray={`${vendas * C_EXTERNO} ${C_EXTERNO}`}
-        transform="rotate(-90 50 50)" className="stroke-brand"
-      />
-      <circle cx="50" cy="50" r="25" fill="none" strokeWidth="13" className="stroke-ring-track" />
-      <circle
-        cx="50" cy="50" r="25" fill="none" strokeWidth="13" strokeLinecap="round"
-        strokeDasharray={`${lucro * C_INTERNO} ${C_INTERNO}`}
-        transform="rotate(-90 50 50)" className="stroke-tile-positive"
-      />
-    </svg>
-  );
-}
-
-function PainelMetas() {
-  return (
-    <div className="hairline flex flex-col gap-4 rounded-3xl bg-surface p-[18px]">
-      <div className="flex flex-col gap-2">
-        <p className="text-[13px] font-semibold text-ink-muted">Meta da semana</p>
-        <div className="grid grid-cols-3 rounded-full bg-fill p-[3px] text-center text-[13px]">
-          <span className="py-1.5 font-medium text-ink-2">Hoje</span>
-          <span className="rounded-full bg-surface py-1.5 font-semibold text-ink shadow-sm">Semana</span>
-          <span className="py-1.5 font-medium text-ink-2">Mês</span>
+    <div className="cartao-vivo flex flex-col rounded-3xl p-[18px]">
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <p className="text-[13px] text-vivo-muted">Vendas</p>
+        <div className="vivo-abas grid grid-cols-3 rounded-full p-[3px] text-center text-[12px]">
+          <span className="px-3 py-1 font-medium text-vivo-muted">Dia</span>
+          <span className="vivo-aba-ativa rounded-full px-3 py-1 font-semibold shadow-sm">Semana</span>
+          <span className="px-3 py-1 font-medium text-vivo-muted">Mês</span>
         </div>
       </div>
-      <div className="flex items-center gap-[18px]">
-        <Aneis vendas={0.83} lucro={0.84} />
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex min-w-0 flex-col">
-            <span className="text-[13px] font-semibold text-brand-text">Vendas · 83%</span>
-            <span className="text-[22px] font-bold leading-[1.1] tracking-tight tabular-nums text-ink">R$ 1.240,00</span>
-            <span className="text-[12px] tabular-nums text-ink-muted">de R$ 1.500</span>
-          </div>
-          <div className="flex min-w-0 flex-col">
-            <span className="text-[13px] font-semibold text-tile-positive">Lucro · 84%</span>
-            <span className="text-[22px] font-bold leading-[1.1] tracking-tight tabular-nums text-ink">R$ 506,20</span>
-            <span className="text-[12px] tabular-nums text-ink-muted">de R$ 600</span>
-          </div>
-          <span className="text-[13px] text-brand-text">Editar metas</span>
-        </div>
+      <div className="relative -mx-[18px] mt-3 h-[130px]">
+        <div className="vivo-grade" aria-hidden="true" />
+        <svg viewBox="0 0 300 140" preserveAspectRatio="none" className="vivo-curva absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+          <path d={CURVA_EXEMPLO} className="vivo-fio" />
+        </svg>
+        <span className="vivo-ponto" style={{ left: "42.67%", top: "21.43%" }}>
+          <b>R$ 412</b>
+          <small>qua</small>
+        </span>
+      </div>
+      <div className="relative z-10 pb-4 pt-2 text-center">
+        <p className="text-[13px] text-vivo-ink">Vendas em 7 dias</p>
+        <p className="text-[36px] font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink">R$ 1.240,00</p>
+        <p className="mt-1 text-[12px] text-vivo-muted">
+          11 vendas, lucro de <span className="font-semibold text-positive">R$ 506,20</span>
+        </p>
       </div>
     </div>
   );
@@ -882,7 +864,7 @@ export function Landing({ publico }: { publico: Publico }) {
                 <TelaPerguntas />
               ) : (
                 <Tela>
-                  <PainelMetas />
+                  <PainelVendas />
                 </Tela>
               )}
             </Cena>
@@ -1094,10 +1076,10 @@ export function Landing({ publico }: { publico: Publico }) {
               Agora você sabe.
             </>
           }
-          texto="O Início mostra quanto você vendeu, quanto lucrou e quanto falta pra meta, no dia, na semana ou no mês. Tudo que entra e sai vai pro caixa sozinho."
+          texto="O Início mostra quanto você vendeu, quanto lucrou e qual foi o melhor dia, no dia, na semana ou no mês. Tudo que entra e sai vai pro caixa sozinho."
           pontos={[
             "Lucro de cada venda e do mês inteiro",
-            "Meta de vendas e de lucro que enche conforme você vende",
+            "Vendas por dia num gráfico, com o melhor dia em destaque",
             "Fluxo de caixa com o que entrou e o que saiu",
           ]}
         >
