@@ -41,7 +41,7 @@ export function CampoBusca({
 }
 
 // Busca que vive na URL (?q=), com um pequeno atraso pra não navegar a cada tecla.
-export function SearchInput({ placeholder = "Buscar..." }: { placeholder?: string }) {
+export function SearchInput({ placeholder = "Buscar...", className = "flex-1 sm:w-80 sm:max-w-xs sm:flex-none" }: { placeholder?: string; className?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -70,7 +70,7 @@ export function SearchInput({ placeholder = "Buscar..." }: { placeholder?: strin
       onMudar={atualizar}
       placeholder={placeholder}
       autoFocus={searchParams.get("buscar") === "1"}
-      className="flex-1 sm:w-80 sm:max-w-xs sm:flex-none"
+      className={className}
     />
   );
 }

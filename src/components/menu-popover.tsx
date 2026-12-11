@@ -12,7 +12,6 @@ export function MenuPopover({
   titulo,
   alinhar = "esquerda",
   className = "",
-  embutido = false,
   children,
 }: {
   rotulo: ReactNode;
@@ -22,8 +21,6 @@ export function MenuPopover({
   titulo: string;
   alinhar?: "esquerda" | "direita";
   className?: string;
-  // sem borda e fundo próprios: o botão vive dentro de outra pílula (setas de mês)
-  embutido?: boolean;
   children: ReactNode;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -49,10 +46,7 @@ export function MenuPopover({
         type="button"
         onClick={() => setAberto((a) => !a)}
         aria-expanded={aberto}
-        aria-label={embutido ? titulo : undefined}
-        className={`flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[15px] transition active:bg-fill ${
-          embutido ? "font-semibold" : "hairline bg-surface"
-        } ${destaque ? "font-semibold text-brand-text" : "text-ink"}`}
+        className={`hairline flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-surface px-3 text-[14px] transition active:bg-fill sm:px-3.5 sm:text-[15px] ${destaque ? "font-semibold text-brand-text" : "text-ink"}`}
       >
         {rotulo}
         <IconChevronDown width={14} height={14} className="shrink-0 text-ink-muted" />
