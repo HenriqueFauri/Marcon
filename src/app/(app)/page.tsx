@@ -2,17 +2,17 @@ import { SetaLink, linkPendente } from "@/components/seta-link";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { ParcelaComVenda, ProdutoComEstoque, Venda } from "@/types/domain";
-import { formatBRL, formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
+import { formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
 import { situacaoEstoque } from "@/lib/estoque";
 import { EmptyState, btnPrimary } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
-import { CartaoLucro, CartaoVendas, PainelVendas, PeriodoProvider, VendasPorDia, type DadosPeriodo, type DadosPorPeriodo, type DiaVenda, type Periodo, type PontoSerie, type VendaResumo } from "./painel-periodo";
+import { CartaoLucro, CartaoVendas, PeriodoProvider, VendasPorDia, type DadosPeriodo, type DadosPorPeriodo, type DiaVenda, type Periodo, type PontoSerie } from "./painel-periodo";
+import { CartaoAtencao, UltimasVendas, type ItemAtencao, type VendaRecente } from "./inicio-blocos";
 import { AvisoNotificacoes } from "./aviso-notificacoes";
 import { LinkPassoLucro } from "./passo-lucro";
-import { IconAlert, IconBox, IconCheck, IconPlus, IconReceipt, IconSearch, IconWallet } from "@/components/icons";
+import { IconCheck, IconPlus } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -33,11 +33,20 @@ function diasEntre(a: string, b: string) {
   return lista;
 }
 
-function resumoItens(itens: { produto_nome: string; quantidade: number }[] | null) {
-  if (!itens?.length) return "";
-  const [primeiro, ...resto] = itens;
-  const base = primeiro.quantidade > 1 ? `${primeiro.quantidade} × ${primeiro.produto_nome}` : primeiro.produto_nome;
-  return resto.length ? `${base} +${resto.length}` : base;
+// capa só dos produtos das últimas vendas: lê a view produto_capas filtrada e assina esses caminhos
+async function capasDasRecentes(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  const fotos = new Map<string, string>();
+  if (ids.length === 0) return fotos;
+  const { data: capas } = await supabase.from("produto_capas").select("produto_id, path").in("produto_id", [...new Set(ids)]);
+  const caminhos = [...new Set((capas ?? []).map((c) => c.path as string))];
+  if (caminhos.length === 0) return fotos;
+  const { data: assinadas } = await supabase.storage.from("produto-fotos").createSignedUrls(caminhos, 3600);
+  const url = new Map((assinadas ?? []).map((a) => [a.path, a.signedUrl]));
+  for (const c of capas ?? []) {
+    const link = url.get(c.path as string);
+    if (link) fotos.set(c.produto_id as string, link);
+  }
+  return fotos;
 }
 
 function saudacao() {
@@ -55,18 +64,6 @@ function dataPorExtenso() {
 
 function horaDaVenda(iso: string) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-}
-
-function LinhaAtencao({
-  href, tom, icone, texto, valor,
-}: { href: string; tom: string; icone: ReactNode; texto: string; valor?: string }) {
-  return (
-    <Link href={href} className={`flex items-center gap-3 border-t border-line px-4 py-3 text-[15px] text-ink transition first:border-t-0 hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] ${tom}`}>{icone}</span>
-      <span className="flex-1">{texto}</span>
-      {valor ? <span className="font-semibold tabular-nums">{valor}</span> : <SetaLink className="text-ink-muted" />}
-    </Link>
-  );
 }
 
 type Passo = { href: string; texto: string; feito: boolean; marcaLucro?: boolean };
@@ -97,34 +94,6 @@ function PrimeirosPassos({ passos }: { passos: Passo[] }) {
   );
 }
 
-// calendário para as contas a pagar (o recibo já é das parcelas a receber)
-function IconCalendarioPagar({ size = 17 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="16" rx="3" />
-      <path d="M8 3v4M16 3v4M3 10h18" />
-    </svg>
-  );
-}
-
-const LINHA = "flex items-center gap-3 px-4 py-3 text-[17px] text-ink";
-
-function LinhaResumo({
-  href, icone, tom, rotulo, valor, badge,
-}: { href: string; icone: ReactNode; tom: string; rotulo: string; valor?: string; badge?: number }) {
-  return (
-    <Link href={href} className={`${LINHA} border-t border-line first:border-t-0 transition hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
-      <span className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg ${tom}`}>{icone}</span>
-      <span className="flex-1">{rotulo}</span>
-      {badge ? (
-        <span className="rounded-full bg-tile-danger px-2 text-[13px] font-semibold text-on-tile-danger">{badge}</span>
-      ) : (
-        valor && <span className="text-ink-muted tabular-nums">{valor}</span>
-      )}
-      <SetaLink />
-    </Link>
-  );
-}
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const sp = await searchParams;
@@ -150,16 +119,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     { data: produtosData },
     { data: vendasData },
     { data: parcelasData },
-    { data: caixaData },
     { data: saldoData },
     { data: ultimaVendaData, count: totalVendas },
     { data: pagarData },
+    { data: recentesData },
   ] = await Promise.all([
     supabase.auth.getUser(),
     supabase.from("produtos_com_estoque").select("*").neq("status", "inativo"),
     supabase
       .from("vendas")
-      .select("*, venda_itens(produto_nome, quantidade)")
+      .select("*, venda_itens(produto_id, produto_nome, quantidade)")
       .gte("data", desde)
       .neq("status", "cancelada")
       .order("data", { ascending: false })
@@ -169,31 +138,26 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .select("*, vendas(cliente_nome, cliente_id)")
       .neq("status", "pago")
       .order("vencimento"),
-    supabase.from("lancamentos_caixa").select("tipo, valor, data").gte("data", hoje).eq("afeta_caixa", true),
     // saldo somado no banco: somar no app cortava em 1000 lançamentos
     supabase.rpc("saldo_caixa", { p_ate: hoje }),
     // conta as vendas e traz a última (o passo "Ver o lucro da venda" abre ela)
     supabase.from("vendas").select("id, created_at", { count: "exact" }).neq("status", "cancelada").order("created_at", { ascending: false }).limit(1),
     // contas a pagar em aberto até daqui a 7 dias (as atrasadas entram: também pedem atenção)
     supabase.from("contas_a_pagar").select("valor").eq("status", "aberta").lte("vencimento", somarDias(hoje, 7)),
+    // últimas vendas do cartão, sem limite de data
+    supabase
+      .from("vendas")
+      .select("id, data, created_at, cliente_nome, valor_total, venda_itens(produto_id, produto_nome, quantidade)")
+      .neq("status", "cancelada")
+      .order("data", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(4),
   ]);
 
   const produtos = (produtosData ?? []) as ProdutoComEstoque[];
-  type VendaComItens = Venda & { venda_itens: { produto_nome: string; quantidade: number }[] | null };
+  type VendaComItens = Venda & { venda_itens: { produto_id: string | null; produto_nome: string; quantidade: number }[] | null };
   const todasVendas = (vendasData ?? []) as VendaComItens[];
   const parcelas = (parcelasData ?? []) as ParcelaComVenda[];
-
-  const resumoDe = (v: VendaComItens): VendaResumo => ({
-    id: v.id,
-    cliente: v.cliente_nome,
-    pagamento: v.tipo_pagamento === "a_prazo" ? "A prazo" : v.forma_pagamento ?? "À vista",
-    aPrazo: v.tipo_pagamento === "a_prazo",
-    hora: horaDaVenda(v.created_at),
-    dataCurta: formatDataCurta(v.data),
-    total: Number(v.valor_total),
-    lucro: Number(v.valor_total) - Number(v.custo_total),
-    itens: resumoItens(v.venda_itens),
-  });
 
   const meta = user?.user_metadata ?? {};
 
@@ -228,21 +192,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       serie: serieDe(qual),
       qtd: lista.length,
       ticketMedio: lista.length ? faturamento / lista.length : null,
-      vendas: lista.slice(0, 10).map(resumoDe),
     };
   };
   const dadosPorPeriodo: DadosPorPeriodo = { hoje: dadosDe("hoje"), semana: dadosDe("semana"), mes: dadosDe("mes") };
   const ultimos14: DiaVenda[] = diasEntre(inicio14, hoje).map((d) => ({ data: d, dia: String(Number(d.slice(8, 10))), valor: somaDoDia(d) }));
   const nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
 
-  // saldo em caixa = saldo acumulado até hoje (não só o movimento do dia)
-  const movimentoHoje = (caixaData ?? [])
-    .filter((l) => l.data === hoje)
-    .reduce((s, l) => s + (l.tipo === "entrada" ? Number(l.valor) : -Number(l.valor)), 0);
   const caixaHoje = Number(saldoData ?? 0);
-  const textoMovimentoHoje = `${movimentoHoje >= 0 ? "+" : "−"} ${formatBRL(Math.abs(movimentoHoje))} hoje`;
 
-  const totalAReceber = parcelas.reduce((s, p) => s + Number(p.valor), 0);
   const atrasadas = parcelas.filter((p) => p.status_efetivo === "atrasado");
   const valorAtrasado = atrasadas.reduce((s, p) => s + Number(p.valor), 0);
   const fimSemana = somarDias(hoje, 6);
@@ -251,9 +208,33 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const alertasEstoque = produtos.filter((p) => situacaoEstoque(p) !== "ok");
   const aPagar = pagarData ?? [];
   const valorAPagar = aPagar.reduce((s, c) => s + Number(c.valor), 0);
-  const textoAPagar = aPagar.length
-    ? `${aPagar.length} ${aPagar.length === 1 ? "conta" : "contas"} a pagar em 7 dias`
-    : "Nada a pagar em 7 dias";
+
+  const atencao: ItemAtencao[] = [
+    { href: "/produtos?filtro=baixo", contagem: alertasEstoque.length, texto: alertasEstoque.length === 1 ? "produto acabando" : "produtos acabando", emDia: "Estoque abastecido" },
+    { href: "/contas-a-receber?status=atrasadas", contagem: atrasadas.length, texto: atrasadas.length === 1 ? "parcela atrasada" : "parcelas atrasadas", emDia: "Nada atrasado", valor: valorAtrasado },
+    { href: "/contas-a-receber", contagem: vencemNaSemana.length, texto: vencemNaSemana.length === 1 ? "vence esta semana" : "vencem esta semana", emDia: "Nada vence esta semana", valor: valorVencemNaSemana },
+    { href: "/contas-a-pagar", contagem: aPagar.length, texto: aPagar.length === 1 ? "conta a pagar em 7 dias" : "contas a pagar em 7 dias", emDia: "Nada a pagar em 7 dias", valor: valorAPagar },
+  ];
+
+  // últimas vendas com a foto do primeiro produto (uma assinatura para as quatro)
+  const recentes = (recentesData ?? []) as Pick<VendaComItens, "id" | "data" | "created_at" | "cliente_nome" | "valor_total" | "venda_itens">[];
+  const fotos = await capasDasRecentes(
+    supabase,
+    recentes.map((v) => v.venda_itens?.[0]?.produto_id).filter((id): id is string => !!id),
+  );
+  const ontem = somarDias(hoje, -1);
+  const ultimas: VendaRecente[] = recentes.map((v) => {
+    const itens = v.venda_itens ?? [];
+    const primeiro = itens[0];
+    const quando = v.data === hoje ? `hoje, ${horaDaVenda(v.created_at)}` : v.data === ontem ? "ontem" : formatDataCurta(v.data);
+    return {
+      id: v.id,
+      titulo: primeiro ? (itens.length > 1 ? `${primeiro.produto_nome} e mais ${itens.length - 1}` : primeiro.produto_nome) : "Venda",
+      detalhe: `${v.cliente_nome ?? "Venda avulsa"}, ${quando}`,
+      total: Number(v.valor_total),
+      foto: (primeiro?.produto_id && fotos.get(primeiro.produto_id)) || null,
+    };
+  });
 
   const primeiroNome = (
     (meta.nome as string | undefined) ?? (meta.full_name as string | undefined) ?? ""
@@ -279,6 +260,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   // sem venda mas com caixa, contas ou estoque acabando, o painel continua (o passo vem acima dele)
   const temOutrosDados = aPagar.length > 0 || parcelas.length > 0 || caixaHoje !== 0 || alertasEstoque.length > 0;
   const passoVenda = (
+    <div className="entra-cartao [animation-delay:0.1s]">
     <EmptyState
       title="Registre sua primeira venda"
       description="Estoque, lucro e caixa se atualizam sozinhos."
@@ -288,29 +270,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </Link>
       }
     />
+    </div>
   );
   const primeirosPassos = passos.some((p) => !p.feito);
 
   return (
     <div className="flex flex-col gap-7">
-      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
+      <div className="entra-cartao flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
           <p className="text-[15px] font-semibold uppercase tracking-wide text-ink-muted">{dataPorExtenso()}</p>
           <h1 className="text-[34px] font-bold leading-[1.15] tracking-tight text-ink">
             {primeiroNome ? `${saudacao()}, ${primeiroNome}` : "Início"}
           </h1>
         </div>
-        <div className="hidden items-center gap-3 lg:flex">
-          <form action="/produtos" className="flex w-44 items-center gap-1.5 rounded-full bg-fill px-3 py-1.5 text-ink-muted">
-            <IconSearch width={14} height={14} strokeWidth={2.2} />
-            <input
-              name="q"
-              type="search"
-              placeholder="Buscar produto"
-              aria-label="Buscar produto"
-              className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-muted"
-            />
-          </form>
+        <div className="hidden lg:block">
           {/* um botão principal por tela: sem venda, quem chama é o próximo passo lá embaixo */}
           {!proximo && (
             <Link href="/vendas/novo" className={btnPrimary}>
@@ -321,11 +294,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       </div>
 
       {/* o pedido de avisos só vem depois da primeira venda, quando o app já mostrou valor */}
-      {temVenda && <AvisoNotificacoes />}
+      {temVenda && (
+        <div className="entra-cartao [animation-delay:0.03s]">
+          <AvisoNotificacoes />
+        </div>
+      )}
 
-      {primeirosPassos && <PrimeirosPassos passos={passos} />}
+      {primeirosPassos && (
+        <div className="entra-cartao [animation-delay:0.06s]">
+          <PrimeirosPassos passos={passos} />
+        </div>
+      )}
 
       {proximo === "produto" ? (
+        <div className="entra-cartao [animation-delay:0.1s]">
         <EmptyState
           title="Cadastre seu primeiro produto"
           description="Com custo e preço, cada venda já mostra quanto você lucrou."
@@ -335,6 +317,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             </Link>
           }
         />
+        </div>
       ) : proximo === "venda" && !temOutrosDados ? (
         passoVenda
       ) : (
@@ -345,91 +328,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             <CartaoVendas nomeMes={nomeMes} />
             <VendasPorDia dias={ultimos14} />
             <CartaoLucro />
+            <CartaoAtencao itens={atencao} atraso={0.26} />
+            <UltimasVendas vendas={ultimas} atraso={0.33} />
           </div>
 
-          <div className="grid grid-cols-1 gap-7 lg:grid-cols-3">
-
-            <Grupo titulo="Resumo" className="lg:hidden" semPadding>
-              <LinhaResumo
-                href="/contas-a-receber"
-                icone={<IconReceipt width={17} height={17} />}
-                tom="bg-tile-warning text-on-tile-warning"
-                rotulo="A receber"
-                valor={formatBRL(totalAReceber)}
-              />
-              <LinhaResumo
-                href="/contas-a-receber?status=atrasadas"
-                icone={<IconAlert width={17} height={17} />}
-                tom="bg-tile-danger text-on-tile-danger"
-                rotulo="Atrasado"
-                badge={atrasadas.length}
-                valor={atrasadas.length ? undefined : "Nada"}
-              />
-              <LinhaResumo
-                href="/produtos?filtro=baixo"
-                icone={<IconBox width={17} height={17} />}
-                tom="bg-brand text-on-brand"
-                rotulo="Repor estoque"
-                valor={alertasEstoque.length ? `${alertasEstoque.length} ${alertasEstoque.length === 1 ? "item" : "itens"}` : "Tudo ok"}
-              />
-              <LinhaResumo
-                href="/contas-a-pagar"
-                icone={<IconCalendarioPagar />}
-                tom="bg-tile-warning text-on-tile-warning"
-                rotulo="A pagar em 7 dias"
-                valor={aPagar.length ? formatBRL(valorAPagar) : "Nada"}
-              />
-              <LinhaResumo
-                href="/fluxo-de-caixa"
-                icone={<IconWallet width={17} height={17} />}
-                tom="bg-tile-positive text-on-tile-positive"
-                rotulo="Saldo em caixa"
-                valor={formatBRL(caixaHoje)}
-              />
-            </Grupo>
-
-            <Grupo
-              titulo="Precisa de atenção"
-              className="hidden lg:block"
-              semPadding
-              rodape={
-                <>
-                  Saldo em caixa: <strong className="font-semibold text-ink">{formatBRL(caixaHoje)}</strong> ({textoMovimentoHoje})
-                </>
-              }
-            >
-              <LinhaAtencao
-                href="/contas-a-receber?status=atrasadas"
-                tom="bg-tile-danger text-on-tile-danger"
-                icone={<IconAlert width={15} height={15} />}
-                texto={atrasadas.length ? `${atrasadas.length} ${atrasadas.length === 1 ? "parcela atrasada" : "parcelas atrasadas"}` : "Nada atrasado"}
-                valor={atrasadas.length ? formatBRL(valorAtrasado) : undefined}
-              />
-              <LinhaAtencao
-                href="/produtos?filtro=baixo"
-                tom="bg-brand text-on-brand"
-                icone={<IconBox width={15} height={15} />}
-                texto={alertasEstoque.length ? `${alertasEstoque.length} ${alertasEstoque.length === 1 ? "produto acabando" : "produtos acabando"}` : "Estoque abastecido"}
-              />
-              <LinhaAtencao
-                href="/contas-a-receber"
-                tom="bg-tile-warning text-on-tile-warning"
-                icone={<IconReceipt width={15} height={15} />}
-                texto={vencemNaSemana.length ? `${vencemNaSemana.length} ${vencemNaSemana.length === 1 ? "vence" : "vencem"} esta semana` : "Nada vence esta semana"}
-                valor={vencemNaSemana.length ? formatBRL(valorVencemNaSemana) : undefined}
-              />
-              <LinhaAtencao
-                href="/contas-a-pagar"
-                tom="bg-tile-warning text-on-tile-warning"
-                icone={<IconCalendarioPagar size={15} />}
-                texto={textoAPagar}
-                valor={aPagar.length ? formatBRL(valorAPagar) : undefined}
-              />
-            </Grupo>
-            <div className="min-w-0 lg:col-span-2">
-              <PainelVendas />
-            </div>
-          </div>
         </PeriodoProvider>
         </>
       )}

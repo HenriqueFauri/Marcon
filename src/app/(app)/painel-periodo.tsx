@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
-import { Badge } from "@/components/ui";
 
 // Início: Dia, Semana e Mês. A página já manda os números dos três períodos, então
 // trocar de aba é instantâneo (sem ir ao servidor) e a última escolha fica num cookie
@@ -18,25 +16,12 @@ const PERIODOS: { valor: Periodo; rotulo: string }[] = [
   { valor: "mes", rotulo: "Mês" },
 ];
 
-export interface VendaResumo {
-  id: string;
-  cliente: string | null;
-  pagamento: string;
-  aPrazo: boolean;
-  hora: string;
-  dataCurta: string;
-  total: number;
-  lucro: number;
-  itens: string;
-}
-
 export interface DadosPeriodo {
   faturamento: number;
   lucro: number;
   serie: PontoSerie[]; // pontos do cartão de vendas, do mais antigo até agora
   qtd: number;
   ticketMedio: number | null;
-  vendas: VendaResumo[]; // as mais recentes
 }
 
 export type DadosPorPeriodo = Record<Periodo, DadosPeriodo>;
@@ -187,7 +172,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
   return (
-    <section className="cartao-vivo entra-cartao flex min-h-[360px] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
+    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.05s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <h2 className="text-[13px] text-vivo-muted">Vendas</h2>
         <Abas vivo />
@@ -259,7 +244,7 @@ export function CartaoLucro() {
   const custo = Math.max(dados.faturamento - dados.lucro, 0);
   const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
-    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.12s] lg:col-span-7">
+    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.19s] lg:col-span-7">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
@@ -307,7 +292,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
   const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
   const media = dias.length ? dias.reduce((s, d) => s + d.valor, 0) / dias.length : 0;
   return (
-    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.06s] lg:col-span-7">
+    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.12s] lg:col-span-7">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Vendas por dia</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
@@ -339,119 +324,5 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
         })}
       </div>
     </section>
-  );
-}
-
-const LINHA = "flex items-center gap-3 px-4 py-3 text-[17px] text-ink";
-
-const TITULO: Record<Periodo, { lista: string; vazio: string }> = {
-  hoje: { lista: "Vendas de hoje", vazio: "Nenhuma venda hoje ainda." },
-  semana: { lista: "Vendas da semana", vazio: "Nenhuma venda da semana ainda." },
-  mes: { lista: "Vendas do mês", vazio: "Nenhuma venda do mês ainda." },
-};
-
-// Lista de vendas do período: cartão no celular, tabela no computador
-export function PainelVendas() {
-  const { periodo, dados } = usePeriodo();
-  const titulo = TITULO[periodo];
-  const { vendas, qtd } = dados;
-
-  return (
-    <>
-      <section className="lg:hidden">
-        <h2 className="mb-1.5 px-4 text-[13px] uppercase text-ink-muted">{titulo.lista}</h2>
-        <div className="hairline overflow-hidden rounded-3xl bg-surface">
-          {vendas.length === 0 ? (
-            <p className="px-4 py-6 text-center text-[15px] text-ink-muted">{titulo.vazio}</p>
-          ) : (
-            vendas.slice(0, 8).map((v) => (
-              <Link
-                key={v.id}
-                href={`/vendas/${v.id}`}
-                className={`${LINHA} border-t border-line first:border-t-0 transition hover:bg-fill/60 active:bg-fill`}
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{v.cliente ?? "Venda avulsa"}</span>
-                  <span className={`truncate text-[15px] ${v.aPrazo ? "text-warning" : "text-ink-muted"}`}>
-                    {v.pagamento} · {periodo === "hoje" ? v.hora : v.dataCurta}
-                  </span>
-                </span>
-                <span className="font-semibold tabular-nums">{formatBRL(v.total)}</span>
-              </Link>
-            ))
-          )}
-          {vendas.length > 0 && (
-            <Link href="/vendas" className="block border-t border-line px-4 py-3 text-center text-[15px] text-brand-text hover:underline">
-              Ver todas as vendas
-            </Link>
-          )}
-        </div>
-      </section>
-
-      <section className="hairline hidden rounded-3xl bg-surface px-6 pb-4 pt-5 lg:block">
-        <div className="flex items-start justify-between gap-4 pb-3">
-          <div>
-            <h2 className="text-[17px] font-bold tracking-tight text-ink">{titulo.lista}</h2>
-            <p className="mt-0.5 text-[13px] text-ink-muted">
-              {qtd} {qtd === 1 ? "venda" : "vendas"}
-              {dados.ticketMedio !== null && <> · ticket médio {formatBRL(dados.ticketMedio)}</>}
-            </p>
-          </div>
-          <Link href="/vendas" className="rounded-full bg-fill px-3.5 py-1.5 text-[13px] font-medium text-ink-2 transition hover:bg-fill-strong hover:text-ink">
-            Ver todas as vendas
-          </Link>
-        </div>
-        {vendas.length === 0 ? (
-          <p className="py-8 text-center text-[15px] text-ink-muted">{titulo.vazio}</p>
-        ) : (
-          <>
-            <table className="w-full table-fixed text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-ink-muted">
-                  <th className="w-24 py-2 pl-2 font-semibold">{periodo === "hoje" ? "Hora" : "Data"}</th>
-                  <th className="w-[24%] py-2 font-semibold">Cliente</th>
-                  <th className="py-2 font-semibold">Itens</th>
-                  <th className="w-32 py-2 font-semibold">Pagamento</th>
-                  <th className="w-28 py-2 text-right font-semibold">Lucro</th>
-                  <th className="w-28 py-2 pr-2 text-right font-semibold">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vendas.slice(0, 10).map((v) => (
-                  <tr key={v.id} className="relative border-b border-line/60 transition last:border-b-0 hover:bg-fill/60">
-                    <td className="py-2.5 pl-2 text-ink-muted">
-                      <Link href={`/vendas/${v.id}`} className="after:absolute after:inset-0" aria-label={`Abrir venda de ${v.cliente ?? "cliente avulso"}`}>
-                        {periodo === "hoje" ? v.hora : v.dataCurta}
-                      </Link>
-                    </td>
-                    <td className="truncate py-2.5 pr-3 font-medium text-ink" title={v.cliente ?? undefined}>
-                      {v.cliente ?? <span className="font-normal text-ink-muted">Venda avulsa</span>}
-                    </td>
-                    <td className="py-2.5 pr-3 text-ink-2" title={v.itens}>
-                      <span className="line-clamp-2">{v.itens}</span>
-                    </td>
-                    <td className="py-2.5">
-                      <Badge tone={v.aPrazo ? "warning" : "neutral"}>{v.pagamento}</Badge>
-                    </td>
-                    <td className={`py-2.5 text-right tabular-nums ${v.lucro >= 0 ? "text-positive" : "text-danger"}`}>
-                      {v.lucro >= 0 ? "+" : "−"} {formatBRL(Math.abs(v.lucro))}
-                    </td>
-                    <td className="py-2.5 pr-2 text-right font-semibold tabular-nums text-ink">{formatBRL(v.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {qtd > 10 && (
-              <p className="pt-3 text-center text-[13px] text-ink-muted">
-                Mostrando as 10 mais recentes de {qtd}.{" "}
-                <Link href="/vendas" className="text-brand-text hover:underline">
-                  Ver todas
-                </Link>
-              </p>
-            )}
-          </>
-        )}
-      </section>
-    </>
   );
 }
