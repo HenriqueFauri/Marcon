@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
+import { ItemMenu, MenuPopover } from "@/components/menu-popover";
 import { Segmentos, btnSecondary, inputClass } from "@/components/ui";
 import { deslocarMes, formatDataCurta, mesAtual, nomeDoMes } from "@/lib/format";
 import { OPCOES_MESES, type PeriodoCaixa } from "@/lib/periodo";
@@ -104,7 +105,60 @@ function SetasMes({ mes, basePath, params = {} }: { mes: string; basePath: strin
   );
 }
 
-function FormDatas({ basePath, de, ate, params }: { basePath: string; de: string; ate: string; params: Params }) {
+// Período em uma pílula só, para telas de lista (Vendas): setas de mês e, no rótulo, o menu com
+// Este mês, 3, 6 e 12 meses, Tudo e Escolher datas. Lê PeriodoCaixa, tudo na URL como o seletor
+// segmentado. Em "Escolher datas" a tela mostra o FormDatas embaixo.
+export function PeriodoMenu({ periodo, basePath, params = {} }: { periodo: PeriodoCaixa; basePath: string; params?: Params }) {
+  const href = (extra: Params) => montarHref(basePath, { ...extra, ...params });
+  const rotulo =
+    periodo.modo === "mes"
+      ? nomeDoMes(periodo.mes)
+      : periodo.modo === "meses"
+        ? `Últimos ${periodo.meses} meses`
+        : periodo.modo === "todo"
+          ? "Tudo"
+          : `${formatDataCurta(periodo.de)} a ${formatDataCurta(periodo.ate)}`;
+  const itens = [
+    { href: href({}), label: "Este mês", ativo: periodo.modo === "mes" && periodo.mes === mesAtual() },
+    ...OPCOES_MESES.map((m) => ({ href: href({ meses: String(m) }), label: `Últimos ${m} meses`, ativo: periodo.modo === "meses" && periodo.meses === m })),
+    { href: href({ todo: "1" }), label: "Tudo", ativo: periodo.modo === "todo" },
+    { href: href({ de: periodo.de, ate: periodo.ate }), label: "Escolher datas", ativo: periodo.modo === "intervalo" },
+  ];
+  const noMes = periodo.modo === "mes";
+  const hrefMes = (m: string) => href({ mes: m !== mesAtual() ? m : undefined });
+  const noFuturo = noMes && periodo.mes >= mesAtual();
+  const seta = "flex h-10 w-10 shrink-0 items-center justify-center text-ink-muted";
+
+  return (
+    <div className="hairline flex h-10 min-w-0 items-center rounded-xl bg-surface">
+      {noMes &&
+        (
+          <Link href={hrefMes(deslocarMes(periodo.mes, -1))} replace aria-label="Mês anterior" className={`${seta} hover:text-ink`}>
+            <IconChevronLeft width={16} height={16} />
+          </Link>
+        )}
+      <MenuPopover embutido titulo="Período" rotulo={rotulo} className="min-w-0 flex-1">
+        {itens.map((i) => (
+          <ItemMenu key={i.label} href={i.href} ativo={i.ativo}>
+            {i.label}
+          </ItemMenu>
+        ))}
+      </MenuPopover>
+      {noMes &&
+        (noFuturo ? (
+          <span className={`${seta} text-ink-faint`} aria-hidden="true">
+            <IconChevronRight width={16} height={16} />
+          </span>
+        ) : (
+          <Link href={hrefMes(deslocarMes(periodo.mes, 1))} replace aria-label="Próximo mês" className={`${seta} hover:text-ink`}>
+            <IconChevronRight width={16} height={16} />
+          </Link>
+        ))}
+    </div>
+  );
+}
+
+export function FormDatas({ basePath, de, ate, params }: { basePath: string; de: string; ate: string; params: Params }) {
   return (
     <form action={basePath} method="get" className="flex flex-wrap items-end gap-2">
       {Object.entries(params).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
