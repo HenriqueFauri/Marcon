@@ -79,14 +79,14 @@ body {
 
 /* Botão principal do app (btnPrimary): terracota cheia e mais funda, sem degradê, texto branco. */
 .bg-botao {
-  background: color-mix(in srgb, var(--brand) 80%, black);
+  background: color-mix(in srgb, var(--brand) 90%, black);
   color: var(--surface);
 }
 :root[data-theme="dark"] .bg-botao {
   color: var(--ink);
 }
 .bg-botao:hover {
-  background: color-mix(in srgb, var(--brand) 72%, black);
+  background: color-mix(in srgb, var(--brand) 82%, black);
 }
 
 /* Barras de vidro (abas do celular, cabeçalho). */
