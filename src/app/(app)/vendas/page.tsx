@@ -153,9 +153,6 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
     vendas.map((v) => v.venda_itens?.[0]?.produto_id).filter((id): id is string => !!id),
   );
 
-  // sem nenhuma foto na lista, o quadradinho de ícone só ocupa largura: some
-  const comFotos = fotos.size > 0;
-
   // vendas do período agrupadas por dia, na ordem em que já vieram (mais recentes primeiro)
   const porDia: [string, VendaDaLista[]][] = [];
   for (const v of vendas) {
@@ -262,13 +259,8 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
                       <li key={v.id}>
                         <Link
                           href={`/vendas/${v.id}`}
-                          className={`grid items-center gap-3 px-4 py-3 transition active:bg-fill sm:gap-4 ${
-                            comFotos
-                              ? "grid-cols-[48px_minmax(0,1fr)_auto_12px] sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_120px_14px]"
-                              : "grid-cols-[minmax(0,1fr)_auto_12px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_14px]"
-                          } sm:px-[18px] sm:hover:bg-fill/50 ${linkPendente} ${cancelada ? "opacity-50" : ""}`}
+                          className={`grid grid-cols-[48px_minmax(0,1fr)_auto_12px] items-center gap-3 px-4 py-3 transition active:bg-fill sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_120px_14px] sm:gap-4 sm:px-[18px] sm:hover:bg-fill/50 ${linkPendente} ${cancelada ? "opacity-50" : ""}`}
                         >
-                          {comFotos && (
                           <span className="relative h-12 w-12 sm:h-[52px] sm:w-[52px]">
                             {foto ? (
                               // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
@@ -284,7 +276,6 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
                               </span>
                             )}
                           </span>
-                          )}
                           <span className="min-w-0">
                             <span className="block truncate text-[17px] text-ink">{v.cliente_nome ?? resumoItens}</span>
                             {v.cliente_nome && <span className="block truncate text-[13px] text-ink-muted">{resumoItens}</span>}
