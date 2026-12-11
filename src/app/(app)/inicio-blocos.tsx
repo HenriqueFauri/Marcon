@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatBRL } from "@/lib/format";
+import { IconBox } from "@/components/icons";
 
 // Cartões de baixo do Início, como no protótipo aprovado (Melhorias, 11/12): o que pede ação
 // fica em destaque com a contagem; o que está em dia aparece discreto, com um visto.
@@ -66,7 +67,9 @@ export function UltimasVendas({ vendas, atraso }: { vendas: VendaRecente[]; atra
               // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
               <img src={v.foto} alt="" className="h-[46px] w-[46px] shrink-0 rounded-xl object-cover" />
             ) : (
-              <span aria-hidden="true" className="h-[46px] w-[46px] shrink-0 rounded-xl bg-fill" />
+              <span aria-hidden="true" className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl bg-fill text-ink-muted">
+                <IconBox width={20} height={20} />
+              </span>
             )}
             <span className="min-w-0 flex-1">
               <b className="block truncate text-[14px] font-semibold text-ink">{v.titulo}</b>

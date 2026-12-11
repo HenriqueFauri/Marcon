@@ -59,7 +59,9 @@ function saudacao() {
 
 function dataPorExtenso() {
   const t = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, weekday: "long", day: "numeric", month: "long" }).format(new Date());
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  // sem hífen no texto visível: "sexta-feira" vira "Sexta"
+  const curto = t.replace("-feira", "");
+  return curto.charAt(0).toUpperCase() + curto.slice(1);
 }
 
 function horaDaVenda(iso: string) {
