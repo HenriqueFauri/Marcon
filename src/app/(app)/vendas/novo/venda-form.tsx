@@ -9,7 +9,7 @@ import { useAction } from "@/components/use-action";
 import { Field, btnGhost, btnPrimary, inputClass, valorLinha } from "@/components/ui";
 import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
 import { CampoBusca } from "@/components/search-input";
-import { IconPencil, IconPlus, IconTrash } from "@/components/icons";
+import { IconChevronDown, IconPencil, IconPlus, IconTrash } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { registrarVenda } from "../actions";
 import { FotoProduto } from "@/components/foto-produto";
@@ -268,6 +268,8 @@ export function VendaForm({
   const [formaNome, setFormaNome] = useState(formaPedido ? "" : (pedido?.pagamento ?? ""));
   const [desconto, setDesconto] = useState(pedido && pedido.desconto > 0 ? emTexto(pedido.desconto) : "");
   const [outrosGastos, setOutrosGastos] = useState("");
+  // desconto e outros gastos ficam recolhidos; com valor preenchido a seção fica aberta
+  const [maisAberto, setMaisAberto] = useState(false);
   const [entrada, setEntrada] = useState("");
   const [tipoPagamento, setTipoPagamento] = useState<"a_vista" | "a_prazo">("a_vista");
   const [numeroParcelas, setNumeroParcelas] = useState(2);
@@ -397,6 +399,7 @@ export function VendaForm({
   const custo = linhas.reduce((s, l) => s + l.item.quantidade * l.produto.custo, 0);
   const valorDesconto = paraNumero(desconto);
   const valorOutros = paraNumero(outrosGastos);
+  const maisAbertoVale = maisAberto || valorDesconto > 0 || valorOutros > 0;
   const total = subtotal - valorDesconto;
   // outros gastos (motoboy, embalagem...) saem do bolso do lojista: baixam o lucro, não o total do cliente
   const lucro = total - custo - valorOutros;
@@ -543,12 +546,8 @@ export function VendaForm({
       <div className="flex flex-col gap-7 lg:col-span-3">
         {/* overflow visível no cartão: com overflow-hidden a busca não gruda no topo */}
         <Grupo titulo="Produtos" className="[&>div]:overflow-visible">
-          {/* a busca gruda no topo enquanto a lista rola com a página (sem rolagem dentro da rolagem) */}
-          <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-2 bg-surface py-2">
-            <CampoBusca id="buscar-produto" valor={busca} onMudar={setBusca} placeholder="Buscar produto, marca ou SKU..." rotulo="Buscar produto" />
-          </div>
-
           <ListaProdutos
+            campoBusca={<CampoBusca id="buscar-produto" valor={busca} onMudar={setBusca} placeholder="Buscar produto, marca ou SKU..." rotulo="Buscar produto" />}
             grupos={grupos}
             noCarrinho={noCarrinho}
             precoPadrao={precoPadrao}
@@ -567,8 +566,8 @@ export function VendaForm({
               {linhas.map(({ item, produto }) => (
                 // duas linhas: foto e nome em cima; preço e quantidade embaixo, com a largura toda
                 // (ao lado do nome, os botões de 44 px não cabiam em 390 px)
-                <li key={item.chave} className="entra flex flex-col gap-2 px-1 py-3">
-                  <div className="flex items-center gap-3">
+                <li key={item.chave} className="entra flex flex-col gap-2 px-1 py-3 sm:grid sm:grid-cols-[44px_minmax(0,1fr)_9rem_auto_5.5rem] sm:items-center sm:gap-x-3">
+                  <div className="flex items-center gap-3 sm:contents">
                     <FotoProduto url={produto.foto} />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-[15px] font-medium leading-snug text-ink">{produto.produto_nome}</p>
@@ -578,13 +577,13 @@ export function VendaForm({
                         </p>
                       )}
                       {item.quantidade > 1 && (
-                        <p className="mt-0.5 text-[13px] tabular-nums text-ink-muted">
+                        <p className="mt-0.5 text-[13px] tabular-nums text-ink-muted sm:hidden">
                           {item.quantidade} × {formatBRL(paraNumero(item.preco))} = {formatBRL(item.quantidade * paraNumero(item.preco))}
                         </p>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center justify-between gap-3 sm:contents">
                     <label
                       className="flex h-11 w-[9rem] min-w-0 items-center gap-1.5 rounded-xl border border-line bg-fill px-2.5 text-ink-muted focus-within:border-brand focus-within:bg-surface focus-within:ring-4 focus-within:ring-brand/15"
                       title="Toque para mudar o preço desta venda"
@@ -633,8 +632,11 @@ export function VendaForm({
                       </button>
                     </div>
                   </div>
+                  <p className="hidden text-right text-[15px] font-semibold tabular-nums text-ink sm:block">
+                    {formatBRL(item.quantidade * paraNumero(item.preco))}
+                  </p>
                   {item.quantidade > produto.estoque && (
-                    <p role="status" className="text-right text-[13px] text-warning">
+                    <p role="status" className="text-right text-[13px] text-warning sm:col-span-5 sm:pl-14 sm:text-left">
                       Vai ficar com estoque negativo (encomenda).
                     </p>
                   )}
@@ -657,8 +659,11 @@ export function VendaForm({
           </button>
         </Grupo>
 
-        <Grupo titulo="Cliente" semPadding>
-          <div className="px-4">
+      </div>
+
+      <div className="flex flex-col gap-7 lg:col-span-2">
+        <Grupo titulo="Cliente e pagamento" semPadding>
+          <div className="flex flex-col px-4">
             <SelectOuTexto
               label="Cliente"
               opcoes={clientes}
@@ -669,13 +674,6 @@ export function VendaForm({
               placeholder="Digite o nome do cliente (opcional)"
               vazio="Avulso (sem cadastro)"
             />
-          </div>
-        </Grupo>
-      </div>
-
-      <div className="flex flex-col gap-7 lg:col-span-2">
-        <Grupo titulo="Pagamento" semPadding>
-          <div className="flex flex-col px-4">
             <div className="py-3">
               <Segmentado
                 name="tipo_pagamento"
@@ -754,34 +752,47 @@ export function VendaForm({
               vazio="Escolher"
               sugestoes={CANAIS_SUGERIDOS}
             />
-            <LinhaCampo rotulo="Desconto (R$)">
-              <input
-                inputMode="numeric"
-                value={desconto}
-                onChange={(e) => setDesconto(mascaraDinheiro(e.target.value))}
-                placeholder="0,00"
-                className={valorLinha}
-              />
-            </LinhaCampo>
-            <LinhaCampo
-              rotulo="Outros gastos (R$)"
-              extra={
-                <p className="text-[13px] text-ink-muted">
-                  Motoboy, embalagem, taxa... Sai do seu lucro e do caixa; o total do cliente não muda.
-                </p>
-              }
-            >
-              <input
-                inputMode="numeric"
-                value={outrosGastos}
-                onChange={(e) => setOutrosGastos(mascaraDinheiro(e.target.value))}
-                placeholder="0,00"
-                className={valorLinha}
-              />
-            </LinhaCampo>
             <LinhaCampo rotulo="Data da venda">
               <input type="date" value={data} max={hoje} onChange={(e) => mudarData(e.target.value)} className={valorLinha} />
             </LinhaCampo>
+            <button
+              type="button"
+              onClick={() => setMaisAberto((m) => !m)}
+              aria-expanded={maisAbertoVale}
+              className="flex w-full items-center justify-between border-t border-line py-3 text-left text-[15px] text-brand-text"
+            >
+              Desconto e outros gastos
+              <IconChevronDown width={16} height={16} className={`transition ${maisAbertoVale ? "rotate-180" : ""}`} />
+            </button>
+            {maisAbertoVale && (
+              <div className="entra">
+              <LinhaCampo rotulo="Desconto (R$)">
+                <input
+                  inputMode="numeric"
+                  value={desconto}
+                  onChange={(e) => setDesconto(mascaraDinheiro(e.target.value))}
+                  placeholder="0,00"
+                  className={valorLinha}
+                />
+              </LinhaCampo>
+              <LinhaCampo
+                rotulo="Outros gastos (R$)"
+                extra={
+                  <p className="text-[13px] text-ink-muted">
+                    Motoboy, embalagem, taxa... Sai do seu lucro e do caixa; o total do cliente não muda.
+                  </p>
+                }
+              >
+                <input
+                  inputMode="numeric"
+                  value={outrosGastos}
+                  onChange={(e) => setOutrosGastos(mascaraDinheiro(e.target.value))}
+                  placeholder="0,00"
+                  className={valorLinha}
+                />
+              </LinhaCampo>
+              </div>
+            )}
           </div>
         </Grupo>
 
@@ -803,17 +814,20 @@ export function VendaForm({
                 <dd className="tabular-nums">{formatBRL(valorOutros)}</dd>
               </div>
             )}
-            <div className="flex items-baseline justify-between pt-1">
-              <dt className="text-ink-2">Total</dt>
-              <dd className="text-2xl font-semibold tabular-nums text-ink">{formatBRL(total)}</dd>
-            </div>
-            {linhas.length > 0 && (
-              <div className="flex justify-between text-xs">
-                <dt className="text-ink-muted">Lucro estimado</dt>
-                <dd className={`tabular-nums ${lucro >= 0 ? "text-positive" : "text-danger"}`}>{formatBRL(lucro)}</dd>
-              </div>
-            )}
           </dl>
+
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[32px] font-bold leading-none tracking-tight tabular-nums text-ink">{formatBRL(total)}</p>
+            {linhas.length > 0 && (
+              <span
+                className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
+                  lucro >= 0 ? "bg-positive-tint text-positive" : "bg-danger-tint text-danger"
+                }`}
+              >
+                {lucro >= 0 ? "Lucro de" : "Prejuízo de"} {formatBRL(Math.abs(lucro))}
+              </span>
+            )}
+          </div>
 
           {tipoPagamento === "a_prazo" && total > 0 && (
             <div className="border-t border-line pt-3 text-[13px] text-ink-muted">

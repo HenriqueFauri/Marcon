@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { formatBRL } from "@/lib/format";
 import { IconPlus } from "@/components/icons";
@@ -191,6 +191,7 @@ export function ListaProdutos({
   busca = "",
   abertoInicial,
   aoCadastrar,
+  campoBusca,
 }: {
   grupos: GrupoVendavel[];
   noCarrinho: Map<string, number>;
@@ -201,6 +202,8 @@ export function ListaProdutos({
   abertoInicial?: string | null;
   // toque em "Cadastrar": a venda guarda o carrinho antes de sair da tela
   aoCadastrar?: () => void;
+  // campo de busca do formulário: gruda no topo com o botão do leitor ao lado
+  campoBusca: ReactNode;
 }) {
   const [aberto, setAberto] = useState<string | null>(abertoInicial ?? null);
   const [limite, setLimite] = useState(PRIMEIROS);
@@ -239,9 +242,13 @@ export function ListaProdutos({
     }
   }, [grupos, noCarrinho, onAdicionar]);
 
+  // a busca gruda no topo enquanto a lista rola com a página (sem rolagem dentro da rolagem)
   const leitor = (
-    <div className="mb-2">
-      <BotaoLerCodigo rotulo="Ler código de barras" className={`${btnSecondary} min-h-11 w-full`} onCodigo={buscarPorCodigo} />
+    <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-2 bg-surface py-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">{campoBusca}</div>
+        <BotaoLerCodigo rotulo="" className={`${btnSecondary} !h-11 !w-11 shrink-0 !p-0`} onCodigo={buscarPorCodigo} />
+      </div>
     </div>
   );
 
