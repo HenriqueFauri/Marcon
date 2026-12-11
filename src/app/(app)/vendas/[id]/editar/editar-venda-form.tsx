@@ -201,7 +201,7 @@ export function EditarVendaForm({
         <button
           type="submit"
           disabled={isPending}
-          className={`${btnPrimary} h-[54px] w-full !text-[17px] shadow-lg shadow-brand/30 lg:h-auto lg:py-3 lg:shadow-sm`}
+          className={`${btnPrimary} h-[54px] w-full !text-[17px] lg:h-auto lg:py-3`}
         >
           {isPending ? "Salvando..." : "Salvar alterações"}
         </button>
