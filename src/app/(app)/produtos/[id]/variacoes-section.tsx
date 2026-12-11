@@ -13,6 +13,7 @@ import { Field, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/compone
 import { Grupo, Segmentado } from "@/components/ajustes";
 import { IconPlus } from "@/components/icons";
 import { atualizarVariacao, criarVariacao, excluirVariacao } from "../actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 function textoValor(v: number | null) {
   return v == null ? "" : Number(v).toFixed(2).replace(".", ",");
@@ -39,24 +40,10 @@ function CustoEPreco({
   return (
     <>
       <Field label="Custo (R$)">
-        <input
-          name="custo"
-          inputMode="decimal"
-          value={custo}
-          onChange={(e) => setCusto(e.target.value)}
-          className={inputClass}
-          placeholder={formatBRL(custoPadrao)}
-        />
+        <CampoDinheiro name="custo" value={custo} onChange={setCusto} placeholder={formatBRL(custoPadrao)} />
       </Field>
       <Field label="Preço (R$)">
-        <input
-          name="preco_venda"
-          inputMode="decimal"
-          value={preco}
-          onChange={(e) => setPreco(e.target.value)}
-          className={inputClass}
-          placeholder={formatBRL(precoPadrao)}
-        />
+        <CampoDinheiro name="preco_venda" value={preco} onChange={setPreco} placeholder={formatBRL(precoPadrao)} />
       </Field>
       <div className="col-span-2 sm:col-span-4">
         <Margem custo={custoEfetivo} preco={precoEfetivo} />

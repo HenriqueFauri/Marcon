@@ -43,6 +43,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Busca que muda a URL | `SearchInput` | `src/components/search-input.tsx` |
 | Busca na própria tela (sem URL) | `CampoBusca` | `src/components/search-input.tsx` |
 | Linha de formulário com rótulo à esquerda e valor à direita | `LinhaCampo` + `valorLinha` | `src/components/ajustes.tsx`, `src/components/ui.tsx` |
+| Valor em reais (preço, custo, frete, caixa) | `CampoDinheiro`: começa pelos centavos (digitar 1 mostra 0,01) e o formulário recebe o valor limpo. Nunca `inputMode="decimal"` solto para dinheiro. Na Nova venda, o equivalente em `valorLinha` usa `mascaraDinheiro` | `src/components/campo-dinheiro.tsx` |
 | Linha só de leitura | `LinhaInfo` | `src/components/ajustes.tsx` |
 | Lista para escolher um item (produto, passo, saída) | `ListaEscolha` + `ItemEscolha` | `src/components/ajustes.tsx` |
 | Janela, folha do celular, confirmação | `Modal` (`folha` no celular) | `src/components/modal.tsx` |

@@ -9,6 +9,7 @@ import { Field, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/compone
 import { IconPlus, IconTrash } from "@/components/icons";
 import { formatBRL, formatData, hojeISO, somarDias } from "@/lib/format";
 import { registrarPedidoCompra } from "../actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 export interface ProdutoOpcao {
   id: string;
@@ -214,14 +215,7 @@ export function FormCompra({
                     />
                   </Field>
                   <Field label="Preço unitário (R$)">
-                    <input
-                      value={l.valor}
-                      onChange={(e) => mudar(l.chave, { valor: e.target.value })}
-                      inputMode="decimal"
-                      required
-                      placeholder="0,00"
-                      className={inputClass}
-                    />
+                    <CampoDinheiro value={l.valor} onChange={(v) => mudar(l.chave, { valor: v })} required placeholder="0,00" />
                   </Field>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-[13px] text-ink-muted">
@@ -259,7 +253,7 @@ export function FormCompra({
 
       <Grupo titulo="Frete e total">
         <Field label="Frete (R$)" hint={!freteValido ? <span className="text-danger">Confira o valor do frete.</span> : undefined}>
-          <input value={frete} onChange={(e) => setFrete(e.target.value)} inputMode="decimal" placeholder="0,00" className={inputClass} />
+          <CampoDinheiro value={frete} onChange={setFrete} placeholder="0,00" />
         </Field>
         <Field label="Observações">
           <textarea value={observacoes} onChange={(e) => setObservacoes(e.target.value)} rows={2} className={inputClass} placeholder="Opcional" />

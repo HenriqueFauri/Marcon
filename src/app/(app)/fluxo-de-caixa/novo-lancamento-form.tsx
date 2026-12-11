@@ -10,6 +10,7 @@ import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { formatBRL } from "@/lib/format";
 import { atualizarLancamento, criarLancamentoManual, excluirLancamento } from "./actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 const CATEGORIAS_PADRAO = ["Aluguel", "Energia", "Internet", "Frete", "Embalagens", "Marketing", "Taxas", "Salários", "Retirada", "Aporte", "Outros"];
 
@@ -95,15 +96,7 @@ export function LancamentoForm({
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valor (R$) *">
-              <input
-                name="valor"
-                inputMode="decimal"
-                required
-                defaultValue={lancamento ? lancamento.valor.toFixed(2).replace(".", ",") : undefined}
-                className={inputClass}
-                placeholder="0,00"
-                pattern="[0-9]+([.,][0-9]{1,2})?"
-              />
+              <CampoDinheiro name="valor" required defaultValue={lancamento ? lancamento.valor : ""} placeholder="0,00" />
             </Field>
             <Field label="Data">
               <input name="data" type="date" defaultValue={lancamento?.data ?? hoje} className={inputClass} />
