@@ -8,6 +8,7 @@ import { inputClass } from "./ui";
 // É o único jeito de digitar dinheiro no app (venda, produto, caixa, compras, vitrine).
 //  * value/onChange: o texto vai e volta já formatado ("1.234,50"); quem lê o estado usa lerNumero (lib/numero.ts).
 //  * defaultValue: número ou texto ("49.9", "49,90"); o campo mostra formatado.
+//  * o valor inicial é lido só na montagem (e volta nele no form.reset): para trocar de registro, troque a key.
 //  * name: o formulário recebe o valor limpo ("1234.50"), então o servidor não precisa saber da máscara.
 const CANONICO = /^\d{1,3}(\.\d{3})*,\d{2}$/;
 
@@ -63,6 +64,15 @@ export function CampoDinheiro({
         inputMode="numeric"
         autoComplete="off"
         value={exibido}
+        // colar "49,9" ou "R$ 1.234,50" vale o número colado, não os dígitos como centavos
+        onPaste={(e) => {
+          const colado = lerNumero(e.clipboardData.getData("text").replace(/[R$\s]/g, ""));
+          if (colado === null || colado < 0) return;
+          e.preventDefault();
+          const novo = formatarValor(colado);
+          setInterno(novo);
+          onChange?.(novo);
+        }}
         onChange={(e) => {
           const novo = mascara(e.target.value);
           setInterno(novo);
