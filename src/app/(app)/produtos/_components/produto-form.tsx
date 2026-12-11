@@ -19,6 +19,7 @@ import { AutoTextarea } from "@/components/auto-textarea";
 import { Grupo, Interruptor, LinhaLink, Segmentado } from "@/components/ajustes";
 import { Field, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import { IconBox, IconChevronDown, IconPlus, IconTrash } from "@/components/icons";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 const UNIDADES = [
   ["un", "Unidade (un)"],
@@ -33,8 +34,7 @@ const UNIDADES = [
 ] as const;
 
 function paraNumero(v: string) {
-  const n = Number(v.replace(",", "."));
-  return v.trim() && Number.isFinite(n) ? n : null;
+  return lerNumero(v);
 }
 
 // categoria: escolhida da lista; "Nova categoria" abre um campo para digitar o nome
@@ -117,22 +117,18 @@ function LinhaVariacaoNova({
           <input name="var_estoque" type="number" inputMode="numeric" min="0" step="1" defaultValue={0} className={inputClass} />
         </Field>
         <Field label="Custo (R$)">
-          <input
+          <CampoDinheiro
             name="var_custo"
-            inputMode="decimal"
             value={custo}
-            onChange={(e) => setCusto(e.target.value)}
-            className={inputClass}
+            onChange={setCusto}
             placeholder={custoPadrao !== null ? formatBRL(custoPadrao) : "Do produto"}
           />
         </Field>
         <Field label="Preço (R$)">
-          <input
+          <CampoDinheiro
             name="var_preco"
-            inputMode="decimal"
             value={preco}
-            onChange={(e) => setPreco(e.target.value)}
-            className={inputClass}
+            onChange={setPreco}
             placeholder={precoPadrao !== null ? formatBRL(precoPadrao) : "Do produto"}
           />
         </Field>
@@ -454,26 +450,10 @@ export function ProdutoForm({
               label={editando ? "Custo médio (R$)" : "Preço de custo (R$) *"}
               hint={editando ? "Atualizado a cada entrada de estoque." : undefined}
             >
-              <input
-                name="custo"
-                inputMode="decimal"
-                required
-                value={custo}
-                onChange={(e) => setCusto(e.target.value)}
-                className={inputClass}
-                placeholder="0,00"
-              />
+              <CampoDinheiro name="custo" required value={custo} onChange={setCusto} placeholder="0,00" />
             </Field>
             <Field label="Preço (R$) *">
-              <input
-                name="preco_varejo"
-                inputMode="decimal"
-                required
-                value={preco}
-                onChange={(e) => setPreco(e.target.value)}
-                className={inputClass}
-                placeholder="0,00"
-              />
+              <CampoDinheiro name="preco_varejo" required value={preco} onChange={setPreco} placeholder="0,00" />
             </Field>
             {!editando && (
               <Field
