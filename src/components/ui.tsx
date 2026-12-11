@@ -19,7 +19,7 @@ export const btnDanger = `${btnBase} bg-danger px-5 py-2.5 text-on-danger hover:
 // com o btnPrimary da tela. Some a cor: `${btnSmall} bg-fill text-ink hover:bg-fill-strong` (neutra)
 // ou `${btnSmall} bg-botao` (destaque, no máximo uma por linha).
 export const btnSmall =
-  "inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-brand/40 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[9px] px-3 py-1.5 text-[13px] font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-brand/40 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 export const btnSmallNeutro = `${btnSmall} bg-fill text-ink hover:bg-fill-strong`;
 export const btnIcon =
   "inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-fill hover:text-ink disabled:opacity-50";
