@@ -204,8 +204,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     if (qual === "hoje") {
       const deHoje = todasVendas.filter((v) => v.data === hoje);
       const agora = horaNoFuso(new Date());
-      const primeira = Math.min(8, agora, ...deHoje.map((v) => horaNoFuso(new Date(v.created_at))));
-      const ultima = Math.max(agora, primeira + 1);
+      const primeira = Math.min(8, Math.max(agora - 1, 0), ...deHoje.map((v) => horaNoFuso(new Date(v.created_at))));
+      const ultima = agora;
       return Array.from({ length: ultima - primeira + 1 }, (_, i) => {
         const h = primeira + i;
         const valor = deHoje.filter((v) => horaNoFuso(new Date(v.created_at)) === h).reduce((s, v) => s + Number(v.valor_total), 0);

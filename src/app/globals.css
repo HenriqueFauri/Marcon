@@ -479,6 +479,10 @@ span.fonte-elegante {
   font-weight: 700;
   white-space: nowrap;
 }
+.vivo-balao-inicio { left: 0; transform: none; }
+.vivo-balao-inicio::after { left: 10px; }
+.vivo-balao-fim { left: auto; right: 0; transform: none; }
+.vivo-balao-fim::after { left: auto; right: 6px; }
 .vivo-balao::after {
   content: "";
   position: absolute;

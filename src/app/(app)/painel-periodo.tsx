@@ -282,7 +282,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
                     className={`vivo-capsula ${melhor ? "vivo-capsula-melhor" : hoje ? "vivo-capsula-hoje" : ""}`}
                     style={{ height: `${altura}%`, animationDelay: `${0.25 + i * 0.04}s` }}
                   >
-                    {melhor && <span className="vivo-balao">{semCentavos(d.valor)}</span>}
+                    {melhor && <span className={`vivo-balao ${i === 0 ? "vivo-balao-inicio" : i === dias.length - 1 ? "vivo-balao-fim" : ""}`}>{semCentavos(d.valor)}</span>}
                   </div>
                 )}
               </div>
