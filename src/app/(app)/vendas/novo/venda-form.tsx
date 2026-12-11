@@ -566,8 +566,8 @@ export function VendaForm({
               {linhas.map(({ item, produto }) => (
                 // duas linhas: foto e nome em cima; preço e quantidade embaixo, com a largura toda
                 // (ao lado do nome, os botões de 44 px não cabiam em 390 px)
-                <li key={item.chave} className="entra flex flex-col gap-2 px-1 py-3 sm:grid sm:grid-cols-[44px_minmax(0,1fr)_9rem_auto_5.5rem] sm:items-center sm:gap-x-3">
-                  <div className="flex items-center gap-3 sm:contents">
+                <li key={item.chave} className="entra flex flex-col gap-2 px-1 py-3 sm:max-lg:grid 2xl:grid sm:max-lg:grid-cols-[44px_minmax(0,1fr)_9rem_auto_5.5rem] 2xl:grid-cols-[44px_minmax(0,1fr)_9rem_auto_5.5rem] sm:max-lg:items-center 2xl:items-center sm:max-lg:gap-x-3 2xl:gap-x-3">
+                  <div className="flex items-center gap-3 sm:max-lg:contents 2xl:contents">
                     <FotoProduto url={produto.foto} />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-[15px] font-medium leading-snug text-ink">{produto.produto_nome}</p>
@@ -577,13 +577,13 @@ export function VendaForm({
                         </p>
                       )}
                       {item.quantidade > 1 && (
-                        <p className="mt-0.5 text-[13px] tabular-nums text-ink-muted sm:hidden">
+                        <p className="mt-0.5 text-[13px] tabular-nums text-ink-muted sm:max-lg:hidden 2xl:hidden">
                           {item.quantidade} × {formatBRL(paraNumero(item.preco))} = {formatBRL(item.quantidade * paraNumero(item.preco))}
                         </p>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-3 sm:contents">
+                  <div className="flex items-center justify-between gap-3 sm:max-lg:contents 2xl:contents">
                     <label
                       className="flex h-11 w-[9rem] min-w-0 items-center gap-1.5 rounded-xl border border-line bg-fill px-2.5 text-ink-muted focus-within:border-brand focus-within:bg-surface focus-within:ring-4 focus-within:ring-brand/15"
                       title="Toque para mudar o preço desta venda"
@@ -632,11 +632,11 @@ export function VendaForm({
                       </button>
                     </div>
                   </div>
-                  <p className="hidden text-right text-[15px] font-semibold tabular-nums text-ink sm:block">
+                  <p className="hidden text-right text-[15px] font-semibold tabular-nums text-ink sm:max-lg:block 2xl:block">
                     {formatBRL(item.quantidade * paraNumero(item.preco))}
                   </p>
                   {item.quantidade > produto.estoque && (
-                    <p role="status" className="text-right text-[13px] text-warning sm:col-span-5 sm:pl-14 sm:text-left">
+                    <p role="status" className="text-right text-[13px] text-warning sm:max-lg:col-span-5 sm:max-lg:pl-14 sm:max-lg:text-left 2xl:col-span-5 2xl:pl-14 2xl:text-left">
                       Vai ficar com estoque negativo (encomenda).
                     </p>
                   )}
@@ -766,31 +766,37 @@ export function VendaForm({
             </button>
             {maisAbertoVale && (
               <div className="entra">
-              <LinhaCampo rotulo="Desconto (R$)">
-                <input
-                  inputMode="numeric"
-                  value={desconto}
-                  onChange={(e) => setDesconto(mascaraDinheiro(e.target.value))}
-                  placeholder="0,00"
-                  className={valorLinha}
-                />
-              </LinhaCampo>
-              <LinhaCampo
-                rotulo="Outros gastos (R$)"
-                extra={
-                  <p className="text-[13px] text-ink-muted">
-                    Motoboy, embalagem, taxa... Sai do seu lucro e do caixa; o total do cliente não muda.
-                  </p>
-                }
-              >
-                <input
-                  inputMode="numeric"
-                  value={outrosGastos}
-                  onChange={(e) => setOutrosGastos(mascaraDinheiro(e.target.value))}
-                  placeholder="0,00"
-                  className={valorLinha}
-                />
-              </LinhaCampo>
+                <LinhaCampo rotulo="Desconto (R$)">
+                  <input
+                    inputMode="numeric"
+                    value={desconto}
+                    onChange={(e) => {
+                      setMaisAberto(true);
+                      setDesconto(mascaraDinheiro(e.target.value));
+                    }}
+                    placeholder="0,00"
+                    className={valorLinha}
+                  />
+                </LinhaCampo>
+                <LinhaCampo
+                  rotulo="Outros gastos (R$)"
+                  extra={
+                    <p className="text-[13px] text-ink-muted">
+                      Motoboy, embalagem, taxa... Sai do seu lucro e do caixa; o total do cliente não muda.
+                    </p>
+                  }
+                >
+                  <input
+                    inputMode="numeric"
+                    value={outrosGastos}
+                    onChange={(e) => {
+                      setMaisAberto(true);
+                      setOutrosGastos(mascaraDinheiro(e.target.value));
+                    }}
+                    placeholder="0,00"
+                    className={valorLinha}
+                  />
+                </LinhaCampo>
               </div>
             )}
           </div>
