@@ -171,14 +171,16 @@ export async function criarVersaoAnuncio(produtoId: string): Promise<ActionResul
 // Dá nome à versão. Nome em branco volta ao padrão "Anúncio #n".
 export async function renomearVersaoAnuncio(dados: { id: string; produtoId: string; rotulo: string }): Promise<ActionResult> {
   try {
-    const rotulo = dados.rotulo.trim().slice(0, 40);
+    const rotulo = dados.rotulo.slice(0, 40).trim();
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("produto_anuncios")
       .update({ rotulo: rotulo || null })
       .eq("id", dados.id)
-      .eq("produto_id", dados.produtoId);
+      .eq("produto_id", dados.produtoId)
+      .select("id");
     if (error) return falha(error);
+    if (!data?.length) return { ok: false, error: "Essa versão não existe mais. Atualize a página." };
     atualizarTelas(dados.produtoId);
     return { ok: true };
   } catch (e) {
@@ -189,8 +191,9 @@ export async function renomearVersaoAnuncio(dados: { id: string; produtoId: stri
 export async function excluirVersaoAnuncio(dados: { id: string; produtoId: string }): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.from("produto_anuncios").delete().eq("id", dados.id).eq("produto_id", dados.produtoId);
+    const { data, error } = await supabase.from("produto_anuncios").delete().eq("id", dados.id).eq("produto_id", dados.produtoId).select("id");
     if (error) return falha(error);
+    if (!data?.length) return { ok: false, error: "Essa versão não existe mais. Atualize a página." };
     atualizarTelas(dados.produtoId);
     return { ok: true, message: "Versão apagada." };
   } catch (e) {

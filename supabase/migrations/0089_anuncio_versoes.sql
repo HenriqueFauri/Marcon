@@ -89,20 +89,36 @@ language plpgsql
 security invoker
 set search_path = public
 as $$
+declare
+  v_produto uuid;
+  v_ids uuid[];
 begin
   if auth.uid() is null then
     raise exception 'Sua sessão expirou. Entre novamente.';
   end if;
-  if not exists (select 1 from produto_anuncios where id = p_anuncio_id and owner_id = auth.uid()) then
+  select produto_id into v_produto from produto_anuncios where id = p_anuncio_id and owner_id = auth.uid();
+  if v_produto is null then
     raise exception 'anúncio não encontrado';
   end if;
-  if coalesce(array_length(p_fotos, 1), 0) > 20 then
+  -- repetida vira uma só, na posição da primeira vez
+  select coalesce(array_agg(d.foto_id order by d.pos), '{}'::uuid[]) into v_ids
+    from (select distinct on (x.foto_id) x.foto_id, x.pos
+          from unnest(coalesce(p_fotos, '{}'::uuid[])) with ordinality as x(foto_id, pos)
+          order by x.foto_id, x.pos) d;
+  if coalesce(array_length(v_ids, 1), 0) > 20 then
     raise exception 'Escolha no máximo 20 fotos.';
   end if;
+  -- foto apagada em outra aba: mensagem de tela, não erro técnico
+  if (select count(*) from produto_fotos where id = any (v_ids) and owner_id = auth.uid() and produto_id = v_produto)
+     <> coalesce(array_length(v_ids, 1), 0) then
+    raise exception 'Essa foto não existe mais. Atualize a página.';
+  end if;
+  -- duas escolhas ao mesmo tempo na mesma versão não se pisam
+  perform pg_advisory_xact_lock(hashtextextended('anuncio_fotos:' || p_anuncio_id::text, 0));
   delete from anuncio_fotos where anuncio_id = p_anuncio_id and owner_id = auth.uid();
   insert into anuncio_fotos (owner_id, anuncio_id, foto_id, ordem)
     select auth.uid(), p_anuncio_id, x.foto_id, (x.pos - 1)::integer
-    from unnest(coalesce(p_fotos, '{}'::uuid[])) with ordinality as x(foto_id, pos);
+    from unnest(v_ids) with ordinality as x(foto_id, pos);
 end;
 $$;
 revoke execute on function definir_fotos_anuncio(uuid, uuid[]) from public, anon;

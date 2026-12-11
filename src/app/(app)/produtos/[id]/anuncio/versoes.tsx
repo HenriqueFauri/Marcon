@@ -105,7 +105,16 @@ export function AnunciosVersoes({
         </>
       )}
 
-      <AnunciosEditor key={atual?.id ?? "novo"} produtoId={produtoId} anuncio={atual} dados={dados} iaDisponivel={iaDisponivel} />
+      {/* todas as versões ficam montadas e só a escolhida aparece: trocar de aba não perde o que foi digitado */}
+      {anuncios.length === 0 ? (
+        <AnunciosEditor key="novo" produtoId={produtoId} anuncio={null} dados={dados} iaDisponivel={iaDisponivel} />
+      ) : (
+        anuncios.map((a) => (
+          <div key={a.id} hidden={a.id !== atual?.id} className="flex flex-col gap-7">
+            <AnunciosEditor produtoId={produtoId} anuncio={a} dados={dados} iaDisponivel={iaDisponivel} />
+          </div>
+        ))
+      )}
 
       {atual && anuncios.length > 1 && <ApagarVersao produtoId={produtoId} anuncio={atual} nome={nomeDaVersao(atual, indice)} aoApagar={() => setEscolhida(null)} />}
     </>
@@ -138,11 +147,12 @@ function NomeDaVersao({ produtoId, anuncio, padrao }: { produtoId: string; anunc
 
 // Toque numa foto para usar na versão; o número mostra a ordem. Sem nenhuma escolhida, vale todas.
 function FotosDaVersao({ produtoId, anuncioId, fotos, inicial }: { produtoId: string; anuncioId: string; fotos: FotoComUrl[]; inicial: string[] }) {
-  const { run } = useAction();
+  const { isPending, run } = useAction();
   const existentes = new Set(fotos.map((f) => f.id));
   const [escolhidas, setEscolhidas] = useState<string[]>(inicial.filter((id) => existentes.has(id)));
 
   function alternar(id: string) {
+    if (isPending) return;
     const novas = escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id];
     setEscolhidas(novas);
     run(() => definirFotosVersao({ id: anuncioId, produtoId, fotoIds: novas }), { onError: () => setEscolhidas(escolhidas) });
@@ -151,7 +161,7 @@ function FotosDaVersao({ produtoId, anuncioId, fotos, inicial }: { produtoId: st
   return (
     <Grupo
       titulo="Fotos desta versão"
-      rodape={escolhidas.length === 0 ? "Sem escolha, a versão usa todas as fotos do produto." : `${escolhidas.length} ${escolhidas.length === 1 ? "foto escolhida" : "fotos escolhidas"}. A primeira é a capa.`}
+      rodape={escolhidas.length > 0 ? `${escolhidas.length} ${escolhidas.length === 1 ? "foto escolhida" : "fotos escolhidas"}` : undefined}
     >
       <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
         {fotos
@@ -164,6 +174,7 @@ function FotosDaVersao({ produtoId, anuncioId, fotos, inicial }: { produtoId: st
                 <button
                   type="button"
                   onClick={() => alternar(f.id)}
+                  disabled={isPending}
                   aria-pressed={marcada}
                   aria-label={marcada ? `Foto ${posicao + 1}, tocar para tirar` : "Usar esta foto"}
                   className={`relative block aspect-square w-full overflow-hidden rounded-xl bg-fill ${marcada ? "ring-2 ring-brand" : ""}`}
