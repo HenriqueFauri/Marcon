@@ -40,6 +40,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const whatsapp = true;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
+  // logo da loja no topo do menu (a mesma de Configurações, Empresa); sem logo, o menu mostra as iniciais
+  const logoPath = user.user_metadata?.empresa_logo_path as string | undefined;
+  const { data: logoAssinada } = logoPath ? await supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600) : { data: null };
+  const logoUrl = logoAssinada?.signedUrl ?? null;
   const nome =
     (user.user_metadata?.nome as string | undefined) ??
     (user.user_metadata?.full_name as string | undefined) ??
@@ -54,9 +58,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <AvisoOffline />
       <div data-clarity-mask="true" className="flex min-h-dvh">
-        <Sidebar nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
+        <Sidebar nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileNav nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
+          <MobileNav nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8 2xl:max-w-[100rem] 2xl:px-8">
             <AvisoPlano situacao={situacao} vitrineNoAr={vitrineRow?.ativa === true} />
             {children}

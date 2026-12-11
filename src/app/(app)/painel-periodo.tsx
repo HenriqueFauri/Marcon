@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
 import { Badge } from "@/components/ui";
@@ -106,28 +106,57 @@ const X0 = 14;
 const X1 = 286;
 const BASE = 118;
 
-// curva macia que passa pelos valores reais (cúbica monotônica: arredonda sem inventar pico)
+// curva bem arredondada (pedido do dono): suaviza os pontos com média gaussiana normalizada e
+// reescala pelo próprio topo, assim o pico encosta no alto do gráfico e as subidas viram colinas.
+// O rótulo do pico mostra sempre o valor real.
 function curvaMacia(valores: number[]) {
   const n = valores.length;
   if (n < 2) return null;
-  const maior = Math.max(...valores, 0);
-  const pontos = valores.map((v, i) => ({ x: X0 + (i * (X1 - X0)) / (n - 1), y: BASE - (maior > 0 ? (v / maior) * 90 : 0) }));
-  const h = pontos[1].x - pontos[0].x;
-  const incl = pontos.slice(0, -1).map((p, i) => (pontos[i + 1].y - p.y) / h);
-  const tang = pontos.map((_, i) => {
-    if (i === 0) return incl[0];
-    if (i === n - 1) return incl[n - 2];
-    const a = incl[i - 1];
-    const b = incl[i];
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-  });
-  let d = `M${pontos[0].x.toFixed(1)} ${pontos[0].y.toFixed(1)}`;
-  for (let i = 0; i < n - 1; i++) {
-    const p = pontos[i];
-    const q = pontos[i + 1];
-    d += ` C${(p.x + h / 3).toFixed(1)} ${(p.y + (tang[i] * h) / 3).toFixed(1)} ${(q.x - h / 3).toFixed(1)} ${(q.y - (tang[i + 1] * h) / 3).toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+  const sigma = Math.max(0.75, n / 24);
+  const suave = (t: number) => {
+    let soma = 0;
+    let pesos = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.exp(-((t - i) ** 2) / (2 * sigma * sigma));
+      soma += valores[i] * w;
+      pesos += w;
+    }
+    return soma / pesos;
+  };
+  const m = Math.max(48, n * 4);
+  const amostras = Array.from({ length: m + 1 }, (_, k) => (k * (n - 1)) / m);
+  const alturas = amostras.map(suave);
+  const topo = Math.max(...alturas, 0);
+  const y = (v: number) => BASE - (topo > 0 ? (v / topo) * 90 : 0);
+  const x = (t: number) => X0 + (t * (X1 - X0)) / (n - 1);
+  const p = amostras.map((t, k) => ({ x: x(t), y: y(alturas[k]) }));
+  // Catmull-Rom para bezier: liga as amostras sem quina
+  let d = `M${p[0].x.toFixed(1)} ${p[0].y.toFixed(1)}`;
+  for (let k = 0; k < p.length - 1; k++) {
+    const a = p[Math.max(k - 1, 0)];
+    const b = p[k];
+    const c = p[k + 1];
+    const e = p[Math.min(k + 2, p.length - 1)];
+    d += ` C${(b.x + (c.x - a.x) / 6).toFixed(1)} ${(b.y + (c.y - a.y) / 6).toFixed(1)} ${(c.x - (e.x - b.x) / 6).toFixed(1)} ${(c.y - (e.y - b.y) / 6).toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
   }
-  return { d, perto: (i: number) => pontos[i], ultimo: pontos[n - 1] };
+  return { d, perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), ultimo: p[p.length - 1] };
+}
+
+// número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
+function useContagem(valor: number, duracao = 1300, atraso = 200) {
+  const [atual, setAtual] = useState(0);
+  useEffect(() => {
+    let quadro = 0;
+    const inicio = performance.now() + atraso;
+    const passo = (agora: number) => {
+      const t = Math.min(Math.max((agora - inicio) / duracao, 0), 1);
+      setAtual(valor * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) quadro = requestAnimationFrame(passo);
+    };
+    quadro = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(quadro);
+  }, [valor, duracao, atraso]);
+  return atual;
 }
 
 const pos = (x: number, y: number) => ({ left: `${(x / 3).toFixed(2)}%`, top: `${(y / 1.4).toFixed(2)}%` });
@@ -186,7 +215,9 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
       </div>
       <div className="relative z-10 mt-auto pb-6 text-center">
         <p className="text-[15px] text-vivo-ink">{titulo}</p>
-        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`}>{formatBRL(dados.faturamento)}</p>
+        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`} aria-label={formatBRL(dados.faturamento)}>
+          <TotalContando key={periodo} valor={dados.faturamento} />
+        </p>
         <p className="mt-1 text-[13px] text-vivo-muted">
           {dados.qtd ? (
             <>
@@ -200,6 +231,10 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
       </div>
     </section>
   );
+}
+
+function TotalContando({ valor }: { valor: number }) {
+  return <>{formatBRL(useContagem(valor))}</>;
 }
 
 const ROTULO_PERIODO: Record<Periodo, string> = { hoje: "Hoje", semana: "7 dias", mes: "Mês" };
@@ -232,7 +267,7 @@ export function CartaoLucro() {
         <div className="min-w-0 text-center sm:text-left">
           <p className={`${tamanhoLucro(formatBRL(Math.abs(dados.lucro)))} font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
             {dados.lucro < 0 ? "−" : ""}
-            {formatBRL(Math.abs(dados.lucro))}
+            <TotalContando valor={Math.abs(dados.lucro)} />
           </p>
           <div className="mt-3 flex h-2.5 gap-[3px]" aria-hidden="true">
             <i className="vivo-barra-h block rounded-full bg-fill-strong" style={{ width: `${pctCusto}%` }} />

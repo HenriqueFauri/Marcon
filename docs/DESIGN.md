@@ -171,4 +171,4 @@ Toda espera tem de aparecer na tela. Peças prontas, sem biblioteca:
 - **Linha que navega:** termine o `Link` com `<SetaLink />` (o "›" vira spinner) e some `linkPendente` à classe do `Link` (a linha escurece). Tem de estar dentro do `Link` (`useLinkStatus`). `LinhaLink` já faz isso.
 - **Botão que chama server action:** `useAction()` e `disabled={isPending}`; o texto vai em `<RotuloAcao pendente={isPending} ocupado="Salvando...">Salvar</RotuloAcao>`, que mostra spinner sem mudar a largura do botão.
 - **Rota lenta:** crie `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` (`src/components/esqueleto.tsx`). Sem ele, vale o esqueleto genérico de `(app)/loading.tsx`.
-- Movimento respeita `prefers-reduced-motion` (`motion-reduce:`). Exceção: os cartões vivos do Início mantêm uma entrada curta e sem pulo, porque o carregamento faz parte da leitura do painel (decisão do dono, 11/12).
+- Movimento respeita `prefers-reduced-motion` (`motion-reduce:`). Exceção: os cartões vivos do Início mantêm a entrada completa (número subindo do zero, curva desenhando, cápsulas crescendo), porque o carregamento faz parte da leitura do painel (decisão do dono, 11/12).

@@ -510,12 +510,8 @@ span.fonte-elegante {
 .vivo-ponto { animation: vivo-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1.25s both; }
 .vivo-agora { animation: vivo-pop 0.4s ease 1.5s both; }
 .vivo-arco { animation: vivo-arco 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both; }
+/* menu do computador: preenchimento suave dos ícones em dois tons (icones-menu.tsx) */
+.duo { opacity: 0.16; }
+[aria-current="page"] .duo { opacity: 0.3; }
 .vivo-capsula { animation: graf-crescer 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
 .vivo-barra-h { transform-origin: left; animation: graf-esticar 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both; }
-@media (prefers-reduced-motion: reduce) {
-  .entra-cartao { animation: graf-aparecer 0.35s ease both; }
-  .vivo-curva { animation-duration: 0.6s; }
-  .vivo-ponto,
-  .vivo-agora { animation: graf-aparecer 0.3s ease 0.5s both; }
-  .vivo-capsula { animation-duration: 0.4s; animation-timing-function: ease-out; }
-}

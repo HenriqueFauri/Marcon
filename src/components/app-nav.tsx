@@ -23,6 +23,7 @@ import {
 } from "./icons";
 import { Badge } from "./ui";
 import { BuscaGlobal } from "./busca-global";
+import { ICONES_MENU } from "./icones-menu";
 import { SignOutButton } from "./sign-out-button";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -79,12 +80,24 @@ function contagemDe(item: NavItem, contagens?: Contagens) {
   return [item.href, ...(item.tambem ?? [])].reduce((s, h) => s + (contagens[h] ?? 0), 0) || undefined;
 }
 
-function Marca({ nomeNegocio, nome }: { nomeNegocio: string; nome: string }) {
+// iniciais da loja: primeira letra das duas primeiras palavras ("Marcon Utilidades" vira MU)
+function iniciais(nome: string) {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  return (partes.slice(0, 2).map((p) => p.charAt(0)).join("") || "M").toUpperCase();
+}
+
+// a loja no topo do menu: a logo enviada em Configurações, ou as iniciais do nome quando não tem logo
+function Marca({ nomeNegocio, nome, logoUrl }: { nomeNegocio: string; nome: string; logoUrl?: string | null }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-fill text-sm font-bold text-on-brand">
-        {nomeNegocio.trim().charAt(0).toUpperCase() || "G"}
-      </div>
+      {logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- URL assinada do Storage, muda a cada hora
+        <img src={logoUrl} alt={`Logo de ${nomeNegocio}`} className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-line" />
+      ) : (
+        <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-[14px] font-bold tracking-tight text-canvas">
+          {iniciais(nomeNegocio)}
+        </div>
+      )}
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-ink">{nomeNegocio}</p>
         <p className="truncate text-xs text-ink-muted">{nome}</p>
@@ -123,19 +136,37 @@ function PlanoLink({ plano, pathname, onNavigate }: { plano: PlanoNav; pathname:
   );
 }
 
-function ItemNav({ item, pathname, onNavigate, contagem }: { item: NavItem; pathname: string; onNavigate?: () => void; contagem?: number }) {
+function ItemNav({
+  item,
+  pathname,
+  onNavigate,
+  contagem,
+  lateral,
+}: {
+  item: NavItem;
+  pathname: string;
+  onNavigate?: () => void;
+  contagem?: number;
+  // menu do computador: texto em cor cheia, página atual em terracota viva e ícones em dois tons
+  lateral?: boolean;
+}) {
   const isAtivo = ativo(pathname, item);
-  const Icone = item.icon;
+  const Icone = (lateral && ICONES_MENU[item.href]) || item.icon;
+  const classes = lateral
+    ? isAtivo
+      ? "bg-brand-fill font-semibold text-on-brand shadow-md shadow-brand/30"
+      : "font-medium text-ink hover:bg-fill"
+    : isAtivo
+      ? "bg-brand-tint font-medium text-brand-text"
+      : "text-ink-2 hover:bg-fill hover:text-ink";
   return (
     <Link
       href={item.href}
       onClick={onNavigate}
       aria-current={isAtivo ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition ${
-        isAtivo ? "bg-brand-tint font-medium text-brand-text" : "text-ink-2 hover:bg-fill hover:text-ink"
-      }`}
+      className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition ${classes}`}
     >
-      <Icone className={isAtivo ? "" : "text-brand-text"} />
+      <Icone className={lateral || isAtivo ? "" : "text-brand-text"} />
       <span className="flex-1">{item.label}</span>
       {contagem && SELOS[item.href] ? (
         <span
@@ -145,7 +176,7 @@ function ItemNav({ item, pathname, onNavigate, contagem }: { item: NavItem; path
           {contagem > 99 ? "99+" : contagem}
         </span>
       ) : contagem ? (
-        <span className="text-xs tabular-nums text-ink-muted">{contagem}</span>
+        <span className={`text-xs tabular-nums ${lateral && isAtivo ? "text-on-brand" : "text-ink-muted"}`}>{contagem}</span>
       ) : null}
     </Link>
   );
@@ -158,7 +189,9 @@ function ListaNav({
   admin,
   whatsapp,
   sem = [],
+  lateral,
 }: {
+  lateral?: boolean;
   pathname: string;
   onNavigate?: () => void;
   contagens?: Contagens;
@@ -177,10 +210,12 @@ function ListaNav({
     <nav className="flex flex-col gap-4" aria-label="Menu principal">
       {grupos.map((g, idx) => (
         <div key={idx} className="flex flex-col gap-0.5">
-          {g.titulo && <p className="px-3 pb-1 text-xs font-semibold text-ink-muted">{g.titulo}</p>}
+          {g.titulo && (
+            <p className={lateral ? "px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted" : "px-3 pb-1 text-xs font-semibold text-ink-muted"}>{g.titulo}</p>
+          )}
           {g.hrefs.map((h) => {
             const item = porHref.get(h)!;
-            return <ItemNav key={h} item={item} pathname={pathname} onNavigate={onNavigate} contagem={contagemDe(item, contagens)} />;
+            return <ItemNav key={h} item={item} pathname={pathname} onNavigate={onNavigate} contagem={contagemDe(item, contagens)} lateral={lateral} />;
           })}
         </div>
       ))}
@@ -191,6 +226,7 @@ function ListaNav({
 export function Sidebar({
   nomeNegocio,
   nome,
+  logoUrl,
   contagens,
   plano,
   admin,
@@ -198,6 +234,7 @@ export function Sidebar({
 }: {
   nomeNegocio: string;
   nome: string;
+  logoUrl?: string | null;
   contagens?: Contagens;
   plano: PlanoNav;
   admin?: boolean;
@@ -207,13 +244,13 @@ export function Sidebar({
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface/60 px-3 py-5 lg:flex">
       <div className="mb-4 px-2">
-        <Marca nomeNegocio={nomeNegocio} nome={nome} />
+        <Marca nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} />
       </div>
       <div className="mb-4 px-1">
         <BuscaGlobal variante="barra" />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} />
+        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} lateral />
       </div>
       <div className="mt-3">
         <PlanoLink plano={plano} pathname={pathname} />
@@ -229,6 +266,7 @@ export function Sidebar({
 export function MobileNav({
   nomeNegocio,
   nome,
+  logoUrl,
   contagens,
   plano,
   planoCabecalho,
@@ -237,6 +275,7 @@ export function MobileNav({
 }: {
   nomeNegocio: string;
   nome: string;
+  logoUrl?: string | null;
   contagens?: Contagens;
   plano: PlanoNav;
   planoCabecalho?: PlanoNav; // o que o cabeçalho mostra; sem ele, o mesmo do menu
@@ -339,7 +378,7 @@ export function MobileNav({
       >
         <div className="flex flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between">
-            <Marca nomeNegocio={nomeNegocio} nome={nome} />
+            <Marca nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} />
             <button
               onClick={() => setAberto(false)}
               aria-label="Fechar menu"
