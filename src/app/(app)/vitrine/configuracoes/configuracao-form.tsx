@@ -8,6 +8,7 @@ import { sugerirSlug, type Entrega } from "@/lib/vitrine";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
 import { Grupo, Interruptor, Segmentado } from "../campos";
 import { salvarConfiguracao } from "../actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 export interface ConfiguracaoVitrine {
   slug: string;
@@ -109,9 +110,8 @@ export function ConfiguracaoForm({
           <Field label="Frete fixo (opcional)" hint="Vazio = combinar no WhatsApp.">
             <div className="flex items-center rounded-xl bg-fill pl-3.5 focus-within:ring-4 focus-within:ring-brand/15 sm:max-w-48">
               <span className="shrink-0 text-[15px] text-ink-muted">R$</span>
-              <input
+              <CampoDinheiro
                 name="frete_fixo"
-                inputMode="decimal"
                 defaultValue={config?.freteFixo ?? ""}
                 placeholder="A combinar"
                 className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-[15px] text-ink outline-none placeholder:text-ink-muted"

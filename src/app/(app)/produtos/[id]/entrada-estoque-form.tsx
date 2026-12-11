@@ -7,10 +7,11 @@ import { formatBRL } from "@/lib/format";
 import { useAction } from "@/components/use-action";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
 import { registrarEntradaEstoque } from "../actions";
+import { lerNumero } from "@/lib/numero";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 function paraNumero(v: string) {
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) ? n : 0;
+  return lerNumero(v) ?? 0;
 }
 
 export function EntradaEstoqueForm({
@@ -80,14 +81,7 @@ export function EntradaEstoqueForm({
           />
         </Field>
         <Field label="Custo unitário (R$) *">
-          <input
-            name="valor_unitario"
-            inputMode="decimal"
-            required
-            value={valor}
-            onChange={(e) => setValor(e.target.value)}
-            className={inputClass}
-          />
+          <CampoDinheiro name="valor_unitario" required value={valor} onChange={setValor} />
         </Field>
         <Field label="Data da compra">
           <input name="data" type="date" defaultValue={hoje} max={hoje} className={inputClass} />
