@@ -60,8 +60,8 @@ export function UltimasVendas({ vendas, atraso }: { vendas: VendaRecente[]; atra
       {vendas.length === 0 ? (
         <p className="py-6 text-center text-[14px] text-ink-muted">Nenhuma venda ainda</p>
       ) : (
-        vendas.map((v) => (
-          <Link key={v.id} href={`/vendas/${v.id}`} className="-mx-2 flex items-center gap-3 rounded-xl border-t border-line px-2 py-2 transition first-of-type:border-t-0 hover:bg-fill/60">
+        vendas.map((v, i) => (
+          <Link key={v.id} href={`/vendas/${v.id}`} style={{ animationDelay: `${atraso + 0.25 + i * 0.12}s` }} className="vivo-linha -mx-2 flex items-center gap-3 rounded-xl border-t border-line px-2 py-2 transition first-of-type:border-t-0 hover:bg-fill/60">
             {v.foto ? (
               // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
               <img src={v.foto} alt="" className="h-[46px] w-[46px] shrink-0 rounded-xl object-cover" />

@@ -128,7 +128,7 @@ function curvaMacia(valores: number[]) {
 }
 
 // número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
-function useContagem(valor: number, duracao = 2300, atraso = 400) {
+function useContagem(valor: number, duracao = 2400, atraso = 450) {
   // null até montar: o servidor mostra o valor final (invisível), nunca um R$ 0,00 falso
   const [atual, setAtual] = useState<number | null>(null);
   useEffect(() => {
@@ -172,7 +172,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
   return (
-    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.1s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
+    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.15s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <h2 className="text-[13px] text-vivo-muted">Vendas</h2>
         <Abas vivo />
@@ -222,8 +222,13 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   );
 }
 
-function TotalContando({ valor }: { valor: number }) {
-  const atual = useContagem(valor);
+function PctContando({ valor }: { valor: number }) {
+  const atual = useContagem(valor, 2200, 950);
+  return <>{Math.round(atual ?? valor)}</>;
+}
+
+function TotalContando({ valor, atraso }: { valor: number; atraso?: number }) {
+  const atual = useContagem(valor, 2400, atraso);
   return (
     <>
       <span aria-hidden="true" className={atual === null ? "invisible" : undefined}>
@@ -244,7 +249,7 @@ export function CartaoLucro() {
   const custo = Math.max(dados.faturamento - dados.lucro, 0);
   const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
-    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.6s] lg:col-span-7">
+    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.65s] lg:col-span-7">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
@@ -254,17 +259,17 @@ export function CartaoLucro() {
           <svg viewBox="0 0 200 112" className="block w-full overflow-visible" role="img" aria-label={`Margem de ${Math.round(margem * 100)}%`}>
             <path d="M14 104 A86 86 0 0 1 186 104" className="vivo-riscos" />
             <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco-fundo" />
-            {arco > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${arco} 100` }} />}
+            {arco > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${arco} 100`, animationDelay: "0.95s" }} />}
           </svg>
           <div className="absolute inset-x-0 bottom-0 text-center">
-            <b className="block text-[30px] leading-none tracking-tight text-ink">{margem < 0 ? "−" : ""}{Math.abs(Math.round(margem * 100))}%</b>
+            <b className="block text-[30px] leading-none tracking-tight text-ink">{margem < 0 ? "−" : ""}<PctContando valor={Math.abs(Math.round(margem * 100))} />%</b>
             <small className="text-[12px] text-ink-muted">de margem</small>
           </div>
         </div>
         <div className="min-w-0 text-center sm:text-left">
           <p className={`${tamanhoLucro(formatBRL(Math.abs(dados.lucro)))} font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
             {dados.lucro < 0 ? "−" : ""}
-            <TotalContando valor={Math.abs(dados.lucro)} />
+            <TotalContando valor={Math.abs(dados.lucro)} atraso={950} />
           </p>
           <div className="mt-3 flex h-2.5 gap-[3px]" aria-hidden="true">
             <i className="vivo-barra-h block rounded-full bg-fill-strong" style={{ width: `${pctCusto}%` }} />
@@ -292,7 +297,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
   const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
   const media = dias.length ? dias.reduce((s, d) => s + d.valor, 0) / dias.length : 0;
   return (
-    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.35s] lg:col-span-7">
+    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.4s] lg:col-span-7">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Vendas por dia</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
@@ -312,7 +317,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
                 {altura > 0 && (
                   <div
                     className={`vivo-capsula ${melhor ? "vivo-capsula-melhor" : hoje ? "vivo-capsula-hoje" : ""}`}
-                    style={{ height: `${altura}%`, animationDelay: `${0.7 + i * 0.07}s` }}
+                    style={{ height: `${altura}%` }}
                   >
                     {melhor && <span className={`vivo-balao ${i === 0 ? "vivo-balao-inicio" : i === dias.length - 1 ? "vivo-balao-fim" : ""}`}>{semCentavos(d.valor)}</span>}
                   </div>
