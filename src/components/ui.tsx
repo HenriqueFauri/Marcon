@@ -11,7 +11,7 @@ export const inputClass =
 const btnBase =
   "inline-flex items-center justify-center gap-1.5 rounded-[9px] text-[15px] font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-brand/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
-export const btnPrimary = `${btnBase} bg-botao px-5 py-2.5 shadow-[0_10px_24px_-12px_var(--brand)]`;
+export const btnPrimary = `${btnBase} bg-botao px-5 py-2.5`;
 export const btnSecondary = `${btnBase} bg-fill px-5 py-2.5 text-ink hover:bg-fill-strong`;
 export const btnGhost = `${btnBase} px-4 py-2.5 font-medium text-ink-2 hover:bg-fill hover:text-ink`;
 export const btnDanger = `${btnBase} bg-danger px-5 py-2.5 text-on-danger hover:bg-danger/90`;
