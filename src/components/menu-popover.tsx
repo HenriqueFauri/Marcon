@@ -49,7 +49,7 @@ export function MenuPopover({
         type="button"
         onClick={() => setAberto((a) => !a)}
         aria-expanded={aberto}
-        aria-haspopup="menu"
+        aria-label={embutido ? titulo : undefined}
         className={`flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[15px] transition active:bg-fill ${
           embutido ? "font-semibold" : "hairline bg-surface"
         } ${destaque ? "font-semibold text-brand-text" : "text-ink"}`}
@@ -59,11 +59,10 @@ export function MenuPopover({
       </button>
       {aberto && (
         <>
-          <div className="fixed inset-0 z-30 bg-black/40 sm:hidden" aria-hidden="true" />
+          <div className="fixed inset-0 z-[45] bg-black/40 sm:hidden" aria-hidden="true" onClick={() => setAberto(false)} />
           <div
-            role="menu"
             onClick={(e) => (e.target as HTMLElement).closest("a") && setAberto(false)}
-            className={`fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-y-auto rounded-t-3xl bg-surface px-4 pb-8 pt-2 shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-12 sm:max-h-none sm:w-60 sm:overflow-visible sm:rounded-2xl sm:p-1.5 sm:shadow-xl sm:ring-1 sm:ring-line ${
+            className={`fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-3xl bg-surface px-4 pb-8 pt-2 shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-12 sm:max-h-none sm:w-60 sm:overflow-visible sm:rounded-2xl sm:p-1.5 sm:shadow-xl sm:ring-1 sm:ring-line ${
               alinhar === "direita" ? "sm:right-0" : "sm:left-0"
             }`}
           >
@@ -81,7 +80,6 @@ export function MenuPopover({
 export function ItemMenu({ children, ativo, href }: { children: ReactNode; ativo: boolean; href: string }) {
   return (
     <Link
-      role="menuitem"
       aria-current={ativo ? "true" : undefined}
       href={href}
       replace

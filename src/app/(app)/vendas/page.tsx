@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import type { Venda } from "@/types/domain";
-import { deslocarMes, formatBRL, formatData, hojeISO, intervaloDoMes, nomeDoMes, somarDias } from "@/lib/format";
+import { deslocarMes, formatBRL, formatData, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
 import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
 import { capasDosProdutos } from "@/lib/capas-produto";
 import { FormDatas, PeriodoMenu } from "@/components/seletor-periodo";
@@ -55,7 +55,7 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
     if (seguro) {
       const partes = [`cliente_nome.ilike.%${seguro}%`];
       const { data: porProduto } = await supabase.from("venda_itens").select("venda_id").ilike("produto_nome", `%${seguro}%`).limit(PAGINA_TOTAIS);
-      const ids = [...new Set((porProduto ?? []).map((i) => i.venda_id as string))];
+      const ids = [...new Set((porProduto ?? []).map((i) => i.venda_id as string))].slice(0, 150); // a lista vai na URL da consulta
       if (ids.length) partes.push(`id.in.(${ids.join(",")})`);
       if (/^[\d.,\sR$]+$/.test(seguro)) {
         const numero = Number(seguro.replace(/R\$|\s/g, "").replace(/\./g, "").replace(",", "."));
@@ -123,7 +123,8 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
     base = todas.linhas;
   }
   const somar = (linhas: Totais[]) => {
-    const ok = linhas.filter((v) => v.status !== "cancelada");
+    // no filtro Canceladas os números são das próprias canceladas
+    const ok = filtro === "canceladas" ? linhas : linhas.filter((v) => v.status !== "cancelada");
     const vendido = ok.reduce((s, v) => s + Number(v.valor_total), 0);
     const lucro = ok.reduce((s, v) => s + (Number(v.valor_total) - Number(v.custo_total)), 0);
     return { qtd: ok.length, vendido, lucro, ticket: ok.length ? vendido / ok.length : 0, aPrazo: ok.filter((v) => v.tipo_pagamento === "a_prazo").length };
@@ -131,9 +132,9 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
   const atual = somar(base);
   const margem = atual.vendido > 0 ? (atual.lucro / atual.vendido) * 100 : 0;
 
-  // comparação com o mês anterior: só olhando um mês inteiro, sem busca nem filtro
+  // comparação com o mês anterior: só olhando um mês já fechado, sem busca nem filtro
   let anterior: { nome: string; vendido: number; ticket: number } | null = null;
-  if (noMes && !busca && !filtro) {
+  if (noMes && !busca && !filtro && periodo.mes < mesAtual()) {
     const mesAnterior = deslocarMes(periodo.mes, -1);
     const { inicio: de, fimExclusivo: ate } = intervaloDoMes(mesAnterior);
     const antes = await totaisDe(de, ate, false);
@@ -217,9 +218,11 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
             title="Nenhuma venda encontrada"
             description="Tente outro nome, produto ou valor, ou tire o filtro."
             action={
-              <Link href={hrefVendas("", "")} className={btnPrimary}>
-                Limpar busca
-              </Link>
+              filtro ? (
+                <Link href={hrefVendas(busca, "")} className={btnPrimary}>
+                  Ver todas
+                </Link>
+              ) : undefined
             }
           />
         ) : (
@@ -235,7 +238,7 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
             const totalDoDia = doDia.filter((v) => v.status !== "cancelada").reduce((s, v) => s + Number(v.valor_total), 0);
             return (
               <section key={dia}>
-                <div className="sticky top-0 z-[5] mb-1.5 flex items-baseline justify-between gap-3 bg-canvas px-4 py-1.5 text-[13px] text-ink-muted sm:static sm:py-0">
+                <div className="mb-1.5 flex items-baseline justify-between gap-3 px-4 text-[13px] text-ink-muted">
                   <h2 className="uppercase">{nomeDoDia(dia)}</h2>
                   <p className="tabular-nums">
                     {doDia.length === 1 ? "1 venda" : `${doDia.length} vendas`}, {formatBRL(totalDoDia)}
