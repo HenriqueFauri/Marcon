@@ -292,7 +292,7 @@ const CURVA_EXEMPLO = "M14 104 C30 100 36 86 52 82 C68 78 74 96 90 96 C106 96 11
 
 function PainelVendas() {
   return (
-    <div className="cartao-vivo flex flex-col rounded-3xl p-[18px]">
+    <div className="cartao-vivo vivo-calmo flex flex-col rounded-3xl p-[18px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <p className="text-[13px] text-vivo-muted">Vendas</p>
         <div className="vivo-abas grid grid-cols-3 rounded-full p-[3px] text-center text-[12px]">

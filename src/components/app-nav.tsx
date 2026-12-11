@@ -92,7 +92,7 @@ function Marca({ nomeNegocio, nome, logoUrl }: { nomeNegocio: string; nome: stri
     <div className="flex items-center gap-3">
       {logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- URL assinada do Storage, muda a cada hora
-        <img src={logoUrl} alt={`Logo de ${nomeNegocio}`} className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-line" />
+        <img src={logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-line" />
       ) : (
         <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-[14px] font-bold tracking-tight text-canvas">
           {iniciais(nomeNegocio)}

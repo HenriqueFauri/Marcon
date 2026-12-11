@@ -513,5 +513,10 @@ span.fonte-elegante {
 /* menu do computador: preenchimento suave dos ícones em dois tons (icones-menu.tsx) */
 .duo { opacity: 0.16; }
 [aria-current="page"] .duo { opacity: 0.3; }
+/* a exceção do dono vale para o Início; na landing quem pede menos movimento ganha uma entrada curta */
+@media (prefers-reduced-motion: reduce) {
+  .vivo-calmo .vivo-curva { animation-duration: 0.6s; }
+  .vivo-calmo .vivo-ponto { animation: graf-aparecer 0.3s ease 0.5s both; }
+}
 .vivo-capsula { animation: graf-crescer 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
 .vivo-barra-h { transform-origin: left; animation: graf-esticar 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both; }

@@ -139,12 +139,13 @@ function curvaMacia(valores: number[]) {
     const e = p[Math.min(k + 2, p.length - 1)];
     d += ` C${(b.x + (c.x - a.x) / 6).toFixed(1)} ${(b.y + (c.y - a.y) / 6).toFixed(1)} ${(c.x - (e.x - b.x) / 6).toFixed(1)} ${(c.y - (e.y - b.y) / 6).toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
   }
-  return { d, perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), ultimo: p[p.length - 1] };
+  return { d, perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), altura: suave, ultimo: p[p.length - 1] };
 }
 
 // número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
 function useContagem(valor: number, duracao = 1300, atraso = 200) {
-  const [atual, setAtual] = useState(0);
+  // null até montar: o servidor mostra o valor final (invisível), nunca um R$ 0,00 falso
+  const [atual, setAtual] = useState<number | null>(null);
   useEffect(() => {
     let quadro = 0;
     const inicio = performance.now() + atraso;
@@ -174,11 +175,14 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const valores = dados.serie.map((p) => p.valor);
   const curva = curvaMacia(valores);
   const maior = Math.max(...valores, 0);
+  // o balão fica no topo do morro mais alto da curva e mostra o valor real daquele ponto
   let iPico = 0;
-  valores.forEach((v, i) => {
-    if (v >= valores[iPico]) iPico = i;
-  });
-  const pico = curva && maior > 0 ? curva.perto(iPico) : null;
+  if (curva) {
+    valores.forEach((_, i) => {
+      if (curva.altura(i) >= curva.altura(iPico)) iPico = i;
+    });
+  }
+  const pico = curva && maior > 0 && valores[iPico] > 0 ? curva.perto(iPico) : null;
   const picoNoFim = iPico === valores.length - 1;
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
@@ -205,7 +209,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
         )}
         {pico && (
           <span className={`vivo-ponto ${pico.x > 250 ? "vivo-ponto-fim" : pico.x < 50 ? "vivo-ponto-inicio" : ""}`} style={pos(pico.x, pico.y)}>
-            <b>{semCentavos(maior)}</b>
+            <b>{semCentavos(valores[iPico])}</b>
             <small>{dados.serie[iPico]?.rotulo}</small>
           </span>
         )}
@@ -215,7 +219,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
       </div>
       <div className="relative z-10 mt-auto pb-6 text-center">
         <p className="text-[15px] text-vivo-ink">{titulo}</p>
-        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`} aria-label={formatBRL(dados.faturamento)}>
+        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`}>
           <TotalContando key={periodo} valor={dados.faturamento} />
         </p>
         <p className="mt-1 text-[13px] text-vivo-muted">
@@ -234,7 +238,15 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
 }
 
 function TotalContando({ valor }: { valor: number }) {
-  return <>{formatBRL(useContagem(valor))}</>;
+  const atual = useContagem(valor);
+  return (
+    <>
+      <span aria-hidden="true" className={atual === null ? "invisible" : undefined}>
+        {formatBRL(atual ?? valor)}
+      </span>
+      <span className="sr-only">{formatBRL(valor)}</span>
+    </>
+  );
 }
 
 const ROTULO_PERIODO: Record<Periodo, string> = { hoje: "Hoje", semana: "7 dias", mes: "Mês" };
