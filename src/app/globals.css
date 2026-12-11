@@ -77,16 +77,27 @@ body {
   background: var(--brand-gradient-hover);
 }
 
-/* Botão principal do app (btnPrimary): terracota cheia e mais funda, sem degradê, texto branco. */
+/* Botão principal do app (btnPrimary e btnSmall): terracota cheia da marca, chapada (sem degradê
+   nem brilho), com fio de luz em cima, fio escuro embaixo e sombra curta neutra. Aprovado em 11/12. */
 .bg-botao {
-  background: color-mix(in srgb, var(--brand) 90%, black);
+  background: var(--brand);
   color: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2),
+    0 1px 2px rgb(0 0 0 / 0.3);
+}
+:root[data-theme="dark"] .bg-botao {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2),
+    0 1px 2px rgb(0 0 0 / 0.6);
 }
 :root[data-theme="dark"] .bg-botao {
   color: var(--ink);
 }
 .bg-botao:hover {
-  background: color-mix(in srgb, var(--brand) 82%, black);
+  background: color-mix(in srgb, var(--brand) 90%, black);
 }
 
 /* Barras de vidro (abas do celular, cabeçalho). */
