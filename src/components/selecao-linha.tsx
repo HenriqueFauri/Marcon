@@ -71,7 +71,7 @@ export function SelecaoLinha({
             role="listbox"
             aria-label={rotulo}
             onClick={(e) => e.preventDefault()}
-            className="hairline absolute right-0 top-full z-30 mt-2 max-h-72 min-w-[15rem] overflow-y-auto rounded-2xl bg-surface p-1.5 shadow-lg shadow-black/15"
+            className="hairline absolute right-0 top-full z-30 mt-2 max-h-80 min-w-[15rem] overflow-y-auto rounded-2xl bg-surface p-1.5 shadow-lg shadow-black/15"
           >
             {opcoes.map((o) => {
               const ativa = o.valor === valor;
