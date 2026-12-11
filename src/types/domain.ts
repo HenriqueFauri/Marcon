@@ -80,6 +80,7 @@ export interface ProdutoAnuncio {
   variacao_id: string | null;
   titulo: string | null;
   descricao: string | null;
+  rotulo: string | null; // nome da versão; sem nome, a tela mostra "Anúncio #n"
   created_at: string;
   updated_at: string;
 }

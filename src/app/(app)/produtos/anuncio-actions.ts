@@ -142,3 +142,71 @@ export async function escreverAnuncioIA(dados: {
     return { ok: false, error: mensagemDeErro(e) };
   }
 }
+
+function atualizarTelas(produtoId: string) {
+  revalidatePath(`/produtos/${produtoId}`);
+  revalidatePath("/produtos");
+}
+
+// Cria uma versão em branco. O limite do plano (1 no grátis, 3 no pago) é do banco: se passou, a mensagem dele volta aqui.
+export async function criarVersaoAnuncio(produtoId: string): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("salvar_anuncio_versao", {
+      p_id: null,
+      p_produto_id: produtoId,
+      p_canal_id: null,
+      p_variacao_id: null,
+      p_titulo: null,
+      p_descricao: null,
+    });
+    if (error) return falha(error);
+    atualizarTelas(produtoId);
+    return { ok: true, id: data as string };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+// Dá nome à versão. Nome em branco volta ao padrão "Anúncio #n".
+export async function renomearVersaoAnuncio(dados: { id: string; produtoId: string; rotulo: string }): Promise<ActionResult> {
+  try {
+    const rotulo = dados.rotulo.trim().slice(0, 40);
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("produto_anuncios")
+      .update({ rotulo: rotulo || null })
+      .eq("id", dados.id)
+      .eq("produto_id", dados.produtoId);
+    if (error) return falha(error);
+    atualizarTelas(dados.produtoId);
+    return { ok: true };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function excluirVersaoAnuncio(dados: { id: string; produtoId: string }): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.from("produto_anuncios").delete().eq("id", dados.id).eq("produto_id", dados.produtoId);
+    if (error) return falha(error);
+    atualizarTelas(dados.produtoId);
+    return { ok: true, message: "Versão apagada." };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+// Fotos da versão, na ordem em que vieram. Lista vazia = todas as fotos do produto (o padrão).
+export async function definirFotosVersao(dados: { id: string; produtoId: string; fotoIds: string[] }): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("definir_fotos_anuncio", { p_anuncio_id: dados.id, p_fotos: dados.fotoIds });
+    if (error) return falha(error);
+    atualizarTelas(dados.produtoId);
+    return { ok: true };
+  } catch (e) {
+    return falha(e);
+  }
+}

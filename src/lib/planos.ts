@@ -25,6 +25,7 @@ export const PLANOS = {
       "Até 10 fotos por produto",
       "Estoque, vendas a prazo e caixa",
       "Anúncios e lembrete de cobrança",
+      "Até 3 versões de anúncio por produto",
       "30 anúncios com IA por mês",
       "Importar produtos, vendas e caixa",
       `Extensão do WhatsApp com ${LIMITES_ZAP_MARCON.fluxos} fluxos automáticos${EM_BREVE}`,
@@ -40,12 +41,13 @@ export const PLANO_PADRAO: PlanoId = "marcon";
 // o que sobra depois do teste, para quem não assina
 export const PLANO_GRATIS = {
   nome: "Grátis",
-  limites: { vendasPorMes: 20, produtos: 30, fotosPorProduto: 3, iaPorMes: 10, mensagens: 5, audios: 2, arquivos: 3, fluxos: 1 },
+  limites: { vendasPorMes: 20, produtos: 30, fotosPorProduto: 3, iaPorMes: 10, anunciosPorProduto: 1, mensagens: 5, audios: 2, arquivos: 3, fluxos: 1 },
   inclui: [
     "Até 20 vendas por mês",
     "Até 30 produtos, com 3 fotos cada",
     "Estoque, vendas a prazo e caixa",
     "Anúncios e lembrete de cobrança",
+    "1 versão de anúncio por produto",
     "10 anúncios com IA por mês",
     "Importar seus produtos",
     `Extensão com 5 mensagens, 2 áudios, 3 arquivos e 1 fluxo${EM_BREVE}`,

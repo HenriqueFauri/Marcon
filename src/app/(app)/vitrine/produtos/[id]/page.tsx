@@ -12,7 +12,7 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: p }, { data: variacoes }, { data: fotos }, { data: anuncios }, { data: canais }, { data: vitrine }, base] =
+  const [{ data: p }, { data: variacoes }, { data: fotos }, { data: anuncios }, { data: vitrine }, base] =
     await Promise.all([
       // da tabela, não da view: a view produtos_com_estoque não tem as colunas da vitrine
       supabase
@@ -22,8 +22,7 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
         .maybeSingle(),
       supabase.from("produto_variacoes").select("id, nome_combinacao, preco_venda, estoque").eq("produto_id", id).order("created_at"),
       supabase.from("produto_fotos").select("id, path, variacao_id, na_vitrine").eq("produto_id", id).order("ordem").order("created_at"),
-      supabase.from("produto_anuncios").select("id, canal_id, titulo, descricao").eq("produto_id", id).order("created_at"),
-      supabase.from("canais_venda").select("id, nome"),
+      supabase.from("produto_anuncios").select("id, rotulo, titulo, descricao").eq("produto_id", id).order("created_at").order("id"),
       supabase.from("vitrines").select("slug, ativa, cor, tema, cor_botao, cor_fundo, cor_texto, cor_faixa").maybeSingle(),
       enderecoDoApp(),
     ]);
@@ -36,8 +35,6 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
 
   const precos = (variacoes ?? []).map((v) => Number(v.preco_venda ?? p.preco_varejo));
   const menor = precos.length ? Math.min(...precos) : Number(p.preco_varejo);
-  const canal = new Map((canais ?? []).map((c) => [c.id as string, c.nome as string]));
-  const contagem = new Map<string, number>();
 
   return (
     <ProdutoNaVitrine
@@ -83,17 +80,15 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
           : null
       }
       anuncios={(anuncios ?? [])
+        // o número é a posição da versão no produto, o mesmo da aba Anúncio
+        .map((a, i) => ({ ...a, rotulo: a.rotulo?.trim() || `Anúncio #${i + 1}` }))
         .filter((a) => (a.titulo ?? "").trim() || (a.descricao ?? "").trim())
-        .map((a) => {
-          const n = (contagem.get(a.canal_id) ?? 0) + 1;
-          contagem.set(a.canal_id, n);
-          return {
-            id: a.id,
-            rotulo: `${canal.get(a.canal_id) ?? "Anúncio"} · versão ${n}`,
-            titulo: a.titulo ?? "",
-            descricao: a.descricao ?? "",
-          };
-        })}
+        .map((a) => ({
+          id: a.id,
+          rotulo: a.rotulo,
+          titulo: a.titulo ?? "",
+          descricao: a.descricao ?? "",
+        }))}
       linkNaLoja={vitrine?.ativa ? `${base}/loja/${vitrine.slug}?p=${p.id}` : null}
     />
   );
