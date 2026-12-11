@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { ParcelaComVenda, ProdutoComEstoque, Venda } from "@/types/domain";
 import { formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
 import { situacaoEstoque } from "@/lib/estoque";
+import { capasDosProdutos } from "@/lib/capas-produto";
 import { EmptyState, btnPrimary } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
 import { CartaoLucro, CartaoVendas, PeriodoProvider, type DadosPeriodo, type DadosPorPeriodo, type Periodo, type PontoSerie } from "./painel-periodo";
@@ -31,22 +32,6 @@ function diasEntre(a: string, b: string) {
   const lista: string[] = [];
   for (let d = a; d <= b; d = somarDias(d, 1)) lista.push(d);
   return lista;
-}
-
-// capa só dos produtos das últimas vendas: lê a view produto_capas filtrada e assina esses caminhos
-async function capasDasRecentes(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
-  const fotos = new Map<string, string>();
-  if (ids.length === 0) return fotos;
-  const { data: capas } = await supabase.from("produto_capas").select("produto_id, path").in("produto_id", [...new Set(ids)]);
-  const caminhos = [...new Set((capas ?? []).map((c) => c.path as string))];
-  if (caminhos.length === 0) return fotos;
-  const { data: assinadas } = await supabase.storage.from("produto-fotos").createSignedUrls(caminhos, 3600);
-  const url = new Map((assinadas ?? []).map((a) => [a.path, a.signedUrl]));
-  for (const c of capas ?? []) {
-    const link = url.get(c.path as string);
-    if (link) fotos.set(c.produto_id as string, link);
-  }
-  return fotos;
 }
 
 function saudacao() {
@@ -218,7 +203,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
   // últimas vendas com a foto do primeiro produto (uma assinatura para as quatro)
   const recentes = (recentesData ?? []) as Pick<VendaComItens, "id" | "data" | "created_at" | "cliente_nome" | "valor_total" | "venda_itens">[];
-  const fotos = await capasDasRecentes(
+  const fotos = await capasDosProdutos(
     supabase,
     recentes.map((v) => v.venda_itens?.[0]?.produto_id).filter((id): id is string => !!id),
   );

@@ -141,6 +141,40 @@ export function StatCard({
   );
 }
 
+// Números da tela numa faixa só (quatro): o primeiro é o principal e fica maior. No celular o
+// primeiro ocupa a linha e os outros dividem duas colunas; a partir de sm, tudo numa fileira
+// com divisórias. Use no lugar de uma grade de StatCard quando os números são de um mesmo período.
+export function FaixaNumeros({
+  itens,
+  className = "",
+}: {
+  itens: { label: string; value: ReactNode; tone?: Tom; hint?: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <div className={`hairline flex flex-wrap rounded-3xl bg-surface sm:grid sm:grid-cols-[1.3fr_1fr_1fr_1fr] ${className}`}>
+      {itens.map((i, n) => (
+        <div
+          key={i.label}
+          className={`min-w-0 px-[18px] sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
+            n === 0 ? "basis-full pb-1 pt-3.5" : "basis-1/2 pb-3.5 pt-2"
+          }`}
+        >
+          <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>
+          <p
+            className={`mt-0.5 truncate font-bold tracking-tight tabular-nums ${TONS[i.tone ?? "neutral"]} ${
+              n === 0 ? "text-[28px] sm:text-[30px]" : "text-[20px] sm:text-[24px]"
+            }`}
+          >
+            {i.value}
+          </p>
+          {i.hint && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.hint}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // gráfico fantasma dos relatórios: no lugar de uma tela em branco
 function GraficoFantasma() {
   return (
