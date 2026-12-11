@@ -157,7 +157,7 @@ export function FaixaNumeros({
         <div
           key={i.label}
           className={`min-w-0 px-3.5 sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
-            n === 0 ? "basis-full pb-3.5 pt-3.5" : `basis-1/3 border-t border-line py-3 sm:border-t-0 ${n > 1 ? "border-l" : ""}`
+            n === 0 ? "basis-full pb-3 pt-3" : `basis-1/3 border-t border-line py-3 sm:border-t-0 ${n > 1 ? "border-l" : ""}`
           }`}
         >
           <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>

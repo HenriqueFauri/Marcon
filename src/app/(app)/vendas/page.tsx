@@ -153,6 +153,9 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
     vendas.map((v) => v.venda_itens?.[0]?.produto_id).filter((id): id is string => !!id),
   );
 
+  // sem nenhuma foto na lista, o quadradinho de ícone só ocupa largura: some
+  const comFotos = fotos.size > 0;
+
   // vendas do período agrupadas por dia, na ordem em que já vieram (mais recentes primeiro)
   const porDia: [string, VendaDaLista[]][] = [];
   for (const v of vendas) {
@@ -206,7 +209,7 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
         className="mb-7"
         itens={[
           { label: "Vendido", value: formatBRL(atual.vendido), hint: dicaVendido },
-          { label: "Lucro", value: formatBRL(atual.lucro), tone: atual.lucro >= 0 ? "positive" : "negative", hint: `${margem.toFixed(1).replace(".", ",")}% de margem` },
+          { label: "Lucro", value: formatBRL(atual.lucro), tone: atual.lucro >= 0 ? "positive" : "negative", hint: `${margem.toFixed(1).replace(".", ",").replace(",0", "")}% margem` },
           { label: "Vendas", value: atual.qtd, hint: atual.aPrazo > 0 ? `${atual.aPrazo} a prazo` : undefined },
           { label: "Ticket médio", value: formatBRL(atual.ticket), hint: anterior ? `${anterior.nome} ${formatBRL(anterior.ticket)}` : undefined },
         ]}
@@ -259,8 +262,13 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
                       <li key={v.id}>
                         <Link
                           href={`/vendas/${v.id}`}
-                          className={`grid grid-cols-[48px_minmax(0,1fr)_auto_12px] items-center gap-3 px-4 py-3 transition active:bg-fill sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_120px_14px] sm:gap-4 sm:px-[18px] sm:hover:bg-fill/50 ${linkPendente} ${cancelada ? "opacity-50" : ""}`}
+                          className={`grid items-center gap-3 px-4 py-3 transition active:bg-fill sm:gap-4 ${
+                            comFotos
+                              ? "grid-cols-[48px_minmax(0,1fr)_auto_12px] sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_120px_14px]"
+                              : "grid-cols-[minmax(0,1fr)_auto_12px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_14px]"
+                          } sm:px-[18px] sm:hover:bg-fill/50 ${linkPendente} ${cancelada ? "opacity-50" : ""}`}
                         >
+                          {comFotos && (
                           <span className="relative h-12 w-12 sm:h-[52px] sm:w-[52px]">
                             {foto ? (
                               // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
@@ -276,16 +284,17 @@ export default async function VendasPage({ searchParams }: PageProps<"/vendas">)
                               </span>
                             )}
                           </span>
+                          )}
                           <span className="min-w-0">
-                            <span className="block truncate text-[17px] text-ink">{v.cliente_nome ?? "Avulsa"}</span>
-                            <span className="block truncate text-[13px] text-ink-muted">{resumoItens}</span>
+                            <span className="block truncate text-[17px] text-ink">{v.cliente_nome ?? resumoItens}</span>
+                            {v.cliente_nome && <span className="block truncate text-[13px] text-ink-muted">{resumoItens}</span>}
                             <span className={`block truncate text-[13px] sm:hidden ${aPrazo ? "text-warning" : "text-ink-muted"}`}>
-                              {pagamento} · {hora}
+                              {[v.cliente_nome ? null : "Avulsa", pagamento, hora].filter(Boolean).join(" · ")}
                             </span>
                           </span>
                           <span className="hidden min-w-0 sm:block">
                             <span className={`block truncate text-[15px] ${aPrazo ? "text-warning" : "text-ink-2"}`}>{pagamento}</span>
-                            <span className="block truncate text-[13px] text-ink-muted">{[v.canal, hora].filter(Boolean).join(" · ")}</span>
+                            <span className="block truncate text-[13px] text-ink-muted">{[v.cliente_nome ? null : "Avulsa", v.canal, hora].filter(Boolean).join(" · ")}</span>
                           </span>
                           <span className="text-right">
                             <span className={`block text-[17px] tabular-nums text-ink ${cancelada ? "line-through" : ""}`}>{formatBRL(v.valor_total)}</span>
