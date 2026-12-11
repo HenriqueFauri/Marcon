@@ -101,6 +101,7 @@ export default async function ProdutoDetalhePage({ params, searchParams }: PageP
 
       <Segmentos
         rotulo="Seções do produto"
+        substituir={false}
         className="mb-6 sm:w-72"
         itens={[
           { href: `/produtos/${p.id}`, label: "Estoque", ativo: aba === "estoque" },

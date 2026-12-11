@@ -54,7 +54,7 @@ const NAV: NavItem[] = [
 
 // atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa em destaque (e nada repetido)
 const NAV_MOBILE = ["/", "/vendas", "/produtos", "/clientes"];
-const NAV_DESTAQUE = ["/fluxo-de-caixa", "/vitrine", "/zap"];
+const NAV_DESTAQUE = ["/fluxo-de-caixa", "/vitrine", "/relatorios"];
 
 // no computador o menu se divide em grupos, como na barra lateral do Mac
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
