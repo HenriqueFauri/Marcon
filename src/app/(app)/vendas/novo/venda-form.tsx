@@ -11,6 +11,7 @@ import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
 import { CampoBusca } from "@/components/search-input";
 import { IconChevronDown, IconPencil, IconPlus, IconTrash } from "@/components/icons";
 import { Modal } from "@/components/modal";
+import { SelecaoLinha } from "@/components/selecao-linha";
 import { registrarVenda } from "../actions";
 import { FotoProduto } from "@/components/foto-produto";
 import { ListaProdutos, agruparVendaveis } from "./produto-seletor";
@@ -116,10 +117,16 @@ export function SelectOuTexto({
           ) : null
         }
       >
-        <select
-          value={valor}
-          onChange={(e) => {
-            const v = e.target.value;
+        <SelecaoLinha
+          rotulo={label}
+          valor={valor}
+          opcoes={[
+            { valor: "", label: vazio },
+            ...opcoes.map((o) => ({ valor: o.id, label: o.nome })),
+            ...extras.map((n) => ({ valor: `sug:${n}`, label: n })),
+            { valor: "__outro", label: "Outro (digitar)" },
+          ]}
+          onMudar={(v) => {
             if (v === "__outro") {
               setId("");
               setTexto("");
@@ -134,21 +141,7 @@ export function SelectOuTexto({
               setId(v);
             }
           }}
-          className={valorLinha}
-        >
-          <option value="">{vazio}</option>
-          {opcoes.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.nome}
-            </option>
-          ))}
-          {extras.map((n) => (
-            <option key={n} value={`sug:${n}`}>
-              {n}
-            </option>
-          ))}
-          <option value="__outro">Outro (digitar)</option>
-        </select>
+        />
       </LinhaCampo>
     );
   }
@@ -169,14 +162,7 @@ export function SelectOuTexto({
       }
     >
       {opcoes.length > 0 ? (
-        <select value={id} onChange={(e) => setId(e.target.value)} className={valorLinha}>
-          <option value="">{vazio}</option>
-          {opcoes.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.nome}
-            </option>
-          ))}
-        </select>
+        <SelecaoLinha rotulo={label} valor={id} opcoes={[{ valor: "", label: vazio }, ...opcoes.map((o) => ({ valor: o.id, label: o.nome }))]} onMudar={setId} />
       ) : (
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={placeholder} className={valorLinha} />
       )}
@@ -662,7 +648,7 @@ export function VendaForm({
       </div>
 
       <div className="flex flex-col gap-7 lg:col-span-2">
-        <Grupo titulo="Cliente e pagamento" semPadding>
+        <Grupo titulo="Cliente e pagamento" semPadding className="[&>div]:overflow-visible">
           <div className="flex flex-col px-4">
             <SelectOuTexto
               label="Cliente"
