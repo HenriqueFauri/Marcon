@@ -50,8 +50,8 @@ export function MenuPopover({
         onClick={() => setAberto((a) => !a)}
         aria-expanded={aberto}
         aria-label={embutido ? titulo : undefined}
-        className={`flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[15px] transition active:bg-fill ${
-          embutido ? "font-semibold" : "hairline bg-surface"
+        className={`flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-[15px] transition active:bg-fill ${
+          embutido ? "px-1 text-[14px] font-semibold sm:px-3.5 sm:text-[15px]" : "hairline bg-surface px-3.5"
         } ${destaque ? "font-semibold text-brand-text" : "text-ink"}`}
       >
         {rotulo}

@@ -127,7 +127,7 @@ export function PeriodoMenu({ periodo, basePath, params = {} }: { periodo: Perio
   const noMes = periodo.modo === "mes";
   const hrefMes = (m: string) => href({ mes: m !== mesAtual() ? m : undefined });
   const noFuturo = noMes && periodo.mes >= mesAtual();
-  const seta = "flex h-10 w-10 shrink-0 items-center justify-center text-ink-muted";
+  const seta = "flex h-10 w-9 shrink-0 items-center justify-center text-ink-muted sm:w-10";
 
   return (
     <div className="hairline flex h-10 min-w-0 items-center rounded-xl bg-surface">
