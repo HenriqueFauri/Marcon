@@ -10,7 +10,6 @@ import { EmptyState, btnPrimary } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
 import { CartaoLucro, CartaoVendas, PeriodoProvider, VendasPorDia, type DadosPeriodo, type DadosPorPeriodo, type DiaVenda, type Periodo, type PontoSerie } from "./painel-periodo";
 import { CartaoAtencao, UltimasVendas, type ItemAtencao, type VendaRecente } from "./inicio-blocos";
-import { capasDeProdutos } from "@/lib/capas";
 import { AvisoNotificacoes } from "./aviso-notificacoes";
 import { LinkPassoLucro } from "./passo-lucro";
 import { IconCheck, IconPlus } from "@/components/icons";
@@ -32,6 +31,22 @@ function diasEntre(a: string, b: string) {
   const lista: string[] = [];
   for (let d = a; d <= b; d = somarDias(d, 1)) lista.push(d);
   return lista;
+}
+
+// capa só dos produtos das últimas vendas: lê a view produto_capas filtrada e assina esses caminhos
+async function capasDasRecentes(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  const fotos = new Map<string, string>();
+  if (ids.length === 0) return fotos;
+  const { data: capas } = await supabase.from("produto_capas").select("produto_id, path").in("produto_id", [...new Set(ids)]);
+  const caminhos = [...new Set((capas ?? []).map((c) => c.path as string))];
+  if (caminhos.length === 0) return fotos;
+  const { data: assinadas } = await supabase.storage.from("produto-fotos").createSignedUrls(caminhos, 3600);
+  const url = new Map((assinadas ?? []).map((a) => [a.path, a.signedUrl]));
+  for (const c of capas ?? []) {
+    const link = url.get(c.path as string);
+    if (link) fotos.set(c.produto_id as string, link);
+  }
+  return fotos;
 }
 
 function saudacao() {
@@ -107,6 +122,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     { data: saldoData },
     { data: ultimaVendaData, count: totalVendas },
     { data: pagarData },
+    { data: recentesData },
   ] = await Promise.all([
     supabase.auth.getUser(),
     supabase.from("produtos_com_estoque").select("*").neq("status", "inativo"),
@@ -128,6 +144,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     supabase.from("vendas").select("id, created_at", { count: "exact" }).neq("status", "cancelada").order("created_at", { ascending: false }).limit(1),
     // contas a pagar em aberto até daqui a 7 dias (as atrasadas entram: também pedem atenção)
     supabase.from("contas_a_pagar").select("valor").eq("status", "aberta").lte("vencimento", somarDias(hoje, 7)),
+    // últimas vendas do cartão, sem limite de data
+    supabase
+      .from("vendas")
+      .select("id, data, created_at, cliente_nome, valor_total, venda_itens(produto_id, produto_nome, quantidade)")
+      .neq("status", "cancelada")
+      .order("data", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(4),
   ]);
 
   const produtos = (produtosData ?? []) as ProdutoComEstoque[];
@@ -193,8 +217,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   ];
 
   // últimas vendas com a foto do primeiro produto (uma assinatura para as quatro)
-  const recentes = todasVendas.slice(0, 4);
-  const fotos = await capasDeProdutos(
+  const recentes = (recentesData ?? []) as Pick<VendaComItens, "id" | "data" | "created_at" | "cliente_nome" | "valor_total" | "venda_itens">[];
+  const fotos = await capasDasRecentes(
     supabase,
     recentes.map((v) => v.venda_itens?.[0]?.produto_id).filter((id): id is string => !!id),
   );
@@ -236,6 +260,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   // sem venda mas com caixa, contas ou estoque acabando, o painel continua (o passo vem acima dele)
   const temOutrosDados = aPagar.length > 0 || parcelas.length > 0 || caixaHoje !== 0 || alertasEstoque.length > 0;
   const passoVenda = (
+    <div className="entra-cartao [animation-delay:0.1s]">
     <EmptyState
       title="Registre sua primeira venda"
       description="Estoque, lucro e caixa se atualizam sozinhos."
@@ -245,6 +270,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </Link>
       }
     />
+    </div>
   );
   const primeirosPassos = passos.some((p) => !p.feito);
 
@@ -268,11 +294,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       </div>
 
       {/* o pedido de avisos só vem depois da primeira venda, quando o app já mostrou valor */}
-      {temVenda && <AvisoNotificacoes />}
+      {temVenda && (
+        <div className="entra-cartao [animation-delay:0.03s]">
+          <AvisoNotificacoes />
+        </div>
+      )}
 
-      {primeirosPassos && <PrimeirosPassos passos={passos} />}
+      {primeirosPassos && (
+        <div className="entra-cartao [animation-delay:0.06s]">
+          <PrimeirosPassos passos={passos} />
+        </div>
+      )}
 
       {proximo === "produto" ? (
+        <div className="entra-cartao [animation-delay:0.1s]">
         <EmptyState
           title="Cadastre seu primeiro produto"
           description="Com custo e preço, cada venda já mostra quanto você lucrou."
@@ -282,6 +317,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             </Link>
           }
         />
+        </div>
       ) : proximo === "venda" && !temOutrosDados ? (
         passoVenda
       ) : (
