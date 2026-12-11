@@ -13,7 +13,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 
 - As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`; a extensão recebe no build (`extensao/css.mjs`).
 - Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx`, `.ts` ou `painel.css`. Exceções com teste: `COR_BARRA` (`theme-toggle.tsx`) e `FUNDO` (`painel-embutido.ts`), que precisam da cor antes do CSS carregar.
-- Foco de campo: `--focus-ring`. Botão principal: terracota cheia e mais funda com texto branco (`.bg-botao` no `btnPrimary`, canto 10px, decisão do dono 11/12); `--brand-gradient` (`.bg-brand-fill`) segue no botão flutuante do celular e na extensão (`.btn-principal`).
+- Foco de campo: `--focus-ring`. Botão principal e botão pequeno de destaque: um padrão só, `.bg-botao` (terracota cheia `--brand`, chapada, texto branco, fio de luz em cima, fio escuro embaixo, sombra curta neutra, canto 9px). Nada de degradê, brilho ou sombra colorida; não criar variação (decisão do dono 11/12); `--brand-gradient` (`.bg-brand-fill`) segue no botão flutuante do celular e na extensão (`.btn-principal`).
 
 ## Peças a usar
 
