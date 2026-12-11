@@ -337,6 +337,7 @@ span.fonte-elegante {
   --vivo-brilho: color-mix(in srgb, var(--brand) 45%, transparent);
   --vivo-ink: var(--ink);
   --vivo-muted: var(--ink-muted);
+  --vivo-luz: var(--surface);
   position: relative;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
@@ -349,6 +350,7 @@ span.fonte-elegante {
 :root[data-theme="dark"] .cartao-vivo {
   --vivo-fundo: color-mix(in srgb, var(--brand) 6%, var(--canvas));
   --vivo-brilho: color-mix(in srgb, var(--brand) 70%, transparent);
+  --vivo-luz: var(--ink);
 }
 .cartao-vivo::after {
   content: "";
@@ -397,7 +399,7 @@ span.fonte-elegante {
   height: 18px;
   margin: -9px 0 0 -9px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, white, color-mix(in srgb, var(--brand) 45%, white) 60%, var(--brand));
+  background: radial-gradient(circle at 35% 35%, var(--vivo-luz), color-mix(in srgb, var(--brand) 45%, var(--vivo-luz)) 60%, var(--brand));
   box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand) 22%, transparent), 0 0 26px 6px color-mix(in srgb, var(--brand) 70%, transparent);
 }
 .vivo-ponto b,
@@ -419,6 +421,8 @@ span.fonte-elegante {
 .vivo-ponto small { top: 26px; font-size: 11px; color: var(--vivo-muted); }
 .vivo-ponto-fim b,
 .vivo-ponto-fim small { left: auto; right: -4px; transform: none; }
+.vivo-ponto-inicio b,
+.vivo-ponto-inicio small { left: -4px; transform: none; }
 .vivo-agora {
   position: absolute;
   width: 10px;

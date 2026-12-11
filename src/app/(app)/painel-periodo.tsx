@@ -85,7 +85,7 @@ function Abas({ vivo = false }: { vivo?: boolean }) {
           role="tab"
           aria-selected={periodo === p.valor}
           onClick={() => trocar(p.valor)}
-          className={`rounded-full px-3 py-1 text-center text-[12px] transition sm:px-3.5 ${
+          className={`min-h-9 rounded-full px-3 py-1 text-center text-[12px] transition sm:min-h-0 sm:px-3.5 ${
             periodo === p.valor ? "vivo-aba-ativa font-semibold shadow-sm" : "font-medium text-vivo-muted hover:text-vivo-ink"
           }`}
         >
@@ -106,38 +106,35 @@ const X0 = 14;
 const X1 = 286;
 const BASE = 118;
 
-// curva macia: cada valor vira um morro (núcleo gaussiano), como na referência do dono
+// curva macia que passa pelos valores reais (cúbica monotônica: arredonda sem inventar pico)
 function curvaMacia(valores: number[]) {
   const n = valores.length;
   if (n < 2) return null;
-  const amostras = 48;
-  const sigma = 0.75;
-  const altura = (t: number) => valores.reduce((a, v, i) => a + v * Math.exp(-((t - i) ** 2) / (2 * sigma * sigma)), 0);
-  const brutos = Array.from({ length: amostras + 1 }, (_, j) => {
-    const t = (j * (n - 1)) / amostras;
-    return { t, y: altura(t) };
+  const maior = Math.max(...valores, 0);
+  const pontos = valores.map((v, i) => ({ x: X0 + (i * (X1 - X0)) / (n - 1), y: BASE - (maior > 0 ? (v / maior) * 90 : 0) }));
+  const h = pontos[1].x - pontos[0].x;
+  const incl = pontos.slice(0, -1).map((p, i) => (pontos[i + 1].y - p.y) / h);
+  const tang = pontos.map((_, i) => {
+    if (i === 0) return incl[0];
+    if (i === n - 1) return incl[n - 2];
+    const a = incl[i - 1];
+    const b = incl[i];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
   });
-  const maior = Math.max(...brutos.map((b) => b.y), 0);
-  const pontos = brutos.map((b) => ({
-    t: b.t,
-    x: X0 + (b.t * (X1 - X0)) / (n - 1),
-    y: BASE - (maior > 0 ? (b.y / maior) * 90 : 0),
-  }));
-  const lim = (y: number) => Math.min(BASE, Math.max(12, y));
   let d = `M${pontos[0].x.toFixed(1)} ${pontos[0].y.toFixed(1)}`;
-  for (let i = 0; i < pontos.length - 1; i++) {
-    const a = pontos[i - 1] ?? pontos[i];
-    const b = pontos[i];
-    const c = pontos[i + 1];
-    const e = pontos[i + 2] ?? c;
-    d += ` C${(b.x + (c.x - a.x) / 6).toFixed(1)} ${lim(b.y + (c.y - a.y) / 6).toFixed(1)} ${(c.x - (e.x - b.x) / 6).toFixed(1)} ${lim(c.y - (e.y - b.y) / 6).toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p = pontos[i];
+    const q = pontos[i + 1];
+    d += ` C${(p.x + h / 3).toFixed(1)} ${(p.y + (tang[i] * h) / 3).toFixed(1)} ${(q.x - h / 3).toFixed(1)} ${(q.y - (tang[i + 1] * h) / 3).toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
   }
-  const perto = (t: number) => pontos.reduce((m, p) => (Math.abs(p.t - t) < Math.abs(m.t - t) ? p : m));
-  return { d, perto, ultimo: pontos[pontos.length - 1] };
+  return { d, perto: (i: number) => pontos[i], ultimo: pontos[n - 1] };
 }
 
 const pos = (x: number, y: number) => ({ left: `${(x / 3).toFixed(2)}%`, top: `${(y / 1.4).toFixed(2)}%` });
 const semCentavos = (v: number) => formatBRL(v).replace(",00", "");
+// número grande sem cortar centavos: diminui a fonte quando o valor é longo
+const tamanhoTotal = (t: string) => (t.length > 12 ? "text-[32px] sm:text-[44px]" : t.length > 10 ? "text-[36px] sm:text-[48px]" : "text-[40px] sm:text-[52px]");
+const tamanhoLucro = (t: string) => (t.length > 12 ? "text-[26px]" : t.length > 10 ? "text-[30px]" : "text-[34px]");
 
 const TITULO_CARTAO: Record<Periodo, string> = { hoje: "Vendas hoje", semana: "Vendas em 7 dias", mes: "Vendas no mês" };
 
@@ -178,7 +175,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
           </svg>
         )}
         {pico && (
-          <span className={`vivo-ponto ${pico.x > 250 ? "vivo-ponto-fim" : ""}`} style={pos(pico.x, pico.y)}>
+          <span className={`vivo-ponto ${pico.x > 250 ? "vivo-ponto-fim" : pico.x < 50 ? "vivo-ponto-inicio" : ""}`} style={pos(pico.x, pico.y)}>
             <b>{semCentavos(maior)}</b>
             <small>{dados.serie[iPico]?.rotulo}</small>
           </span>
@@ -189,7 +186,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
       </div>
       <div className="relative z-10 mt-auto pb-6 text-center">
         <p className="text-[15px] text-vivo-ink">{titulo}</p>
-        <p className="truncate text-[40px] font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink sm:text-[52px]">{formatBRL(dados.faturamento)}</p>
+        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`}>{formatBRL(dados.faturamento)}</p>
         <p className="mt-1 text-[13px] text-vivo-muted">
           {dados.qtd ? (
             <>
@@ -213,7 +210,7 @@ export function CartaoLucro() {
   const margem = dados.faturamento > 0 ? dados.lucro / dados.faturamento : 0;
   const arco = Math.round(Math.min(Math.max(margem, 0), 1) * 100);
   const custo = Math.max(dados.faturamento - dados.lucro, 0);
-  const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 50;
+  const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
     <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.12s] lg:col-span-7">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -228,18 +225,18 @@ export function CartaoLucro() {
             {arco > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${arco} 100` }} />}
           </svg>
           <div className="absolute inset-x-0 bottom-0 text-center">
-            <b className="block text-[30px] leading-none tracking-tight text-ink">{Math.round(margem * 100)}%</b>
+            <b className="block text-[30px] leading-none tracking-tight text-ink">{margem < 0 ? "−" : ""}{Math.abs(Math.round(margem * 100))}%</b>
             <small className="text-[12px] text-ink-muted">de margem</small>
           </div>
         </div>
         <div className="min-w-0 text-center sm:text-left">
-          <p className={`truncate text-[34px] font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
+          <p className={`${tamanhoLucro(formatBRL(Math.abs(dados.lucro)))} font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
             {dados.lucro < 0 ? "−" : ""}
             {formatBRL(Math.abs(dados.lucro))}
           </p>
           <div className="mt-3 flex h-2.5 gap-[3px]" aria-hidden="true">
             <i className="vivo-barra-h block rounded-full bg-fill-strong" style={{ width: `${pctCusto}%` }} />
-            <i className="vivo-barra-h block flex-1 rounded-full bg-positive" />
+            {pctCusto < 100 && <i className="vivo-barra-h block flex-1 rounded-full bg-positive" />}
           </div>
           <div className="mt-2 flex flex-wrap justify-between gap-2 text-[12px] text-ink-muted">
             <span>Custo {formatBRL(custo)}</span>
@@ -257,7 +254,7 @@ export interface DiaVenda {
   valor: number;
 }
 
-// Vendas por dia: cápsulas dos últimos 14 dias (7 no celular), melhor dia aceso, hoje marcado
+// Vendas por dia: cápsulas dos últimos 14 dias, melhor dia aceso, hoje marcado
 export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
   const maior = Math.max(...dias.map((d) => d.valor), 0);
   const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
@@ -269,7 +266,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
       </div>
       <div
-        className="flex min-h-[190px] flex-1 gap-1.5 pt-9 sm:gap-2"
+        className="flex min-h-[190px] flex-1 gap-1 pt-9 sm:gap-2"
         role="img"
         aria-label={`Vendas por dia. Melhor dia: ${iMelhor >= 0 ? formatBRL(maior) : "nenhum"}`}
       >
@@ -278,7 +275,7 @@ export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
           const melhor = i === iMelhor;
           const altura = d.valor > 0 ? Math.max(14, Math.round((d.valor / maior) * 100)) : 0;
           return (
-            <div key={d.data} className={`min-w-0 flex-1 flex-col items-center gap-2 ${i < dias.length - 7 ? "hidden sm:flex" : "flex"}`}>
+            <div key={d.data} className="flex min-w-0 flex-1 flex-col items-center gap-2">
               <div className={`vivo-trilho ${hoje ? "vivo-trilho-hoje" : ""}`}>
                 {altura > 0 && (
                   <div

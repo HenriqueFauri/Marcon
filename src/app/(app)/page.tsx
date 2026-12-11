@@ -204,7 +204,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     if (qual === "hoje") {
       const deHoje = todasVendas.filter((v) => v.data === hoje);
       const agora = horaNoFuso(new Date());
-      const primeira = Math.min(8, ...deHoje.map((v) => horaNoFuso(new Date(v.created_at))));
+      const primeira = Math.min(8, agora, ...deHoje.map((v) => horaNoFuso(new Date(v.created_at))));
       const ultima = Math.max(agora, primeira + 1);
       return Array.from({ length: ultima - primeira + 1 }, (_, i) => {
         const h = primeira + i;
@@ -213,9 +213,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       });
     }
     const dias = diasEntre(qual === "semana" ? inicioSemana : inicio, hoje);
-    // no dia 1 o mês tem um ponto só: começa a curva na véspera
-    const lista = dias.length > 1 ? dias : [somarDias(hoje, -1), hoje];
-    return lista.map((d) => ({ rotulo: qual === "semana" ? diaDaSemana(d) : diaCurto(d), valor: somaDoDia(d) }));
+    const pontos = dias.map((d) => ({ rotulo: qual === "semana" ? diaDaSemana(d) : diaCurto(d), valor: somaDoDia(d) }));
+    // no dia 1 o mês tem um ponto só: a curva começa do zero (a véspera é de outro mês e não conta)
+    return pontos.length > 1 ? pontos : [{ rotulo: "início", valor: 0 }, ...pontos];
   };
 
   const dadosDe = (qual: Periodo): DadosPeriodo => {
