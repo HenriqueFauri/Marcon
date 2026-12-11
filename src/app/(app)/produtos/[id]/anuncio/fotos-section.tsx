@@ -9,7 +9,7 @@ import { Grupo } from "@/components/ajustes";
 import { mensagemDeErro } from "@/lib/action";
 import { IconPlus, IconX } from "@/components/icons";
 import { comprimirImagem, MAX_FOTOS_POR_ITEM, TAMANHO_ENVIO_MAX, TAMANHO_ORIGINAL_MAX } from "@/lib/imagem";
-import { excluirFoto, registrarFoto, reordenarFotos } from "../../produtos/actions";
+import { excluirFoto, registrarFoto, reordenarFotos } from "../../actions";
 import { baixarBlob, buscarImagem, copiarImagemParaAreaDeTransferencia, nomeArquivo } from "./fotos-utils";
 
 export interface FotoComUrl {

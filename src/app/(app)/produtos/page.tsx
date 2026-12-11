@@ -3,7 +3,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import type { ProdutoComEstoque } from "@/types/domain";
 import { formatBRL, hojeISO, somarDias } from "@/lib/format";
-import { capasDeProdutos } from "@/lib/capas";
+import { capasDeProdutos, lerCapas } from "@/lib/capas";
+import { lerTudo } from "@/lib/ler-tudo";
+import { ItemMenu, MenuPopover } from "@/components/menu-popover";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { FotoProduto } from "@/components/foto-produto";
 import { situacaoEstoque } from "@/lib/estoque";
@@ -35,10 +37,18 @@ const FILTROS = [
   { valor: "inativos", label: "Inativos" },
 ] as const;
 
+// o que ainda falta no produto: serve de fila de trabalho para quem anuncia
+const FALTAS = [
+  { valor: "", label: "Tudo" },
+  { valor: "anuncio", label: "Sem anúncio" },
+  { valor: "foto", label: "Sem foto" },
+] as const;
+
 export default async function ProdutosPage({ searchParams }: PageProps<"/produtos">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const filtro = FILTROS.find((f) => f.valor === sp.filtro)?.valor ?? "";
+  const falta = FALTAS.find((f) => f.valor === sp.falta)?.valor ?? "";
 
   const supabase = await createClient();
   const { data, error } = await supabase.from("produtos_com_estoque").select("*, categorias(nome)").order("nome");
@@ -106,7 +116,19 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
     sem: ativos.filter((p) => situacaoEstoque(p) === "sem").length,
   };
 
+  // só lê fotos e anúncios quando o filtro "Falta" está ligado (a lista comum não paga essa consulta)
+  const fotosPorProduto = falta === "foto" ? await lerCapas(supabase) : null;
+  const comAnuncio = new Set<string>();
+  if (falta === "anuncio") {
+    const textos = await lerTudo<{ produto_id: string; titulo: string | null; descricao: string | null }>((de, ate) =>
+      supabase.from("produto_anuncios").select("produto_id, titulo, descricao").order("id").range(de, ate),
+    ).catch(() => []);
+    for (const a of textos) if (a.titulo || a.descricao) comAnuncio.add(a.produto_id);
+  }
+
   const lista = todos.filter((p) => {
+    if (falta === "anuncio" && comAnuncio.has(p.id)) return false;
+    if (falta === "foto" && (fotosPorProduto?.get(p.id)?.totalFotos ?? 0) > 0) return false;
     if (filtro === "inativos") {
       if (p.status !== "inativo") return false;
     } else {
@@ -124,9 +146,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
     lista.map((p) => p.id),
   );
 
-  const filtroHref = (valor: string) => {
+  const filtroHref = (valor: string, faltaValor: string = falta) => {
     const qs = new URLSearchParams();
     if (valor) qs.set("filtro", valor);
+    if (faltaValor) qs.set("falta", faltaValor);
     if (q) qs.set("q", q);
     const s = qs.toString();
     return s ? `/produtos?${s}` : "/produtos";
@@ -174,11 +197,26 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
           <SearchInput key={q} placeholder="Buscar por nome, marca, SKU ou código..." />
           <LerCodigoBusca />
         </div>
-        <Segmentos
-          rotulo="Filtrar produtos"
-          className="xl:w-[32rem]"
-          itens={FILTROS.map((f) => ({ href: filtroHref(f.valor), label: f.label, ativo: filtro === f.valor }))}
-        />
+        <div className="flex min-w-0 items-center gap-2">
+          <Segmentos
+            rotulo="Filtrar produtos"
+            className="min-w-0 flex-1 xl:w-[32rem] xl:flex-none"
+            itens={FILTROS.map((f) => ({ href: filtroHref(f.valor), label: f.label, ativo: filtro === f.valor }))}
+          />
+          <MenuPopover
+            rotulo={falta ? (FALTAS.find((f) => f.valor === falta)?.label ?? "Falta") : "Falta"}
+            destaque={!!falta}
+            titulo="O que falta"
+            alinhar="direita"
+            className="shrink-0"
+          >
+            {FALTAS.map((f) => (
+              <ItemMenu key={f.valor || "tudo"} href={filtroHref(filtro, f.valor)} ativo={f.valor === falta}>
+                {f.label}
+              </ItemMenu>
+            ))}
+          </MenuPopover>
+        </div>
       </div>
 
       {filtro === "parados" && lista.length > 0 && (

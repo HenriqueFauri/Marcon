@@ -523,8 +523,7 @@ export async function excluirFoto(id: string, path: string, produtoId: string): 
     const { error } = await supabase.from("produto_fotos").delete().eq("id", id);
     if (error) return falha(error);
     await supabase.storage.from("produto-fotos").remove([path]);
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok("Foto removida.");
   } catch (e) {
     return falha(e);
@@ -558,8 +557,7 @@ export async function registrarFoto(
     });
     if (error) return falha(error);
 
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok();
   } catch (e) {
     return falha(e);
@@ -597,8 +595,7 @@ export async function reordenarFotos(produtoId: string, ids: string[]): Promise<
     const erro = resultados.find((r) => r.error)?.error;
     if (erro) return falha(erro);
 
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok();
   } catch (e) {
     return falha(e);

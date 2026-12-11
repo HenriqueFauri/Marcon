@@ -31,8 +31,8 @@ export async function salvarAnuncio(dados: {
     });
     if (error) return falha(error);
 
-    revalidatePath(`/anuncios/${dados.produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${dados.produtoId}`);
+    revalidatePath("/produtos");
     return { ok: true, message: "Anúncio salvo.", id: data as string };
   } catch (e) {
     return falha(e);
