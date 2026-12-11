@@ -9,7 +9,6 @@ export type Evento =
   | "pedido"
   | "estoque_baixo"
   | "estoque_zerado"
-  | "meta"
   | "nivel_1k"
   | "nivel_5k"
   | "nivel_10k"
@@ -18,7 +17,7 @@ export type Evento =
   | "resumo";
 
 // O que o usuário liga/desliga (os três níveis de faturamento andam juntos, e os dois avisos de estoque também)
-export type Grupo = "venda" | "pedido" | "estoque" | "meta" | "niveis" | "cobranca" | "anuncios" | "resumo";
+export type Grupo = "venda" | "pedido" | "estoque" | "niveis" | "cobranca" | "anuncios" | "resumo";
 
 export const NIVEIS: { evento: Evento; valor: number }[] = [
   { evento: "nivel_1k", valor: 1000 },
@@ -31,7 +30,6 @@ export const EVENTOS: Evento[] = [
   "pedido",
   "estoque_baixo",
   "estoque_zerado",
-  "meta",
   "nivel_1k",
   "nivel_5k",
   "nivel_10k",
@@ -45,7 +43,6 @@ const GRUPO_DO_EVENTO: Record<Evento, Grupo> = {
   pedido: "pedido",
   estoque_baixo: "estoque",
   estoque_zerado: "estoque",
-  meta: "meta",
   nivel_1k: "niveis",
   nivel_5k: "niveis",
   nivel_10k: "niveis",
@@ -58,7 +55,6 @@ export const GRUPOS: { id: Grupo; rotulo: string; descricao: string }[] = [
   { id: "venda", rotulo: "Vendas", descricao: "Um aviso a cada venda registrada." },
   { id: "pedido", rotulo: "Pedidos da vitrine", descricao: "Na hora em que um cliente manda um pedido pela sua loja." },
   { id: "estoque", rotulo: "Estoque acabando", descricao: "Quando uma venda deixa um produto no limite que você definiu ou zerado." },
-  { id: "meta", rotulo: "Meta batida", descricao: "Comemora quando você bate a meta do mês." },
   { id: "niveis", rotulo: "Marcos de faturamento", descricao: "Quando o mês passa de R$ 1 mil, R$ 5 mil e R$ 10 mil." },
   { id: "cobranca", rotulo: "Lembrete de cobrança", descricao: "Todo dia às 8h, se houver parcela vencendo ou atrasada." },
   { id: "resumo", rotulo: "Resumo do dia", descricao: "Por volta das 20h, só nos dias em que você vendeu." },
@@ -152,22 +148,6 @@ const VARIANTES: Record<Evento, Variante[]> = {
     { titulo: "Saiu a última unidade 👋" },
     { titulo: "Acabou, e isso é bom sinal 😎" },
     { titulo: "Sem estoque por aqui ⚠️" },
-  ],
-  meta: [
-    { titulo: "Meta batida! 🎯", corpo: "Missão cumprida." },
-    { titulo: "Meta no bolso 🏆" },
-    { titulo: "Bateu a meta! 🥳" },
-    { titulo: "Meta fechada, pode comemorar 🎉" },
-    { titulo: "Objetivo do mês: concluído ✅" },
-    { titulo: "Chegou lá! 🚀", corpo: "A meta ficou pra trás." },
-    { titulo: "Era só uma meta, né? 😎" },
-    { titulo: "Meta cumprida, parabéns! 👏" },
-    { titulo: "Você passou da meta 🔥" },
-    { titulo: "Mais uma meta no currículo 📋" },
-    { titulo: "Meta alcançada, e agora? 😏" },
-    { titulo: "Deu certo! Meta batida 🙌" },
-    { titulo: "Planejou, vendeu, bateu 💪" },
-    { titulo: "Meta no papel e no bolso 💰" },
   ],
   nivel_1k: [
     { titulo: "Primeiro milhar do mês 🚀" },
@@ -417,10 +397,6 @@ export function linhaDaVenda(d: DadosVendaNotificacao, campos: Record<CampoVenda
   return partes.filter(Boolean).join(" · ");
 }
 
-export function linhaDaMeta(tipo: "vendas" | "lucro", atingido: number) {
-  return `${tipo === "vendas" ? "Vendas" : "Lucro"} do mês: ${formatBRL(atingido)}`;
-}
-
 export function linhaDoNivel(faturamento: number, mesISO: string) {
   return `Faturamento de ${nomeDoMes(mesISO)}: ${formatBRL(faturamento)}`;
 }
@@ -530,8 +506,6 @@ export function montarExemplo(pref: Preferencias, evento: Evento, posicao: numbe
         return linhaDoEstoqueBaixo([{ nome: "Tênis Casual", restam: 2 }]);
       case "estoque_zerado":
         return linhaDoEstoqueZerado([{ nome: "Meia Esportiva", restam: 0 }]);
-      case "meta":
-        return linhaDaMeta("vendas", 10120);
       case "cobranca":
         return linhaDaCobranca(parcelas, pref.dados.cobranca);
       case "renovar_anuncio":

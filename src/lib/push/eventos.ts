@@ -8,7 +8,6 @@ import {
   eventoAtivo,
   lerPreferencias,
   linhaDaCobranca,
-  linhaDaMeta,
   linhaDaVenda,
   linhaDoEstoqueBaixo,
   linhaDoEstoqueZerado,
@@ -44,7 +43,7 @@ interface VendaRegistrada extends DadosVendaNotificacao {
 }
 
 // Depois de registrar uma venda: avisa a venda, o estoque que ela deixou no limite ou zerado e,
-// se ela empurrou o mês por cima da meta ou de um nível de faturamento, avisa a conquista também.
+// se ela empurrou o mês por cima de um nível de faturamento, avisa a conquista também.
 // "cliente": cliente de serviço para quando não há usuário logado (webhook do WhatsApp). Com ele as
 // consultas não têm o RLS, por isso todas filtram pelo dono (user.id) explicitamente.
 export async function avisarVenda(supabase: SupabaseClient, user: User, venda: VendaRegistrada, cliente?: SupabaseClient) {
@@ -58,37 +57,24 @@ export async function avisarVenda(supabase: SupabaseClient, user: User, venda: V
   try {
     await avisarEstoque(supabase, user.id, pref, venda.vendaId, posicao, cliente);
   } catch (e) {
-    // o aviso de estoque não pode impedir os de meta e de nível
+    // o aviso de estoque não pode impedir o de nível
     console.error("[push] aviso de estoque", e);
   }
 
-  // só vendas do mês corrente contam para meta e níveis
+  // só vendas do mês corrente contam para os níveis
   const mes = mesAtual();
   if (venda.data.slice(0, 7) !== mes) return;
-  if (!eventoAtivo(pref, "meta") && !eventoAtivo(pref, "nivel_1k")) return;
+  if (!eventoAtivo(pref, "nivel_1k")) return;
 
   const { data: doMes } = await supabase
     .from("vendas")
-    .select("valor_total, custo_total")
+    .select("valor_total")
     .eq("owner_id", user.id)
     .gte("data", `${mes}-01`)
     .lt("data", primeiroDiaDoProximoMes(mes))
     .neq("status", "cancelada");
   const faturamento = (doMes ?? []).reduce((s, v) => s + Number(v.valor_total), 0);
-  const lucro = (doMes ?? []).reduce((s, v) => s + Number(v.valor_total) - Number(v.custo_total), 0);
   const faturamentoAntes = faturamento - venda.valor;
-  const lucroAntes = lucro - venda.lucro;
-
-  const meta = user.user_metadata ?? {};
-  const cruzou = (antes: number, depois: number, alvo: unknown) =>
-    typeof alvo === "number" && alvo > 0 && antes < alvo && depois >= alvo;
-
-  if (cruzou(faturamentoAntes, faturamento, meta.meta_vendas)) {
-    await enviarEvento(user.id, pref, "meta", posicao, linhaDaMeta("vendas", faturamento), "/", cliente);
-  }
-  if (cruzou(lucroAntes, lucro, meta.meta_lucro)) {
-    await enviarEvento(user.id, pref, "meta", posicao + 1, linhaDaMeta("lucro", lucro), "/", cliente);
-  }
 
   // uma venda grande pode pular níveis: avisa só o mais alto
   const nivel = [...NIVEIS].reverse().find((n) => faturamentoAntes < n.valor && faturamento >= n.valor);

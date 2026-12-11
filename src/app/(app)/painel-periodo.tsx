@@ -1,20 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
 import { Badge } from "@/components/ui";
-import { MetasButton } from "./metas-button";
 
-// Início: Hoje, Semana e Mês. A página já manda os números dos três períodos, então
+// Início: Dia, Semana e Mês. A página já manda os números dos três períodos, então
 // trocar de aba é instantâneo (sem ir ao servidor) e a última escolha fica num cookie
 // para a próxima visita abrir no mesmo período, já com os dados.
 
 export type Periodo = "hoje" | "semana" | "mes";
 
 const PERIODOS: { valor: Periodo; rotulo: string }[] = [
-  { valor: "hoje", rotulo: "Hoje" },
+  { valor: "hoje", rotulo: "Dia" },
   { valor: "semana", rotulo: "Semana" },
   { valor: "mes", rotulo: "Mês" },
 ];
@@ -34,10 +33,7 @@ export interface VendaResumo {
 export interface DadosPeriodo {
   faturamento: number;
   lucro: number;
-  metaVendas: number | null;
-  metaLucro: number | null;
-  tituloMeta: string;
-  projecao: string | null; // só no mês: "no ritmo atual você fecha em R$ X"
+  serie: PontoSerie[]; // pontos do cartão de vendas, do mais antigo até agora
   qtd: number;
   ticketMedio: number | null;
   vendas: VendaResumo[]; // as mais recentes
@@ -77,11 +73,11 @@ export function PeriodoProvider({
   );
 }
 
-function Abas() {
+function Abas({ vivo = false }: { vivo?: boolean }) {
   const { periodo } = usePeriodo();
   const trocar = useContext(Troca);
   return (
-    <div className="grid grid-cols-3 rounded-full bg-fill p-[3px]" role="tablist" aria-label="Período">
+    <div className={`grid grid-cols-3 rounded-full p-[3px] ${vivo ? "vivo-abas" : "bg-fill"}`} role="tablist" aria-label="Período">
       {PERIODOS.map((p) => (
         <button
           key={p.valor}
@@ -89,8 +85,8 @@ function Abas() {
           role="tab"
           aria-selected={periodo === p.valor}
           onClick={() => trocar(p.valor)}
-          className={`rounded-full px-4 py-1.5 text-center text-[13px] transition ${
-            periodo === p.valor ? "bg-surface font-semibold text-ink shadow-sm" : "font-medium text-ink-2 hover:text-ink"
+          className={`min-h-9 rounded-full px-3 py-1 text-center text-[12px] transition sm:min-h-0 sm:px-3.5 ${
+            periodo === p.valor ? "vivo-aba-ativa font-semibold shadow-sm" : "font-medium text-vivo-muted hover:text-vivo-ink"
           }`}
         >
           {p.rotulo}
@@ -100,77 +96,200 @@ function Abas() {
   );
 }
 
-const C_EXTERNO = 263.9; // 2π·42
-const C_INTERNO = 157.1; // 2π·25
-
-function pct(valor: number, meta: number | null) {
-  if (!meta) return 0;
-  return Math.min(Math.max(valor / meta, 0), 1);
+// Ponto de uma série do cartão de vendas (hora, dia da semana ou dia do mês)
+export interface PontoSerie {
+  rotulo: string;
+  valor: number;
 }
 
-function Aneis({ vendas, lucro, metaVendas, metaLucro }: { vendas: number; lucro: number; metaVendas: number | null; metaLucro: number | null }) {
-  const pv = pct(vendas, metaVendas);
-  const pl = pct(lucro, metaLucro);
-  const rotulo =
-    metaVendas || metaLucro
-      ? `Meta: vendas ${Math.round(pv * 100)}%, lucro ${Math.round(pl * 100)}%`
-      : "Sem meta definida";
+const X0 = 14;
+const X1 = 286;
+const BASE = 118;
+
+// curva macia que passa pelos valores reais (cúbica monotônica: arredonda sem inventar pico)
+function curvaMacia(valores: number[]) {
+  const n = valores.length;
+  if (n < 2) return null;
+  const maior = Math.max(...valores, 0);
+  const pontos = valores.map((v, i) => ({ x: X0 + (i * (X1 - X0)) / (n - 1), y: BASE - (maior > 0 ? (v / maior) * 90 : 0) }));
+  const h = pontos[1].x - pontos[0].x;
+  const incl = pontos.slice(0, -1).map((p, i) => (pontos[i + 1].y - p.y) / h);
+  const tang = pontos.map((_, i) => {
+    if (i === 0) return incl[0];
+    if (i === n - 1) return incl[n - 2];
+    const a = incl[i - 1];
+    const b = incl[i];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  let d = `M${pontos[0].x.toFixed(1)} ${pontos[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p = pontos[i];
+    const q = pontos[i + 1];
+    d += ` C${(p.x + h / 3).toFixed(1)} ${(p.y + (tang[i] * h) / 3).toFixed(1)} ${(q.x - h / 3).toFixed(1)} ${(q.y - (tang[i + 1] * h) / 3).toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+  }
+  return { d, perto: (i: number) => pontos[i], ultimo: pontos[n - 1] };
+}
+
+const pos = (x: number, y: number) => ({ left: `${(x / 3).toFixed(2)}%`, top: `${(y / 1.4).toFixed(2)}%` });
+const semCentavos = (v: number) => formatBRL(v).replace(",00", "");
+// número grande sem cortar centavos: diminui a fonte quando o valor é longo
+const tamanhoTotal = (t: string) => (t.length > 12 ? "text-[32px] sm:text-[44px]" : t.length > 10 ? "text-[36px] sm:text-[48px]" : "text-[40px] sm:text-[52px]");
+const tamanhoLucro = (t: string) => (t.length > 12 ? "text-[26px]" : t.length > 10 ? "text-[30px]" : "text-[34px]");
+
+const TITULO_CARTAO: Record<Periodo, string> = { hoje: "Vendas hoje", semana: "Vendas em 7 dias", mes: "Vendas no mês" };
+
+// Cartão principal: curva do período, ponto no pico e o total no centro
+export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
+  const { periodo, dados } = usePeriodo();
+  const id = useId();
+  const valores = dados.serie.map((p) => p.valor);
+  const curva = curvaMacia(valores);
+  const maior = Math.max(...valores, 0);
+  let iPico = 0;
+  valores.forEach((v, i) => {
+    if (v >= valores[iPico]) iPico = i;
+  });
+  const pico = curva && maior > 0 ? curva.perto(iPico) : null;
+  const picoNoFim = iPico === valores.length - 1;
+  const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
+
   return (
-    <svg viewBox="0 0 100 100" width="104" height="104" role="img" aria-label={rotulo} className="shrink-0 lg:h-[200px] lg:w-[200px]">
-      <circle cx="50" cy="50" r="42" fill="none" strokeWidth="13" className="stroke-brand-tint" />
-      {pv > 0 && (
-        <circle
-          cx="50" cy="50" r="42" fill="none" strokeWidth="13" strokeLinecap="round"
-          strokeDasharray={`${Math.max(pv * C_EXTERNO, 0.01)} ${C_EXTERNO}`}
-          transform="rotate(-90 50 50)" className="stroke-brand"
-        />
-      )}
-      <circle cx="50" cy="50" r="25" fill="none" strokeWidth="13" className="stroke-ring-track" />
-      {pl > 0 && (
-        <circle
-          cx="50" cy="50" r="25" fill="none" strokeWidth="13" strokeLinecap="round"
-          strokeDasharray={`${Math.max(pl * C_INTERNO, 0.01)} ${C_INTERNO}`}
-          transform="rotate(-90 50 50)" className="stroke-tile-positive"
-        />
-      )}
-    </svg>
+    <section className="cartao-vivo entra-cartao flex min-h-[360px] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <h2 className="text-[13px] text-vivo-muted">Vendas</h2>
+        <Abas vivo />
+      </div>
+      {/* key: trocar de período desenha a curva de novo */}
+      <div key={periodo} className="relative -mx-[18px] mt-4 h-[170px]">
+        <div className="vivo-grade" aria-hidden="true" />
+        {curva && (
+          <svg viewBox="0 0 300 140" preserveAspectRatio="none" className="vivo-curva absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+            <defs>
+              <linearGradient id={`${id}-sob`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" className="vivo-sob-1" />
+                <stop offset="1" className="vivo-sob-2" />
+              </linearGradient>
+            </defs>
+            <path d={`${curva.d} L${X1} 140 L${X0} 140z`} fill={`url(#${id}-sob)`} />
+            <path d={curva.d} className="vivo-fio" />
+          </svg>
+        )}
+        {pico && (
+          <span className={`vivo-ponto ${pico.x > 250 ? "vivo-ponto-fim" : pico.x < 50 ? "vivo-ponto-inicio" : ""}`} style={pos(pico.x, pico.y)}>
+            <b>{semCentavos(maior)}</b>
+            <small>{dados.serie[iPico]?.rotulo}</small>
+          </span>
+        )}
+        {curva && !picoNoFim && <span className="vivo-agora" style={pos(curva.ultimo.x, curva.ultimo.y)} aria-hidden="true" />}
+        <span className="absolute bottom-0 left-[14px] text-[11px] text-vivo-muted">{dados.serie[0]?.rotulo}</span>
+        <span className="absolute bottom-0 right-[14px] text-[11px] font-semibold text-brand-text">{periodo === "hoje" ? "agora" : "hoje"}</span>
+      </div>
+      <div className="relative z-10 mt-auto pb-6 text-center">
+        <p className="text-[15px] text-vivo-ink">{titulo}</p>
+        <p className={`${tamanhoTotal(formatBRL(dados.faturamento))} font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink`}>{formatBRL(dados.faturamento)}</p>
+        <p className="mt-1 text-[13px] text-vivo-muted">
+          {dados.qtd ? (
+            <>
+              {dados.qtd} {dados.qtd === 1 ? "venda" : "vendas"}
+              {dados.ticketMedio !== null && <>, ticket médio {formatBRL(dados.ticketMedio)}</>}
+            </>
+          ) : (
+            "Nenhuma venda ainda"
+          )}
+        </p>
+      </div>
+    </section>
   );
 }
 
-function Meta({ rotulo, valor, meta, tom }: { rotulo: string; valor: number; meta: number | null; tom: string }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <span className={`text-[13px] font-semibold ${tom}`}>
-        {rotulo}
-        {meta ? ` · ${Math.round(pct(valor, meta) * 100)}%` : ""}
-      </span>
-      <span className="truncate text-[26px] font-bold leading-[1.1] tracking-tight tabular-nums text-ink lg:text-[44px]">
-        {formatBRL(valor)}
-        {meta ? <span className="text-[15px] font-normal text-ink-muted lg:text-xl"> / {formatBRL(meta).replace(",00", "")}</span> : null}
-      </span>
-    </div>
-  );
-}
+const ROTULO_PERIODO: Record<Periodo, string> = { hoje: "Hoje", semana: "7 dias", mes: "Mês" };
 
-// Abas, anéis e números do período escolhido
-export function PainelMetas({ metaMensalVendas, metaMensalLucro }: { metaMensalVendas: number | null; metaMensalLucro: number | null }) {
-  const { dados } = usePeriodo();
+// Lucro do período: meio arco com a margem e a divisão entre custo e lucro
+export function CartaoLucro() {
+  const { periodo, dados } = usePeriodo();
+  const margem = dados.faturamento > 0 ? dados.lucro / dados.faturamento : 0;
+  const arco = Math.round(Math.min(Math.max(margem, 0), 1) * 100);
+  const custo = Math.max(dados.faturamento - dados.lucro, 0);
+  const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
-    <section className="hairline flex min-w-0 flex-col gap-4 rounded-3xl bg-surface p-[18px] lg:col-span-2 lg:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] font-semibold text-ink-muted">{dados.tituloMeta}</p>
-        <div className="w-full sm:w-auto">
-          <Abas />
+    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.12s] lg:col-span-7">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
+        <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
+      </div>
+      <div className="grid flex-1 items-center gap-4 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-7">
+        <div className="relative mx-auto w-[200px] max-w-full">
+          <svg viewBox="0 0 200 112" className="block w-full overflow-visible" role="img" aria-label={`Margem de ${Math.round(margem * 100)}%`}>
+            <path d="M14 104 A86 86 0 0 1 186 104" className="vivo-riscos" />
+            <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco-fundo" />
+            {arco > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${arco} 100` }} />}
+          </svg>
+          <div className="absolute inset-x-0 bottom-0 text-center">
+            <b className="block text-[30px] leading-none tracking-tight text-ink">{margem < 0 ? "−" : ""}{Math.abs(Math.round(margem * 100))}%</b>
+            <small className="text-[12px] text-ink-muted">de margem</small>
+          </div>
+        </div>
+        <div className="min-w-0 text-center sm:text-left">
+          <p className={`${tamanhoLucro(formatBRL(Math.abs(dados.lucro)))} font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
+            {dados.lucro < 0 ? "−" : ""}
+            {formatBRL(Math.abs(dados.lucro))}
+          </p>
+          <div className="mt-3 flex h-2.5 gap-[3px]" aria-hidden="true">
+            <i className="vivo-barra-h block rounded-full bg-fill-strong" style={{ width: `${pctCusto}%` }} />
+            {pctCusto < 100 && <i className="vivo-barra-h block flex-1 rounded-full bg-positive" />}
+          </div>
+          <div className="mt-2 flex flex-wrap justify-between gap-2 text-[12px] text-ink-muted">
+            <span>Custo {formatBRL(custo)}</span>
+            <span>Lucro {formatBRL(Math.max(dados.lucro, 0))}</span>
+          </div>
         </div>
       </div>
-      <div className="flex items-center gap-[18px] lg:gap-9">
-        <Aneis vendas={dados.faturamento} lucro={dados.lucro} metaVendas={dados.metaVendas} metaLucro={dados.metaLucro} />
-        <div className="flex min-w-0 flex-col gap-2 lg:gap-4">
-          <Meta rotulo="Vendas" valor={dados.faturamento} meta={dados.metaVendas} tom="text-brand-text" />
-          <Meta rotulo="Lucro" valor={dados.lucro} meta={dados.metaLucro} tom="text-tile-positive" />
-          {dados.projecao && <p className="text-[13px] leading-snug text-ink-muted">{dados.projecao}</p>}
-          <MetasButton metaVendas={metaMensalVendas} metaLucro={metaMensalLucro} />
-        </div>
+    </section>
+  );
+}
+
+export interface DiaVenda {
+  data: string;
+  dia: string;
+  valor: number;
+}
+
+// Vendas por dia: cápsulas dos últimos 14 dias, melhor dia aceso, hoje marcado
+export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
+  const maior = Math.max(...dias.map((d) => d.valor), 0);
+  const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
+  const media = dias.length ? dias.reduce((s, d) => s + d.valor, 0) / dias.length : 0;
+  return (
+    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.06s] lg:col-span-7">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-semibold text-ink">Vendas por dia</h2>
+        <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
+      </div>
+      <div
+        className="flex min-h-[190px] flex-1 gap-1 pt-9 sm:gap-2"
+        role="img"
+        aria-label={`Vendas por dia. Melhor dia: ${iMelhor >= 0 ? formatBRL(maior) : "nenhum"}`}
+      >
+        {dias.map((d, i) => {
+          const hoje = i === dias.length - 1;
+          const melhor = i === iMelhor;
+          const altura = d.valor > 0 ? Math.max(14, Math.round((d.valor / maior) * 100)) : 0;
+          return (
+            <div key={d.data} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+              <div className={`vivo-trilho ${hoje ? "vivo-trilho-hoje" : ""}`}>
+                {altura > 0 && (
+                  <div
+                    className={`vivo-capsula ${melhor ? "vivo-capsula-melhor" : hoje ? "vivo-capsula-hoje" : ""}`}
+                    style={{ height: `${altura}%`, animationDelay: `${0.25 + i * 0.04}s` }}
+                  >
+                    {melhor && <span className={`vivo-balao ${i === 0 ? "vivo-balao-inicio" : i === dias.length - 1 ? "vivo-balao-fim" : ""}`}>{semCentavos(d.valor)}</span>}
+                  </div>
+                )}
+              </div>
+              <small className={`text-[11px] ${hoje ? "font-bold text-brand-text" : "text-ink-muted"}`}>{hoje ? "Hoje" : d.dia}</small>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

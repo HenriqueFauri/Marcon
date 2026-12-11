@@ -329,3 +329,193 @@ span.fonte-elegante {
   /* no dedo, a bolinha de ligar fica maior */
   .editor-fluxo .react-flow__handle { width: 20px; height: 20px; }
 }
+
+/* Início: cartões vivos (vendas com curva, vendas por dia em cápsulas, lucro em meio arco).
+   Cores só a partir dos tokens. Com "reduzir movimento" as entradas ficam curtas, sem pulo. */
+.cartao-vivo {
+  --vivo-fundo: color-mix(in srgb, var(--brand) 5%, var(--surface));
+  --vivo-brilho: color-mix(in srgb, var(--brand) 45%, transparent);
+  --vivo-ink: var(--ink);
+  --vivo-muted: var(--ink-muted);
+  --vivo-luz: var(--surface);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
+  background:
+    radial-gradient(70% 45% at 50% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 70%),
+    radial-gradient(90% 40% at 50% 110%, var(--vivo-brilho), transparent 70%),
+    var(--vivo-fundo);
+  box-shadow: 0 26px 50px -30px color-mix(in srgb, var(--brand) 60%, transparent);
+}
+:root[data-theme="dark"] .cartao-vivo {
+  --vivo-fundo: color-mix(in srgb, var(--brand) 6%, var(--canvas));
+  --vivo-brilho: color-mix(in srgb, var(--brand) 70%, transparent);
+  --vivo-luz: var(--ink);
+}
+.cartao-vivo::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 46px;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--brand) 30%, transparent));
+  pointer-events: none;
+}
+@utility text-vivo-ink {
+  color: var(--vivo-ink, var(--ink));
+}
+@utility text-vivo-muted {
+  color: var(--vivo-muted, var(--ink-muted));
+}
+.vivo-abas {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.vivo-aba-ativa {
+  background: var(--ink);
+  color: var(--canvas);
+}
+.vivo-grade {
+  position: absolute;
+  inset: 45% 0 -160px 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--brand) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--brand) 14%, transparent) 1px, transparent 1px);
+  background-size: 30px 30px;
+  mask-image: linear-gradient(transparent, black 30%, black 70%, transparent);
+}
+.vivo-fio {
+  fill: none;
+  stroke: var(--brand-text);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 80%, transparent));
+}
+.vivo-sob-1 { stop-color: var(--brand); stop-opacity: 0.26; }
+.vivo-sob-2 { stop-color: var(--brand); stop-opacity: 0; }
+.vivo-ponto {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--vivo-luz), color-mix(in srgb, var(--brand) 45%, var(--vivo-luz)) 60%, var(--brand));
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand) 22%, transparent), 0 0 26px 6px color-mix(in srgb, var(--brand) 70%, transparent);
+}
+.vivo-ponto b,
+.vivo-ponto small {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.vivo-ponto b {
+  bottom: 30px;
+  font-size: 13px;
+  color: var(--vivo-ink);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+.vivo-ponto small { top: 26px; font-size: 11px; color: var(--vivo-muted); }
+.vivo-ponto-fim b,
+.vivo-ponto-fim small { left: auto; right: -4px; transform: none; }
+.vivo-ponto-inicio b,
+.vivo-ponto-inicio small { left: -4px; transform: none; }
+.vivo-agora {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--vivo-fundo);
+  border: 2px solid var(--brand-text);
+}
+.vivo-riscos { fill: none; stroke: var(--line); stroke-width: 7; stroke-dasharray: 1.5 6; }
+.vivo-arco-fundo { fill: none; stroke: var(--fill); stroke-width: 14; stroke-linecap: round; }
+.vivo-arco {
+  fill: none;
+  stroke: var(--positive);
+  stroke-width: 14;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--positive) 45%, transparent));
+}
+.vivo-trilho {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  display: flex;
+  align-items: flex-end;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+.vivo-trilho-hoje { outline: 1.5px solid color-mix(in srgb, var(--brand) 70%, transparent); outline-offset: 2px; }
+.vivo-capsula {
+  position: relative;
+  width: 100%;
+  border-radius: 999px;
+  transform-origin: bottom;
+  background: linear-gradient(var(--line-strong), color-mix(in srgb, var(--line-strong) 55%, var(--fill)));
+}
+.vivo-capsula-melhor {
+  background: var(--brand-gradient);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.vivo-capsula-hoje {
+  background: linear-gradient(color-mix(in srgb, var(--brand) 60%, var(--surface)), color-mix(in srgb, var(--brand) 35%, var(--fill)));
+}
+.vivo-balao {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.vivo-balao-inicio { left: 0; transform: none; }
+.vivo-balao-inicio::after { left: 10px; }
+.vivo-balao-fim { left: auto; right: 0; transform: none; }
+.vivo-balao-fim::after { left: auto; right: 6px; }
+.vivo-balao::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-top-color: var(--ink);
+}
+@keyframes vivo-entra {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+}
+@keyframes vivo-revela {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes vivo-pop {
+  from { opacity: 0; transform: scale(0); }
+}
+@keyframes vivo-arco {
+  from { stroke-dasharray: 0 100; }
+}
+.entra-cartao { animation: vivo-entra 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vivo-curva { animation: vivo-revela 1.4s cubic-bezier(0.6, 0, 0.2, 1) 0.2s both; }
+.vivo-ponto { animation: vivo-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1.25s both; }
+.vivo-agora { animation: vivo-pop 0.4s ease 1.5s both; }
+.vivo-arco { animation: vivo-arco 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both; }
+.vivo-capsula { animation: graf-crescer 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+.vivo-barra-h { transform-origin: left; animation: graf-esticar 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both; }
+@media (prefers-reduced-motion: reduce) {
+  .entra-cartao { animation: graf-aparecer 0.35s ease both; }
+  .vivo-curva { animation-duration: 0.6s; }
+  .vivo-ponto,
+  .vivo-agora { animation: graf-aparecer 0.3s ease 0.5s both; }
+  .vivo-capsula { animation-duration: 0.4s; animation-timing-function: ease-out; }
+}
