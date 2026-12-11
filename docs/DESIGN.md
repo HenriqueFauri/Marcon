@@ -32,6 +32,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Quatro números de um mesmo período | `FaixaNumeros` (uma faixa só; o primeiro é o principal; no celular o primeiro ocupa a linha e os outros dividem duas colunas). Em lista com período e filtro, não use grade de `StatCard` | `src/components/ui.tsx` |
 | Período em lista (mês com setas e menu: Este mês, 3, 6, 12 meses, Tudo, Escolher datas) | `PeriodoMenu` (no lugar do `SeletorPeriodo` segmentado quando a tela tem busca e filtro; Vendas) | `src/components/seletor-periodo.tsx` |
 | Filtro ou período que abre por cima (lista suspensa no computador, folha de baixo no celular) | `MenuPopover` com `ItemMenu` (links que mudam a URL) | `src/components/menu-popover.tsx` |
+| Escolher uma opção numa linha de formulário (forma de pagamento, canal) | `SelecaoLinha` (seletor do aparelho no celular, lista no padrão do app no computador). O cartão pai precisa de `[&>div]:overflow-visible` | `src/components/selecao-linha.tsx` |
 | Lista ou relatório vazio | `EmptyState` (`ilustracao="grafico"` nos relatórios) | `src/components/ui.tsx` |
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |

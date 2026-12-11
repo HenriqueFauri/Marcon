@@ -136,7 +136,7 @@ export function EditarVendaForm({
         )}
       </Grupo>
 
-      <Grupo titulo="Cliente" semPadding>
+      <Grupo titulo="Cliente" semPadding className="[&>div]:overflow-visible">
         <div className="px-4">
           <SelectOuTexto
             label="Cliente"
@@ -151,7 +151,7 @@ export function EditarVendaForm({
         </div>
       </Grupo>
 
-      <Grupo titulo="Pagamento" semPadding>
+      <Grupo titulo="Pagamento" semPadding className="[&>div]:overflow-visible">
         <div className="px-4">
           <SelectOuTexto
             label="Forma de pagamento"
