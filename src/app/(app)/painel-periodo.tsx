@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
 
@@ -157,6 +157,18 @@ const TITULO_CARTAO: Record<Periodo, string> = { hoje: "Vendas hoje", semana: "V
 export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const { periodo, dados } = usePeriodo();
   const id = useId();
+  const area = useRef<HTMLDivElement>(null);
+  const [sonda, setSonda] = useState<{ p: Periodo; i: number } | null>(null);
+  // mouse ou dedo sobre o gráfico: acha o ponto mais próximo e mostra o valor dele
+  function mirar(clientX: number) {
+    const el = area.current;
+    const total = dados.serie.length;
+    if (!el || total < 2) return;
+    const r = el.getBoundingClientRect();
+    const x = ((clientX - r.left) / r.width) * 300;
+    const i = Math.min(Math.max(Math.round(((x - X0) / (X1 - X0)) * (total - 1)), 0), total - 1);
+    setSonda({ p: periodo, i });
+  }
   const valores = dados.serie.map((p) => p.valor);
   const curva = curvaMacia(valores);
   const maior = Math.max(...valores, 0);
@@ -169,16 +181,27 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   }
   const pico = curva && maior > 0 && valores[iPico] > 0 ? curva.perto(iPico) : null;
   const picoNoFim = iPico === valores.length - 1;
+  const n = valores.length;
+  const iSonda = sonda && sonda.p === periodo && sonda.i < n ? sonda.i : null;
+  const ponto = curva && iSonda !== null ? curva.perto(iSonda) : null;
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
   return (
-    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.15s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-5 lg:row-span-2 lg:min-h-[400px]">
+    <section className="cartao-vivo entra-cartao flex min-h-[360px] [animation-delay:0.15s] min-w-0 flex-col rounded-3xl p-[18px] lg:col-span-7 lg:row-span-2 lg:min-h-[400px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <h2 className="text-[13px] text-vivo-muted">Vendas</h2>
         <Abas vivo />
       </div>
       {/* key: trocar de período desenha a curva de novo */}
-      <div key={periodo} className="relative -mx-[18px] mt-4 h-[170px]">
+      <div
+        key={periodo}
+        ref={area}
+        onPointerMove={(e) => mirar(e.clientX)}
+        onPointerDown={(e) => mirar(e.clientX)}
+        onPointerLeave={() => setSonda(null)}
+        onPointerCancel={() => setSonda(null)}
+        className="relative -mx-[18px] mt-4 h-[170px] touch-pan-y lg:h-[240px]"
+      >
         <div className="vivo-grade" aria-hidden="true" />
         {curva && (
           <svg viewBox="0 0 300 140" preserveAspectRatio="none" className="vivo-curva absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
@@ -192,13 +215,22 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
             <path d={curva.d} className="vivo-fio" />
           </svg>
         )}
-        {pico && (
+        {ponto && iSonda !== null && (
+          <>
+            <span className="vivo-guia" style={{ left: `${(ponto.x / 3).toFixed(2)}%` }} aria-hidden="true" />
+            <span className={`vivo-ponto vivo-sonda ${ponto.x > 250 ? "vivo-ponto-fim" : ponto.x < 50 ? "vivo-ponto-inicio" : ""}`} style={pos(ponto.x, ponto.y)} aria-hidden="true">
+              <b>{semCentavos(valores[iSonda])}</b>
+              <small>{dados.serie[iSonda]?.rotulo}</small>
+            </span>
+          </>
+        )}
+        {pico && iSonda === null && (
           <span className={`vivo-ponto ${pico.x > 250 ? "vivo-ponto-fim" : pico.x < 50 ? "vivo-ponto-inicio" : ""}`} style={pos(pico.x, pico.y)}>
             <b>{semCentavos(valores[iPico])}</b>
             <small>{dados.serie[iPico]?.rotulo}</small>
           </span>
         )}
-        {curva && !picoNoFim && <span className="vivo-agora" style={pos(curva.ultimo.x, curva.ultimo.y)} aria-hidden="true" />}
+        {curva && !picoNoFim && iSonda === null && <span className="vivo-agora" style={pos(curva.ultimo.x, curva.ultimo.y)} aria-hidden="true" />}
         <span className="absolute bottom-0 left-[14px] text-[11px] text-vivo-muted">{dados.serie[0]?.rotulo}</span>
         <span className="absolute bottom-0 right-[14px] text-[11px] font-semibold text-brand-text">{periodo === "hoje" ? "agora" : "hoje"}</span>
       </div>
@@ -249,7 +281,7 @@ export function CartaoLucro() {
   const custo = Math.max(dados.faturamento - dados.lucro, 0);
   const pctCusto = dados.faturamento > 0 ? Math.min((custo / dados.faturamento) * 100, 100) : 100;
   return (
-    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.65s] lg:col-span-7">
+    <section key={periodo} className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.65s] lg:col-span-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
@@ -280,53 +312,6 @@ export function CartaoLucro() {
             <span>Lucro {formatBRL(Math.max(dados.lucro, 0))}</span>
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
-
-export interface DiaVenda {
-  data: string;
-  dia: string;
-  valor: number;
-}
-
-// Vendas por dia: cápsulas dos últimos 14 dias, melhor dia aceso, hoje marcado
-export function VendasPorDia({ dias }: { dias: DiaVenda[] }) {
-  const maior = Math.max(...dias.map((d) => d.valor), 0);
-  const iMelhor = maior > 0 ? dias.findIndex((d) => d.valor === maior) : -1;
-  const media = dias.length ? dias.reduce((s, d) => s + d.valor, 0) / dias.length : 0;
-  return (
-    <section className="hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] [animation-delay:0.4s] lg:col-span-7">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-ink">Vendas por dia</h2>
-        <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Média {semCentavos(media)} por dia</span>
-      </div>
-      <div
-        className="flex min-h-[190px] flex-1 gap-1 pt-9 sm:gap-2"
-        role="img"
-        aria-label={`Vendas por dia. Melhor dia: ${iMelhor >= 0 ? formatBRL(maior) : "nenhum"}`}
-      >
-        {dias.map((d, i) => {
-          const hoje = i === dias.length - 1;
-          const melhor = i === iMelhor;
-          const altura = d.valor > 0 ? Math.max(14, Math.round((d.valor / maior) * 100)) : 0;
-          return (
-            <div key={d.data} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-              <div className={`vivo-trilho ${hoje ? "vivo-trilho-hoje" : ""}`}>
-                {altura > 0 && (
-                  <div
-                    className={`vivo-capsula ${melhor ? "vivo-capsula-melhor" : hoje ? "vivo-capsula-hoje" : ""}`}
-                    style={{ height: `${altura}%` }}
-                  >
-                    {melhor && <span className={`vivo-balao ${i === 0 ? "vivo-balao-inicio" : i === dias.length - 1 ? "vivo-balao-fim" : ""}`}>{semCentavos(d.valor)}</span>}
-                  </div>
-                )}
-              </div>
-              <small className={`text-[11px] ${hoje ? "font-bold text-brand-text" : "text-ink-muted"}`}>{hoje ? "Hoje" : d.dia}</small>
-            </div>
-          );
-        })}
       </div>
     </section>
   );

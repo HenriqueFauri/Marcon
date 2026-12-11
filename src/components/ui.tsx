@@ -6,12 +6,12 @@ import type { CSSProperties, ReactNode } from "react";
 export const inputClass =
   "w-full rounded-xl border border-transparent bg-fill px-3.5 py-2.5 text-[15px] text-ink outline-none transition placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:ring-4 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-50";
 
-// Botões de canto 10px (aprovado pelo dono no protótipo, 11/12): o principal é terracota cheia,
+// Botões de canto 9px (aprovado pelo dono no protótipo, 11/12): o principal é terracota cheia,
 // sem degradê, com texto branco (o tom escuro .bg-botao passa em contraste).
 const btnBase =
-  "inline-flex items-center justify-center gap-1.5 rounded-[10px] text-[15px] font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-brand/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "inline-flex items-center justify-center gap-1.5 rounded-[9px] text-[15px] font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-brand/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
-export const btnPrimary = `${btnBase} bg-botao px-5 py-2.5 shadow-lg shadow-brand/30`;
+export const btnPrimary = `${btnBase} bg-botao px-5 py-2.5 shadow-[0_10px_24px_-12px_var(--brand)]`;
 export const btnSecondary = `${btnBase} bg-fill px-5 py-2.5 text-ink hover:bg-fill-strong`;
 export const btnGhost = `${btnBase} px-4 py-2.5 font-medium text-ink-2 hover:bg-fill hover:text-ink`;
 export const btnDanger = `${btnBase} bg-danger px-5 py-2.5 text-on-danger hover:bg-danger/90`;
