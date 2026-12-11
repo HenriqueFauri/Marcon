@@ -77,6 +77,18 @@ body {
   background: var(--brand-gradient-hover);
 }
 
+/* Botão principal do app (btnPrimary): terracota cheia e mais funda, sem degradê, texto branco. */
+.bg-botao {
+  background: color-mix(in srgb, var(--brand) 86%, black);
+  color: var(--surface);
+}
+:root[data-theme="dark"] .bg-botao {
+  color: var(--ink);
+}
+.bg-botao:hover {
+  background: color-mix(in srgb, var(--brand) 92%, black);
+}
+
 /* Barras de vidro (abas do celular, cabeçalho). */
 /* Fio de 0,5px em volta dos cards, como nas telas do canvas. */
 @utility hairline {

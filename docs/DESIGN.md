@@ -13,7 +13,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 
 - As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`; a extensão recebe no build (`extensao/css.mjs`).
 - Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx`, `.ts` ou `painel.css`. Exceções com teste: `COR_BARRA` (`theme-toggle.tsx`) e `FUNDO` (`painel-embutido.ts`), que precisam da cor antes do CSS carregar.
-- Foco de campo: `--focus-ring`. Botão principal: `--brand-gradient` (`.bg-brand-fill` no app, `.btn-principal` na extensão).
+- Foco de campo: `--focus-ring`. Botão principal: terracota cheia e mais funda com texto branco (`.bg-botao` no `btnPrimary`, canto 10px, decisão do dono 11/12); `--brand-gradient` (`.bg-brand-fill`) segue no botão flutuante do celular e na extensão (`.btn-principal`).
 
 ## Peças a usar
 
@@ -26,7 +26,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Grupo de campos ou lista | `Grupo` (título pequeno em cima, rodapé opcional) | `src/components/ajustes.tsx` |
 | Liga/desliga | `Interruptor` (switch verde do iOS, `bg-positive`) | `src/components/ajustes.tsx` |
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
-| Botões | `btnPrimary` (pílula terracota), `btnSecondary`, `btnGhost` | `src/components/ui.tsx` |
+| Botões | `btnPrimary` (terracota cheia, canto 10px), `btnSecondary`, `btnGhost` | `src/components/ui.tsx` |
 | Ação dentro de uma linha (Pagar, Receber, Copiar) | `btnSmall` (pílula pequena, some a cor) ou `btnSmallNeutro` (cinza pronto) | `src/components/ui.tsx` |
 | Período (mês, meses, datas) | `SeletorPeriodo` com `tipo="caixa"`, `"relatorio"` ou `"mes"` (único no app) | `src/components/seletor-periodo.tsx` |
 | Lista ou relatório vazio | `EmptyState` (`ilustracao="grafico"` nos relatórios) | `src/components/ui.tsx` |
@@ -92,7 +92,7 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
 
 ## Extensão (painel.css)
 
-- Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, pílula para botões e chips.
+- Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, 10 para botões (`btnBase`), pílula para chips, abas e `btnSmall`.
 - Campos: `.campo` (caixa) ou `.campo-linha` e `.seletor` (dentro do cartão). Todo campo tem foco visível. Nada de classe nova de campo.
 - Largura: Lateral 288, Recolhido 48 (altura toda). Só no WhatsApp há também "Só na caixa" (pílula Marcon no cabeçalho da conversa). Abaixo de 1500px de janela o painel nasce Recolhido. Proibido `@media` de largura abaixo de 288: ajuste de painel estreito vai em `body.lateral`.
 - Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 268px de conteúdo.
