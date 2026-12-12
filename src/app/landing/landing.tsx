@@ -807,7 +807,7 @@ export function Landing({ publico }: { publico: Publico }) {
             <Cena giro={-2}>
               <Tela>
                 <PainelMetas />
-                </Tela>
+              </Tela>
             </Cena>
             <div className="-mt-3 flex flex-col gap-2 px-2 sm:-mt-10 sm:-mr-24 sm:ml-24">
               <Cena giro={1.5} className="flutuar-atrasado">
