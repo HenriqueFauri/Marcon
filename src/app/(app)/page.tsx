@@ -328,7 +328,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                     <span className="block truncate">
                       {resumoDoMes.sobrou >= 0 ? "Sobrou" : "Faltou"} em {nomeMes}
                     </span>
-                    {resumoDoMes.comparacao && <span className="block truncate text-[13px] text-ink-muted">{resumoDoMes.comparacao}</span>}
+                    {resumoDoMes.comparacao && <span className="block whitespace-normal text-[13px] text-ink-muted">{resumoDoMes.comparacao}</span>}
                   </>
                 }
                 detalhe={formatBRL(Math.abs(resumoDoMes.sobrou))}

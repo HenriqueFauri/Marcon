@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { LancamentoCaixa } from "@/types/domain";
-import { formatBRL, formatData, hojeISO, mesValido } from "@/lib/format";
+import { formatBRL, formatData, hojeISO } from "@/lib/format";
 import { mensagemDeErro } from "@/lib/action";
 import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
 import { paginar } from "@/lib/relatorios";
@@ -26,8 +26,14 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   const texto = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
   // link antigo da aba Análise
   if (sp.aba === "analise") {
-    const mes = mesValido(texto(sp.mes));
-    redirect(mes ? `/relatorios?mes=${mes}` : "/relatorios");
+    const qs = new URLSearchParams();
+    for (const k of ["mes", "meses", "todo", "de", "ate"]) {
+      const v = texto(sp[k]);
+      if (v) qs.set(k, v);
+    }
+    if (sp.ordem === "vendidos") qs.set("lista", "vendidos");
+    const s = qs.toString();
+    redirect(s ? `/relatorios?${s}` : "/relatorios");
   }
   let periodo = resolverPeriodo({ mes: texto(sp.mes), meses: texto(sp.meses), todo: texto(sp.todo), de: texto(sp.de), ate: texto(sp.ate) });
   const tipo = sp.tipo === "entrada" || sp.tipo === "saida" ? sp.tipo : undefined;

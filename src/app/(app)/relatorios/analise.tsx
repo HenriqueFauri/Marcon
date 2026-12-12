@@ -23,7 +23,7 @@ export async function carregarAnalise(supabase: SupabaseClient, inicio: string, 
   ]);
   // margem baixa: vendeu e rendeu menos de 15% ou deu prejuízo; os piores primeiro
   const melhores = (
-    lista === "baixa" ? produtos.filter((p) => p.receita > 0 && p.margem < 15).sort((a, b) => a.margem - b.margem) : ordenarProdutos(produtos, lista)
+    lista === "baixa" ? produtos.filter((p) => p.lucro < 0 || (p.receita > 0 && p.margem < 15)).sort((a, b) => a.margem - b.margem) : ordenarProdutos(produtos, lista)
   ).slice(0, 5);
   const capas = await capasDeProdutos(supabase, [...melhores.map((p) => p.id).filter((id): id is string => !!id), ...parado.maiores.map((p) => p.id)]);
   const totais = totaisDeVendas(vendas);

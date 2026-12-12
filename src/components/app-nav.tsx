@@ -30,7 +30,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
-  // outras rotas que acendem o mesmo item (as abas do Caixa)
+  // outras rotas que acendem o mesmo item (as telas de dentro do Caixa)
   tambem?: string[];
 }
 
@@ -72,7 +72,7 @@ function ativo(pathname: string, item: NavItem) {
   return [item.href, ...(item.tambem ?? [])].some((h) => naRota(pathname, h));
 }
 
-// contagem do item: a do Caixa soma as das abas (o layout manda as parcelas em aberto em /contas-a-receber)
+// contagem do item: a do Caixa soma as das telas de dentro (o layout manda as parcelas em aberto em /contas-a-receber)
 function contagemDe(item: NavItem, contagens?: Contagens) {
   if (!contagens) return undefined;
   return [item.href, ...(item.tambem ?? [])].reduce((s, h) => s + (contagens[h] ?? 0), 0) || undefined;

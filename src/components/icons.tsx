@@ -337,4 +337,3 @@ export const IconChart = (p: P) => (
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
   </Icon>
 );
-// coração: favorito (preenchido com fill="currentColor")
