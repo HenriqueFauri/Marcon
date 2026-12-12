@@ -342,7 +342,7 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
 
     revalidarProduto(produtoId);
     revalidatePath("/fluxo-de-caixa");
-    return ok(`Entrada de ${quantidade} unidade(s) registrada.`);
+    return ok(quantidade === 1 ? "Entrou 1 unidade." : `Entraram ${quantidade} unidades.`);
   } catch (e) {
     return falha(e);
   }
@@ -372,7 +372,7 @@ export async function registrarSaidaEstoque(formData: FormData): Promise<ActionR
     if (error) return falha(error);
 
     revalidarProduto(produtoId);
-    return ok(`Saída de ${quantidade} unidade(s) registrada.`);
+    return ok(quantidade === 1 ? "Saiu 1 unidade." : `Saíram ${quantidade} unidades.`);
   } catch (e) {
     return falha(e);
   }
@@ -389,7 +389,7 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
       return { ok: false, error: "Informe quantas unidades você tem agora (zero ou mais)." };
 
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("ajustar_estoque", {
+    const { error } = await supabase.rpc("ajustar_estoque", {
       p_produto_id: produtoId,
       p_variacao_id: variacaoId,
       p_novo_estoque: novoEstoque,
@@ -399,10 +399,7 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
 
     revalidarProduto(produtoId);
     revalidatePath("/");
-    const diferenca = Number(data ?? 0);
-    return ok(
-      `Estoque ajustado para ${novoEstoque}${diferenca ? ` (${diferenca > 0 ? "+" : "−"}${Math.abs(diferenca)})` : ""}.`,
-    );
+    return ok(novoEstoque === 1 ? "Contagem acertada: 1 unidade." : `Contagem acertada: ${novoEstoque} unidades.`);
   } catch (e) {
     return falha(e);
   }

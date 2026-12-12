@@ -101,6 +101,7 @@ export type MovimentoEstoqueTipo = "compra" | "ajuste" | "devolucao";
 export interface MovimentoEstoque {
   id: string;
   produto_id: string | null;
+  variacao_id: string | null;
   produto_nome: string;
   tipo: MovimentoEstoqueTipo;
   quantidade: number;

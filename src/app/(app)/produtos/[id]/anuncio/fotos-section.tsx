@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toaster";
 import { Grupo } from "@/components/ajustes";
-import { mensagemDeErro } from "@/lib/action";
 import { IconPlus, IconX } from "@/components/icons";
-import { comprimirImagem, MAX_FOTOS_POR_ITEM, TAMANHO_ENVIO_MAX, TAMANHO_ORIGINAL_MAX } from "@/lib/imagem";
-import { excluirFoto, registrarFoto, reordenarFotos } from "../../actions";
+import { MAX_FOTOS_POR_ITEM } from "@/lib/imagem";
+import { excluirFoto, reordenarFotos } from "../../actions";
+import { useEnviarFotos, useLevarFotos } from "./usar-fotos";
 import { baixarBlob, buscarImagem, copiarImagemParaAreaDeTransferencia, nomeArquivo } from "./fotos-utils";
 
 export interface FotoComUrl {
@@ -17,21 +16,6 @@ export interface FotoComUrl {
   path: string;
   variacao_id: string | null;
   url: string | null;
-}
-
-const FORMATOS_ACEITOS = ["image/jpeg", "image/png", "image/webp"];
-
-// nomes com espaço/acento quebram a chave no storage
-function nomeSeguro(nome: string) {
-  const [base, ...resto] = nome.split(".").reverse();
-  const ext = resto.length ? base.toLowerCase() : "jpg";
-  const semExt = resto.length ? resto.reverse().join(".") : base;
-  const limpo = semExt
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-zA-Z0-9-_]+/g, "-")
-    .slice(0, 40);
-  return `${limpo || "foto"}.${ext}`;
 }
 
 // As fotos do produto vivem aqui, no anúncio: enviar, remover, copiar e baixar.
@@ -50,41 +34,14 @@ export function FotosSection({
   variacoes?: { id: string; nome_combinacao: string }[];
   maxFotos?: number;
 }) {
-  const toast = useToast();
-  const [ocupado, setOcupado] = useState(false);
+  const { levando, levar } = useLevarFotos();
   const comUrl = fotos.filter((f): f is FotoComUrl & { url: string } => !!f.url);
-
-  // no celular abre o compartilhamento (Facebook, WhatsApp...); no desktop baixa os arquivos
-  async function levarTodas() {
-    setOcupado(true);
-    try {
-      const arquivos = await Promise.all(
-        comUrl.map(async (f, i) => {
-          const blob = await buscarImagem(f.url);
-          return new File([blob], nomeArquivo(nomeProduto, i, blob.type), { type: blob.type });
-        }),
-      );
-      if (navigator.canShare?.({ files: arquivos })) {
-        await navigator.share({ files: arquivos });
-        return;
-      }
-      for (const arquivo of arquivos) {
-        baixarBlob(arquivo, arquivo.name);
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      toast.success(arquivos.length === 1 ? "1 foto baixada." : `${arquivos.length} fotos baixadas.`);
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") toast.error("Não foi possível preparar as fotos.");
-    } finally {
-      setOcupado(false);
-    }
-  }
 
   // "Baixar todas" fica no rodapé do primeiro bloco, como link discreto
   const baixarTodas =
     comUrl.length > 1 ? (
-      <button type="button" onClick={levarTodas} disabled={ocupado} className="font-medium text-brand-text hover:underline disabled:opacity-50">
-        {ocupado ? "Preparando..." : "Baixar todas"}
+      <button type="button" onClick={() => levar(comUrl.map((f) => f.url), nomeProduto)} disabled={levando} className="font-medium text-brand-text hover:underline disabled:opacity-50">
+        {levando ? "Preparando..." : "Baixar todas"}
       </button>
     ) : null;
 
@@ -135,7 +92,7 @@ function GrupoFotos({
   const limitadoPeloPlano = maxFotos < MAX_FOTOS_POR_ITEM;
   const inputRef = useRef<HTMLInputElement>(null);
   const gradeRef = useRef<HTMLDivElement>(null);
-  const [enviando, setEnviando] = useState<{ atual: number; total: number } | null>(null);
+  const { enviando, enviar } = useEnviarFotos({ produtoId, variacaoId, total: fotos.length, maxFotos });
   const [soltando, setSoltando] = useState(false);
   const { isPending, run } = useAction();
   const toast = useToast();
@@ -258,72 +215,6 @@ function GrupoFotos({
     }
   }
 
-  async function handleUpload(files: FileList | File[] | null) {
-    if (!files || files.length === 0) return;
-    const vagas = maxFotos - fotos.length;
-    if (vagas <= 0) {
-      toast.error(
-        limitadoPeloPlano
-          ? `No plano grátis cada produto tem até ${maxFotos} fotos. Assine o plano Marcon para ter até ${MAX_FOTOS_POR_ITEM}.`
-          : `Este produto já tem ${maxFotos} fotos. Remova uma para adicionar outra.`,
-      );
-      return;
-    }
-    let lista = Array.from(files);
-    if (lista.length > vagas) {
-      const fora = lista.length - vagas;
-      toast.error(`Só ${vagas === 1 ? "cabe mais 1 foto" : `cabem mais ${vagas} fotos`}. ${fora === 1 ? "1 ficou" : `${fora} ficaram`} de fora.`);
-      lista = lista.slice(0, vagas);
-    }
-    const grandes = lista.filter((f) => f.size > TAMANHO_ORIGINAL_MAX);
-    if (grandes.length)
-      toast.error(grandes.length === 1 ? "1 foto acima de 30 MB foi ignorada." : `${grandes.length} fotos acima de 30 MB foram ignoradas.`);
-    const validas = lista.filter((f) => f.size <= TAMANHO_ORIGINAL_MAX);
-    if (!validas.length) return;
-
-    setEnviando({ atual: 0, total: validas.length });
-    let enviadas = 0;
-    try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("não autenticado");
-
-      for (const [i, original] of validas.entries()) {
-        setEnviando({ atual: i + 1, total: validas.length });
-        // reduz no navegador antes de enviar: menos espaço e envio mais rápido no celular
-        const arquivo = await comprimirImagem(original);
-        if (!FORMATOS_ACEITOS.includes(arquivo.type)) {
-          toast.error(`"${original.name}" está num formato que não dá para enviar. Use JPEG, PNG ou WebP.`);
-          continue;
-        }
-        if (arquivo.size > TAMANHO_ENVIO_MAX) {
-          toast.error(`"${original.name}" continua grande demais mesmo reduzida. Tente outra foto.`);
-          continue;
-        }
-        const path = `${user.id}/${produtoId}/${Date.now()}-${nomeSeguro(arquivo.name)}`;
-        const { error: uploadError } = await supabase.storage.from("produto-fotos").upload(path, arquivo, {
-          contentType: arquivo.type,
-        });
-        if (uploadError) throw uploadError;
-        const r = await registrarFoto(produtoId, path, fotos.length + enviadas, variacaoId);
-        if (!r.ok) {
-          // não deixa o arquivo órfão no armazenamento (ex.: o banco recusou por limite)
-          await supabase.storage.from("produto-fotos").remove([path]);
-          throw new Error(r.error);
-        }
-        enviadas += 1;
-      }
-      if (enviadas > 0) toast.success(enviadas > 1 ? `${enviadas} fotos adicionadas.` : "Foto adicionada.");
-    } catch (e) {
-      toast.error(mensagemDeErro(e, "Erro ao enviar a foto."));
-    } finally {
-      setEnviando(null);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  }
-
   const cabe = fotos.length < maxFotos;
   const noLimiteDoPlano = limitadoPeloPlano && fotos.length >= maxFotos;
 
@@ -364,7 +255,7 @@ function GrupoFotos({
           toast.error("Solte arquivos de imagem (JPEG, PNG ou WebP).");
           return;
         }
-        void handleUpload(imagens);
+        void enviar(imagens);
       }}
       className={`relative -m-2 rounded-3xl p-2 transition ${soltando ? "bg-brand-tint ring-2 ring-brand ring-offset-2 ring-offset-surface" : ""}`}
     >
@@ -454,7 +345,11 @@ function GrupoFotos({
         type="file"
         accept="image/*"
         multiple
-        onChange={(e) => handleUpload(e.target.files)}
+        onChange={async (e) => {
+          const campo = e.currentTarget;
+          await enviar(campo.files);
+          campo.value = "";
+        }}
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
