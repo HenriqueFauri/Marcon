@@ -87,8 +87,6 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   const categorias = Array.from(new Set(dados.categorias.map((c) => c.categoria as string)));
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + Number(i.valor), 0);
   const atrasadas = (l: { vencimento: string }[]) => l.filter((i) => i.vencimento < hoje).length;
-  const contagem = (n: number, um: string, varios: string, atraso: number) =>
-    [n ? `${n} ${n === 1 ? um : varios}` : null, atraso ? `${atraso} em atraso` : null].filter(Boolean).join(", ");
 
   // endereço mantendo o período e a aba; troca só o que vier em `extra`
   const params = { aba: aba === "analise" ? "analise" : undefined, tipo, ordem: ordem === "vendidos" ? "vendidos" : undefined };
@@ -100,10 +98,16 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   };
 
   const noMes = periodo.modo === "mes";
-  const linhaConta = (rotulo: string, detalhe: string) => (
+  // duas linhas no celular: nome em cima, contagem e atraso embaixo (senão o "em atraso" corta)
+  const linhaConta = (rotulo: string, n: number, um: string, varios: string, atraso: number) => (
     <>
-      {rotulo}
-      {detalhe && <span className="text-[13px] text-ink-muted"> · {detalhe}</span>}
+      <span className="block truncate">{rotulo}</span>
+      {n > 0 && (
+        <span className="block truncate text-[13px] text-ink-muted">
+          {n} {n === 1 ? um : varios}
+          {atraso > 0 && <span className="text-danger">, {atraso} em atraso</span>}
+        </span>
+      )}
     </>
   );
 
@@ -146,13 +150,14 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
         />
 
         <Grupo semPadding>
-          <LinhaLink href="/contas-a-receber" rotulo={linhaConta("A receber", contagem(parcelas.length, "parcela", "parcelas", atrasadas(parcelas)))} detalhe={formatBRL(soma(parcelas))} />
-          <LinhaLink href="/contas-a-pagar" rotulo={linhaConta("A pagar", contagem(contas.length, "conta", "contas", atrasadas(contas)))} detalhe={formatBRL(soma(contas))} />
+          <LinhaLink href="/contas-a-receber" rotulo={linhaConta("A receber", parcelas.length, "parcela", "parcelas", atrasadas(parcelas))} detalhe={formatBRL(soma(parcelas))} />
+          <LinhaLink href="/contas-a-pagar" rotulo={linhaConta("A pagar", contas.length, "conta", "contas", atrasadas(contas))} detalhe={formatBRL(soma(contas))} />
         </Grupo>
 
         <div className="flex flex-col gap-3">
           <Segmentos
             rotulo="Seções do caixa"
+            substituir={false}
             className="sm:w-80"
             itens={[
               { href: href({ aba: undefined }), label: "Extrato", ativo: aba === "extrato" },

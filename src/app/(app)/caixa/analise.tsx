@@ -60,17 +60,48 @@ export function Analise({
   const maiorProduto = Math.max(...melhores.map((p) => (ordem === "lucro" ? p.lucro : p.quantidade)), 1);
   const maiorGasto = Math.max(...caixa.gastos.map((g) => g.valor), 1);
 
+  // o parado é de hoje, não do período: aparece mesmo sem movimento
+  const grupoParado = parado.total > 0 && (
+    <Grupo titulo={`Parado hoje: ${formatBRL(parado.total)}`} semPadding>
+      <ul className="divide-y divide-line">
+        {parado.maiores.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+            <FotoProduto url={capas.get(p.id) ?? null} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] text-ink">{p.nome}</p>
+              <p className="truncate text-[13px] text-ink-muted">
+                {p.estoque} em estoque, há {p.dias} dias
+              </p>
+            </div>
+            <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</p>
+          </li>
+        ))}
+      </ul>
+    </Grupo>
+  );
+
   return (
     <div className="flex flex-col gap-7">
       {semNada ? (
-        <EmptyState ilustracao="grafico" title="Sem movimento neste período" />
+        <>
+          <EmptyState
+            ilustracao="grafico"
+            title="Sem movimento neste período"
+            action={
+              <Link href="/vendas/novo" className={btnSecondary}>
+                Nova venda
+              </Link>
+            }
+          />
+          {grupoParado}
+        </>
       ) : (
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-2 lg:items-start">
           <Grupo titulo={titulo} semPadding>
             <ul className="divide-y divide-line">
               <LinhaConta rotulo="Vendas" detalhe={`${totais.vendas} ${totais.vendas === 1 ? "venda" : "vendas"}`} valor={totais.receita} />
               <LinhaConta rotulo="Custo dos produtos" valor={custo} menos />
-              {gastosDasVendas > 0 && <LinhaConta rotulo="Gastos das vendas" detalhe="Motoboy, embalagem e afins" valor={gastosDasVendas} menos />}
+              {gastosDasVendas > 0 && <LinhaConta rotulo="Gastos das vendas" valor={gastosDasVendas} menos />}
               <LinhaConta rotulo="Lucro" valor={totais.lucro} forte />
               <LinhaConta rotulo="Despesas" valor={caixa.despesas} menos />
               <LinhaConta rotulo={sobrou >= 0 ? "Sobrou" : "Faltou"} valor={sobrou} forte tom={sobrou >= 0 ? "text-positive" : "text-danger"} />
@@ -79,7 +110,8 @@ export function Analise({
           </Grupo>
 
           {melhores.length > 0 && (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <h2 className="px-4 text-[13px] uppercase text-ink-muted">Produtos</h2>
               <Segmentos
                 rotulo="Ordem dos produtos"
                 itens={[
@@ -115,33 +147,14 @@ export function Analise({
               </ul>
             </Grupo>
           )}
+          {grupoParado}
         </div>
       )}
 
-      {/* o parado é de hoje, não do período: aparece mesmo sem movimento */}
-      {parado.total > 0 && (
-        <Grupo titulo={`Parado hoje: ${formatBRL(parado.total)}`} semPadding>
-          <ul className="divide-y divide-line">
-            {parado.maiores.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-                <FotoProduto url={capas.get(p.id) ?? null} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] text-ink">{p.nome}</p>
-                  <p className="truncate text-[13px] text-ink-muted">
-                    {p.estoque} em estoque, há {p.dias} dias
-                  </p>
-                </div>
-                <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</p>
-              </li>
-            ))}
-          </ul>
-        </Grupo>
-      )}
-
       {pdf && !semNada && (
-        <Link href={pdf} prefetch={false} className={`${btnSecondary} self-start`}>
+        <a href={pdf} download className={`${btnSecondary} self-start`}>
           Baixar PDF do mês
-        </Link>
+        </a>
       )}
     </div>
   );

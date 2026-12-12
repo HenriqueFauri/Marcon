@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LancamentoCaixa } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
+import { Grupo } from "@/components/ajustes";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { EmptyState, Table, tbodyClass, tdClass, thClass, theadClass } from "@/components/ui";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
@@ -30,7 +31,7 @@ function Valor({ l, className = "" }: { l: LancamentoCaixa; className?: string }
 
 export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos: LancamentoCaixa[]; total: number; hoje: string; categorias: string[] }) {
   if (lancamentos.length === 0) {
-    return <EmptyState title="Nenhum lançamento neste período" description="Vendas à vista, parcelas recebidas e compras de estoque entram aqui sozinhas." />;
+    return <EmptyState title="Nenhum lançamento neste período" />;
   }
 
   // lista do celular separada por dia, como em Vendas
@@ -75,9 +76,8 @@ export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos:
       {/* celular: lista agrupada por dia */}
       <div className="flex flex-col gap-6 sm:hidden">
         {Array.from(porDia).map(([dia, doDia]) => (
-          <section key={dia}>
-            <h2 className="mb-1.5 px-4 text-[13px] uppercase text-ink-muted">{dia === hoje ? "Hoje" : formatData(dia)}</h2>
-            <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface">
+          <Grupo key={dia} titulo={dia === hoje ? "Hoje" : formatData(dia)} semPadding>
+            <ul className="divide-y divide-line">
               {doDia.map((l) => (
                 <li key={l.id}>
                   {linha(
@@ -95,7 +95,7 @@ export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos:
                 </li>
               ))}
             </ul>
-          </section>
+          </Grupo>
         ))}
       </div>
 
@@ -104,10 +104,10 @@ export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos:
         <Table compacta>
           <thead className={theadClass}>
             <tr>
-              <th className={thClass}>Data</th>
+              <th className={`${thClass} 2xl:w-36`}>Data</th>
               <th className={thClass}>Descrição</th>
-              <th className={thClass}>Categoria</th>
-              <th className={`${thClass} text-right`}>Valor</th>
+              <th className={`${thClass} 2xl:w-40`}>Categoria</th>
+              <th className={`${thClass} text-right 2xl:w-36`}>Valor</th>
             </tr>
           </thead>
           <tbody className={tbodyClass}>
