@@ -173,7 +173,7 @@ export function FaixaNumeros({
           </p>
           <p
             className={`mt-0.5 truncate font-bold tracking-tight tabular-nums ${TONS[i.tone ?? "neutral"]} ${
-              n === 0 ? "text-[30px]" : "text-[15px] min-[400px]:text-[17px] sm:text-[24px]"
+              n === 0 ? "text-[30px]" : "text-[15px] min-[400px]:text-[17px] sm:text-[20px] xl:text-[24px]"
             }`}
           >
             {i.value}
@@ -182,7 +182,7 @@ export function FaixaNumeros({
           </>
         );
         return i.href ? (
-          <Link key={i.label} href={i.href} {...celula}>
+          <Link key={i.label} href={i.href} className={`${celula.className} transition active:bg-fill sm:first:rounded-l-3xl sm:last:rounded-r-3xl sm:hover:bg-fill/50`}>
             {conteudo}
           </Link>
         ) : (

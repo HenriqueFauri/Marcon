@@ -24,6 +24,9 @@ function origem(l: LancamentoCaixa) {
   return "Manual";
 }
 
+// variação é gravada com travessão no nome; na tela vira vírgula
+const semTravessao = (t: string) => t.replace(/\s+[—–]\s+/g, ", ");
+
 // título diz o que foi; o complemento e o tipo só acrescentam (nada de "Venda · Venda")
 function textos(l: LancamentoDoExtrato): { titulo: string; complemento: string; tipo: string } {
   const o = origem(l);
@@ -32,11 +35,10 @@ function textos(l: LancamentoDoExtrato): { titulo: string; complemento: string; 
     const itens = l.origem === "gasto" || l.origem === "ajuste" ? [] : (l.vendas.venda_itens ?? []);
     const titulo = itens[0]?.produto_nome ?? l.descricao;
     const complemento = [itens.length > 1 ? `${itens.length} itens` : null, l.vendas.cliente_nome].filter(Boolean).join(" · ");
-    // variação é gravada com travessão no nome; na tela vira vírgula
-    return { titulo: titulo.replace(/\s+[—–]\s+/g, ", "), complemento, tipo: o };
+    return { titulo: semTravessao(titulo), complemento, tipo: o };
   }
   const compra = /^Entrada de estoque:\s*/i;
-  if (o === "Estoque" && compra.test(l.descricao)) return { titulo: l.descricao.replace(compra, ""), complemento: "", tipo: "Compra de estoque" };
+  if (o === "Estoque" && compra.test(l.descricao)) return { titulo: semTravessao(l.descricao.replace(compra, "")), complemento: "", tipo: "Compra de estoque" };
   const tipo = o === "Manual" ? l.categoria : o;
   return { titulo: l.descricao, complemento: "", tipo: tipo === l.descricao ? "" : tipo };
 }
@@ -68,7 +70,8 @@ export function Extrato({
 
   // mesma grade das linhas de Vendas: foto, o que foi, tipo (no computador), valor e seta
   const classe =
-    "grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-left transition active:bg-fill sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_140px_16px] sm:gap-4 sm:px-[18px] sm:hover:bg-fill/50";
+    "grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-left sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_140px_16px] sm:gap-4 sm:px-[18px]";
+  const toque = "transition active:bg-fill sm:hover:bg-fill/50";
 
   // a linha leva à venda ou ao produto; lançamento manual abre a janela de editar (com excluir no fim)
   const linha = (l: LancamentoDoExtrato): ReactNode => {
@@ -101,7 +104,7 @@ export function Extrato({
     );
     if (l.venda_id || l.produto_id) {
       return (
-        <Link href={l.venda_id ? `/vendas/${l.venda_id}` : `/produtos/${l.produto_id}`} className={`${classe} ${linkPendente}`}>
+        <Link href={l.venda_id ? `/vendas/${l.venda_id}` : `/produtos/${l.produto_id}`} className={`${classe} ${toque} ${linkPendente}`}>
           {conteudo}
           <SetaLink />
         </Link>
@@ -113,7 +116,7 @@ export function Extrato({
           hoje={hoje}
           categorias={categorias}
           lancamento={{ id: l.id, tipo: l.tipo, descricao: l.descricao, valor: Number(l.valor), data: l.data, categoria: l.categoria }}
-          triggerClassName={classe}
+          triggerClassName={`${classe} ${toque}`}
           trigger={
             <>
               {conteudo}
@@ -137,7 +140,7 @@ export function Extrato({
           titulo={
             <span className="flex items-baseline justify-between gap-3">
               <span>{nomeDoDia(dia)}</span>
-              {dia !== diaCortado && <span className="normal-case tabular-nums">{comSinal(doDia.reduce((s, l) => s + (l.tipo === "entrada" ? 1 : -1) * Number(l.valor), 0))}</span>}
+              {dia !== diaCortado && <span className="normal-case tabular-nums">{comSinal(doDia.reduce((s, l) => s + (l.tipo === "entrada" ? 1 : -1) * Math.round(Number(l.valor) * 100), 0) / 100)}</span>}
             </span>
           }
         >

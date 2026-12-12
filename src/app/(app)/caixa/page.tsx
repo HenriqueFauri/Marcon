@@ -106,10 +106,13 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   };
 
   const noMes = periodo.modo === "mes";
+  // A receber e A pagar somam tudo que está aberto, não só o período: a dica avisa
   const resumoDe = (n: number, um: string, varios: string, atraso: number) =>
-    n === 0 ? undefined : (
+    n === 0 ? (
+      "em aberto"
+    ) : (
       <>
-        {n} {n === 1 ? um : varios}
+        {n} {n === 1 ? um : varios} em aberto
         {atraso > 0 && <span className="text-danger">, {atraso} em atraso</span>}
       </>
     );
