@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { LinhaLink } from "@/components/ajustes";
+import { Grupo, LinhaLink } from "@/components/ajustes";
 import { Badge, btnPrimary, btnSecondary, btnSmallNeutro } from "@/components/ui";
 import { rotuloDaSituacao, situacaoDaAssinatura } from "@/lib/assinatura";
 import { formatBRL, formatData, formatarTelefone } from "@/lib/format";
@@ -62,6 +62,16 @@ export default async function ConfiguracoesPage() {
 
   const situacao = situacaoDaAssinatura(linha, user.created_at);
   const selo = rotuloDaSituacao(situacao);
+  // pendente sem período pago segue no teste ou no grátis; só plano pago valendo mostra "Plano Marcon"
+  const planoQueVale = situacao.tipo === "teste" || situacao.tipo === "gratis" ? situacao.tipo : (situacao.contaComo ?? "pago");
+  const validade =
+    situacao.tipo === "cortesia"
+      ? situacao.cortesiaAte && `Cortesia até ${formatData(situacao.cortesiaAte)}`
+      : situacao.tipo === "atrasada" || !situacao.proximoVencimento
+        ? null
+        : `${situacao.tipo === "ativa" ? "Próxima cobrança" : "Vale até"} ${formatData(situacao.proximoVencimento)}`;
+  // no grátis a vitrine sai do ar, mesmo com ativa marcada
+  const vitrineNoAr = !!vitrine?.ativa && planoQueVale !== "gratis";
   const resumo = resumoDoAfiliado(comissoes ?? [], saques ?? []);
   const link = afiliado ? linkDeIndicacao(base, afiliado.codigo as string) : null;
 
@@ -85,7 +95,7 @@ export default async function ConfiguracoesPage() {
                   <Link href="/configuracoes/loja" className={btnPrimary}>
                     Editar loja
                   </Link>
-                  <Link href={vitrine?.ativa ? `/loja/${vitrine.slug}` : "/vitrine"} className={btnSecondary}>
+                  <Link href={vitrineNoAr ? `/loja/${vitrine.slug}` : "/vitrine"} className={btnSecondary}>
                     Ver vitrine
                   </Link>
                 </div>
@@ -108,7 +118,7 @@ export default async function ConfiguracoesPage() {
 
           <CartaoLink href="/assinatura" titulo="Plano" vivo className="lg:col-span-4" extra={<Badge tone={selo.tom}>{selo.texto}</Badge>}>
             <div className="relative z-10 flex flex-col gap-3">
-              {situacao.tipo === "teste" ? (
+              {planoQueVale === "teste" ? (
                 <>
                   <p>
                     <span className="text-[44px] font-bold leading-none tracking-tight text-ink tabular-nums">{situacao.diasRestantes}</span>{" "}
@@ -125,32 +135,32 @@ export default async function ConfiguracoesPage() {
                     </p>
                   )}
                 </>
-              ) : uso && uso.plano === "gratis" ? (
-                [
-                  { rotulo: "Produtos", tem: uso.produtos, limite: uso.limites.produtos },
-                  { rotulo: "Vendas no mês", tem: uso.vendasMes, limite: uso.limites.vendasMes },
-                  { rotulo: "Anúncios com IA no mês", tem: uso.iaMes, limite: uso.limites.iaMes },
-                ].map((u) =>
-                  u.limite === null ? null : (
-                    <div key={u.rotulo}>
-                      <p className="mb-1 flex justify-between gap-2 text-[13px]">
-                        <span className="text-ink">{u.rotulo}</span>
-                        <span className="text-ink-muted tabular-nums">
-                          {u.tem} de {u.limite}
-                        </span>
-                      </p>
-                      <Barra fracao={u.tem / u.limite} classe={u.tem >= u.limite * 0.8 ? "bg-warning" : "bg-brand"} />
-                    </div>
-                  ),
-                )
+              ) : planoQueVale === "gratis" ? (
+                <>
+                  <p className="text-[24px] font-bold tracking-tight text-ink">Plano grátis</p>
+                  {uso &&
+                    [
+                      { rotulo: "Produtos", tem: uso.produtos, limite: uso.limites.produtos },
+                      { rotulo: "Vendas no mês", tem: uso.vendasMes, limite: uso.limites.vendasMes },
+                      { rotulo: "Anúncios com IA no mês", tem: uso.iaMes, limite: uso.limites.iaMes },
+                    ].map((u) =>
+                      u.limite === null ? null : (
+                        <div key={u.rotulo}>
+                          <p className="mb-1 flex justify-between gap-2 text-[13px]">
+                            <span className="text-ink">{u.rotulo}</span>
+                            <span className="text-ink-muted tabular-nums">
+                              {u.tem} de {u.limite}
+                            </span>
+                          </p>
+                          <Barra fracao={u.tem / u.limite} classe={u.tem >= u.limite * 0.8 ? "bg-warning" : "bg-brand"} />
+                        </div>
+                      ),
+                    )}
+                </>
               ) : (
                 <>
-                  <p className="text-[24px] font-bold tracking-tight text-ink">Plano Marcon</p>
-                  {situacao.proximoVencimento && (
-                    <p className="text-[13px] text-ink-muted">
-                      {situacao.tipo === "cancelada" ? "Vale até" : "Próxima cobrança"} {formatData(situacao.proximoVencimento)}
-                    </p>
-                  )}
+                  <p className="text-[24px] font-bold tracking-tight text-ink">{situacao.tipo === "atrasada" ? "Pagamento atrasado" : "Plano Marcon"}</p>
+                  {validade && <p className="text-[13px] text-ink-muted">{validade}</p>}
                 </>
               )}
             </div>
@@ -199,13 +209,13 @@ export default async function ConfiguracoesPage() {
 
           <CartaoConta nome={nome} email={user.email ?? ""} />
 
-          <section className="hairline min-w-0 overflow-hidden rounded-3xl bg-surface lg:col-span-4">
+          <Grupo semPadding className="min-w-0 lg:col-span-4">
             <LinhaLink href="/importar" rotulo="Importar" detalhe="Planilha ou PDF" />
             <LinhaLink href="/api/exportar/produtos" externo rotulo="Baixar produtos" detalhe="CSV" />
             <LinhaLink href="/api/exportar/vendas" externo rotulo="Baixar vendas" detalhe="CSV" />
             <LinhaLink href="/api/exportar/clientes" externo rotulo="Baixar clientes" detalhe="CSV" />
             <LinhaLink href="/api/exportar/caixa" externo rotulo="Baixar caixa" detalhe="CSV" />
-          </section>
+          </Grupo>
         </div>
       </BuscaAjustes>
     </div>

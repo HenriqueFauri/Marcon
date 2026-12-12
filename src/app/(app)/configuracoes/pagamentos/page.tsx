@@ -28,7 +28,7 @@ export default async function PagamentosPage() {
           <ListaAjuste tipo="formas" titulo="Ordem na Nova venda" itens={itens} />
         </div>
         <div className="lg:col-span-5">
-          <Card title="Quanto entrou em cada" rodape="Últimos 90 dias">
+          <Card title="Quanto vendeu em cada" rodape="Últimos 90 dias">
             <Rosca itens={itens} />
           </Card>
         </div>

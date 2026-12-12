@@ -14,7 +14,13 @@ const INDICE = [
   { rotulo: "Plano e assinatura", href: "/assinatura", termos: "pagar mensal anual cancelar teste" },
   { rotulo: "Indique e ganhe", href: "/indique", termos: "link saque comissão" },
   { rotulo: "Trocar senha", href: "/redefinir-senha", termos: "conta segurança" },
-  { rotulo: "Trazer produtos e vendas", href: "/importar", termos: "importar planilha pdf exportar baixar" },
+  { rotulo: "Trazer produtos e vendas", href: "/importar", termos: "importar planilha pdf" },
+  { rotulo: "Baixar produtos", href: "/api/exportar/produtos", termos: "exportar csv planilha excel" },
+  { rotulo: "Baixar vendas", href: "/api/exportar/vendas", termos: "exportar csv planilha excel" },
+  { rotulo: "Baixar clientes", href: "/api/exportar/clientes", termos: "exportar csv planilha excel" },
+  { rotulo: "Baixar caixa", href: "/api/exportar/caixa", termos: "exportar csv planilha excel" },
+  // ficam no cartão da conta: tocar limpa a busca e mostra os cartões
+  { rotulo: "Seu perfil, aparência e sair", href: "", termos: "nome conta tema claro escuro logout" },
 ];
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -40,7 +46,13 @@ export function BuscaAjustes({ children }: { children: ReactNode }) {
       ) : achados.length ? (
         <Grupo semPadding>
           {achados.map((i) => (
-            <LinhaLink key={i.rotulo} href={i.href} rotulo={i.rotulo} />
+            i.href ? (
+              <LinhaLink key={i.rotulo} href={i.href} externo={i.href.startsWith("/api/")} rotulo={i.rotulo} />
+            ) : (
+              <button key={i.rotulo} type="button" onClick={() => setBusca("")} className="w-full border-t border-line px-4 py-3 text-left text-[17px] text-ink transition first:border-t-0 hover:bg-fill/60">
+                {i.rotulo}
+              </button>
+            )
           ))}
         </Grupo>
       ) : (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LinhaLink } from "@/components/ajustes";
+import { Grupo, LinhaLink } from "@/components/ajustes";
 import { Modal } from "@/components/modal";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -11,7 +11,7 @@ export function CartaoConta({ nome, email }: { nome: string; email: string }) {
   const [aberto, setAberto] = useState(false);
 
   return (
-    <section className="hairline min-w-0 overflow-hidden rounded-3xl bg-surface lg:col-span-4">
+    <Grupo semPadding className="min-w-0 lg:col-span-4">
       <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-fill/60">
         <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-on-brand">
           {(nome || email).slice(0, 1).toUpperCase()}
@@ -38,6 +38,6 @@ export function CartaoConta({ nome, email }: { nome: string; email: string }) {
       <Modal open={aberto} onClose={() => setAberto(false)} title="Seu perfil" folha>
         <PerfilForm nome={nome} email={email} />
       </Modal>
-    </section>
+    </Grupo>
   );
 }

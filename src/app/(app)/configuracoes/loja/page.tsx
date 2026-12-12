@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { lerUso } from "@/lib/uso";
 import { PageHeader } from "@/components/ui";
 import { LojaForm } from "./loja-form";
 
@@ -12,7 +13,8 @@ export default async function LojaPage() {
       data: { user },
     },
     { data: vitrine },
-  ] = await Promise.all([supabase.auth.getUser(), supabase.from("vitrines").select("slug, ativa").maybeSingle()]);
+    uso,
+  ] = await Promise.all([supabase.auth.getUser(), supabase.from("vitrines").select("slug, ativa").maybeSingle(), lerUso(supabase)]);
 
   const meta = user?.user_metadata ?? {};
   const texto = (chave: string) => (meta[chave] as string | undefined) ?? "";
@@ -32,7 +34,7 @@ export default async function LojaPage() {
           empresa_pix: texto("empresa_pix"),
         }}
         logoUrl={logo?.signedUrl ?? null}
-        enderecoDaVitrine={vitrine?.ativa ? (vitrine.slug as string) : null}
+        enderecoDaVitrine={vitrine?.ativa && uso?.plano !== "gratis" ? (vitrine.slug as string) : null}
       />
     </div>
   );

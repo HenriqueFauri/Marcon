@@ -72,7 +72,7 @@ export function ListaAjuste({
         {itens.map((i, n) => (
           <div key={i.id} className={LINHA}>
             {tipo === "formas" && (
-              <span className="-my-1 flex shrink-0 flex-col">
+              <span className="-my-2 -ml-2 flex shrink-0 flex-col">
                 {([-1, 1] as const).map((passo) => (
                   <button
                     key={passo}
@@ -80,7 +80,7 @@ export function ListaAjuste({
                     disabled={isPending || (passo < 0 ? n === 0 : n === itens.length - 1)}
                     onClick={() => mover(n, passo)}
                     aria-label={`${passo < 0 ? "Subir" : "Descer"} ${i.nome}`}
-                    className="px-1.5 py-1 text-[11px] leading-none text-ink-muted transition hover:text-brand-text disabled:opacity-25"
+                    className="flex h-7 w-9 items-center justify-center text-[11px] leading-none text-ink-muted transition hover:text-brand-text disabled:opacity-25"
                   >
                     {passo < 0 ? "▲" : "▼"}
                   </button>

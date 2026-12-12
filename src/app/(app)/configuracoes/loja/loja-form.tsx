@@ -153,16 +153,9 @@ export function LojaForm({ inicial, logoUrl, enderecoDaVitrine }: { inicial: Cam
               ]}
             />
             {previa === "cobranca" ? (
-              <p className="rounded-2xl rounded-bl bg-positive/15 p-3.5 text-[15px] leading-relaxed text-ink">
-                Oi, Carla! Passando pra lembrar da parcela de R$ 59,95 que vence hoje.
-                {campos.empresa_pix.trim() && (
-                  <>
-                    <br />
-                    PIX: <b className="break-all">{campos.empresa_pix.trim()}</b>
-                  </>
-                )}
-                <br />
-                {nome}
+
+              <p className="whitespace-pre-line rounded-2xl rounded-bl bg-positive/15 p-3.5 text-[15px] leading-relaxed text-ink [overflow-wrap:anywhere]">
+                {`Olá, Carla! Passando para lembrar da parcela 1 de R$ 59,95, com vencimento em 10/01/2027.${campos.empresa_pix.trim() ? `\n\nPra pagar no PIX, a chave é:\n${campos.empresa_pix.trim()}` : ""}`}
               </p>
             ) : previa === "vitrine" ? (
               <div className="flex flex-col items-center gap-2 py-2 text-center">
@@ -176,10 +169,10 @@ export function LojaForm({ inicial, logoUrl, enderecoDaVitrine }: { inicial: Cam
                   <Logo nome={nome} url={logoUrl} className="h-10 w-10 rounded-[10px] text-[13px]" />
                   <div className="min-w-0">
                     <b className="block truncate text-[15px] text-ink">{nome}</b>
-                    {[campos.empresa_telefone, campos.empresa_endereco, campos.empresa_documento]
+                    {[campos.empresa_telefone, campos.empresa_email, campos.empresa_endereco, campos.empresa_documento]
                       .filter((v) => v.trim())
                       .map((v) => (
-                        <span key={v} className="block text-ink-muted">
+                        <span key={v} className="block break-words text-ink-muted">
                           {v}
                         </span>
                       ))}
