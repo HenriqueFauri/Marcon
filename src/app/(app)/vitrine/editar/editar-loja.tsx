@@ -510,7 +510,7 @@ export function EditarLoja({
                 {taxas && (
                   <div className="flex flex-col gap-2">
                     {r.parcelamento.map((item) => (
-                      <label key={item.parcelas} className="flex items-center gap-3 text-[15px] text-ink">
+                      <div key={item.parcelas} className="flex items-center gap-3 text-[15px] text-ink">
                         <span className="w-10 font-semibold tabular-nums">{item.parcelas}x</span>
                         <input
                           key={item.taxa}
@@ -530,13 +530,16 @@ export function EditarLoja({
                         <span className="text-ink-muted">%</span>
                         <button
                           type="button"
-                          onClick={() => set("parcelamento", r.parcelamento.filter((i) => i.parcelas !== item.parcelas))}
+                          onClick={() => {
+                            setErroDeTaxa("");
+                            set("parcelamento", r.parcelamento.filter((i) => i.parcelas !== item.parcelas));
+                          }}
                           aria-label={`Remover ${item.parcelas}x`}
                           className={`${btnIconDanger} ml-auto`}
                         >
                           <IconTrash width={16} height={16} />
                         </button>
-                      </label>
+                      </div>
                     ))}
                     {erroDeTaxa && <p className="text-[13px] text-danger">{erroDeTaxa}</p>}
                     <div className="flex gap-4">
