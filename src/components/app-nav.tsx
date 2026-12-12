@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "
 import {
   IconBox,
   IconCart,
+  IconChart,
   IconGift,
   IconHome,
   IconMore,
@@ -29,7 +30,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
-  // outras rotas que acendem o mesmo item (as abas do Caixa)
+  // outras rotas que acendem o mesmo item (as telas de dentro do Caixa)
   tambem?: string[];
 }
 
@@ -42,23 +43,24 @@ const NAV: NavItem[] = [
   { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
   { href: "/produtos", label: "Produtos", icon: IconBox },
   { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },
-  // Caixa: página única (Extrato e Análise), mais as listas A receber e A pagar
-  { href: "/caixa", label: "Caixa", icon: IconWallet, tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar", "/relatorios"] },
+  // Caixa: só dinheiro (extrato), mais as listas A receber e A pagar
+  { href: "/caixa", label: "Caixa", icon: IconWallet, tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar"] },
+  { href: "/relatorios", label: "Relatórios", icon: IconChart },
   { href: "/indique", label: "Indique e ganhe", icon: IconGift },
   { href: "/configuracoes", label: "Configurações", icon: IconSettings },
   // só aparece para admin (ADMIN_EMAILS)
   { href: "/admin", label: "Administração", icon: IconShield },
 ];
 
-// atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa em destaque (e nada repetido)
+// atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa e Relatórios em destaque (e nada repetido)
 const NAV_MOBILE = ["/", "/vendas", "/produtos", "/clientes"];
-const NAV_DESTAQUE = ["/caixa", "/vitrine"];
+const NAV_DESTAQUE = ["/caixa", "/relatorios", "/vitrine"];
 
 // no computador o menu se divide em grupos, como na barra lateral do Mac
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
   { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine", "/zap"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
-  { titulo: "Dinheiro", hrefs: ["/caixa"] },
+  { titulo: "Dinheiro", hrefs: ["/caixa", "/relatorios"] },
   { titulo: null, hrefs: ["/indique", "/configuracoes"] },
 ];
 
@@ -70,7 +72,7 @@ function ativo(pathname: string, item: NavItem) {
   return [item.href, ...(item.tambem ?? [])].some((h) => naRota(pathname, h));
 }
 
-// contagem do item: a do Caixa soma as das abas (o layout manda as parcelas em aberto em /contas-a-receber)
+// contagem do item: a do Caixa soma as das telas de dentro (o layout manda as parcelas em aberto em /contas-a-receber)
 function contagemDe(item: NavItem, contagens?: Contagens) {
   if (!contagens) return undefined;
   return [item.href, ...(item.tambem ?? [])].reduce((s, h) => s + (contagens[h] ?? 0), 0) || undefined;

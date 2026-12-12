@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// A lista de produtos dos Relatórios foi para a Análise do Caixa.
+// A lista de produtos dos Relatórios está na página Relatórios.
 export default function RelatorioProdutosPage() {
-  redirect("/caixa?aba=analise");
+  redirect("/relatorios");
 }

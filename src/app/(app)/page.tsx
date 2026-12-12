@@ -4,11 +4,12 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { ParcelaComVenda, ProdutoComEstoque, Venda } from "@/types/domain";
-import { formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
+import { formatBRL, formatDataCurta, hojeISO, intervaloDoMes, mesAtual, nomeDoMes, somarDias } from "@/lib/format";
 import { situacaoEstoque } from "@/lib/estoque";
 import { capasDosProdutos } from "@/lib/capas-produto";
 import { EmptyState, btnPrimary } from "@/components/ui";
-import { Grupo } from "@/components/ajustes";
+import { Grupo, LinhaLink } from "@/components/ajustes";
+import { comparacaoComMesAnterior, sobrouDoMes } from "@/lib/fechamento";
 import { CartaoLucro, CartaoVendas, PeriodoProvider, type DadosPeriodo, type DadosPorPeriodo, type Periodo, type PontoSerie } from "./painel-periodo";
 import { CartaoAtencao, UltimasVendas, type ItemAtencao, type VendaRecente } from "./inicio-blocos";
 import { AvisoNotificacoes } from "./aviso-notificacoes";
@@ -221,6 +222,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     };
   });
 
+  // resumo do mês que abre os Relatórios; se a conta falhar, o Início segue sem ele
+  let resumoDoMes: { sobrou: number; comparacao?: string } | null = null;
+  try {
+    const { sobrou, temMovimento } = await sobrouDoMes(supabase, mes);
+    if (temMovimento) resumoDoMes = { sobrou, comparacao: await comparacaoComMesAnterior(supabase, mes, sobrou) };
+  } catch (e) {
+    console.error("Início: resumo do mês", e);
+  }
+
   const primeiroNome = (
     (meta.nome as string | undefined) ?? (meta.full_name as string | undefined) ?? ""
   ).split(" ")[0];
@@ -308,6 +318,24 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       ) : (
         <>
         {proximo === "venda" && passoVenda}
+        {resumoDoMes && (
+          <div className="entra-cartao [animation-delay:0.08s]">
+            <Grupo semPadding>
+              <LinhaLink
+                href="/relatorios"
+                rotulo={
+                  <>
+                    <span className="block truncate">
+                      {resumoDoMes.sobrou >= 0 ? "Sobrou" : "Faltou"} em {nomeMes}
+                    </span>
+                    {resumoDoMes.comparacao && <span className="block whitespace-normal text-[13px] text-ink-muted">{resumoDoMes.comparacao}</span>}
+                  </>
+                }
+                detalhe={formatBRL(Math.abs(resumoDoMes.sobrou))}
+              />
+            </Grupo>
+          </div>
+        )}
         <PeriodoProvider inicial={periodo} dados={dadosPorPeriodo}>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
             <CartaoVendas nomeMes={nomeMes} />
