@@ -20,11 +20,19 @@ export interface VendaResumo {
   created_at: string; // quando foi registrada (o dia da venda é data)
 }
 
+// canal e forma renomeados em Configurações aparecem com o nome atual; a venda guarda o da época
+async function nomesAtuais(supabase: SupabaseClient, tabela: "canais_venda" | "formas_pagamento", ids: (string | null)[]) {
+  const unicos = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!unicos.length) return new Map<string, string>();
+  const { data } = await supabase.from(tabela).select("id, nome").in("id", unicos);
+  return new Map((data ?? []).map((i) => [i.id as string, i.nome as string]));
+}
+
 export async function vendasConcluidas(supabase: SupabaseClient, inicio: string, fimExclusivo: string | null) {
-  const linhas = await paginar<VendaResumo>((de, ate) => {
+  const linhas = await paginar<VendaResumo & { canal_id: string | null; forma_pagamento_id: string | null }>((de, ate) => {
     let q = supabase
       .from("vendas")
-      .select("id, data, canal, cliente_id, forma_pagamento, valor_total, custo_total, outros_gastos, created_at")
+      .select("id, data, canal, canal_id, cliente_id, forma_pagamento, forma_pagamento_id, valor_total, custo_total, outros_gastos, created_at")
       .eq("status", "concluida")
       .gte("data", inicio)
       .order("data")
@@ -33,7 +41,18 @@ export async function vendasConcluidas(supabase: SupabaseClient, inicio: string,
     if (fimExclusivo) q = q.lt("data", fimExclusivo);
     return q;
   });
-  return linhas.map((v) => ({ ...v, valor_total: Number(v.valor_total), custo_total: Number(v.custo_total), outros_gastos: Number(v.outros_gastos ?? 0) }));
+  const [canais, formas] = await Promise.all([
+    nomesAtuais(supabase, "canais_venda", linhas.map((v) => v.canal_id)),
+    nomesAtuais(supabase, "formas_pagamento", linhas.map((v) => v.forma_pagamento_id)),
+  ]);
+  return linhas.map(({ canal_id, forma_pagamento_id, ...v }): VendaResumo => ({
+    ...v,
+    canal: (canal_id && canais.get(canal_id)) || v.canal,
+    forma_pagamento: (forma_pagamento_id && formas.get(forma_pagamento_id)) || v.forma_pagamento,
+    valor_total: Number(v.valor_total),
+    custo_total: Number(v.custo_total),
+    outros_gastos: Number(v.outros_gastos ?? 0),
+  }));
 }
 
 export interface TotaisVendas {

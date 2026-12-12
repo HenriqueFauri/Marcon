@@ -34,7 +34,7 @@ import {
 
 function atualizar() {
   revalidatePath("/zap", "layout");
-  revalidatePath("/configuracoes");
+  revalidatePath("/configuracoes", "layout");
 }
 
 async function usuario() {

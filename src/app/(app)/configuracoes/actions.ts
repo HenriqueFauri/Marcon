@@ -75,7 +75,7 @@ export async function atualizarLogoEmpresa(path: string | null): Promise<ActionR
     if (error) return falha(error);
     if (anterior && anterior !== path) await supabase.storage.from("logo-empresa").remove([anterior]);
 
-    revalidatePath("/configuracoes");
+    revalidatePath("/configuracoes", "layout");
     return ok(path ? "Logo atualizado." : "Logo removido.");
   } catch (e) {
     return falha(e);
@@ -83,6 +83,13 @@ export async function atualizarLogoEmpresa(path: string | null): Promise<ActionR
 }
 
 type TabelaSimples = "canais_venda" | "formas_pagamento";
+
+// as listas aparecem no painel, na tela própria, na Nova venda e nos produtos
+function revalidarListas() {
+  revalidatePath("/configuracoes", "layout");
+  revalidatePath("/vendas", "layout");
+  revalidatePath("/produtos", "layout");
+}
 
 async function criarItem(tabela: TabelaSimples, formData: FormData): Promise<ActionResult> {
   try {
@@ -98,9 +105,7 @@ async function criarItem(tabela: TabelaSimples, formData: FormData): Promise<Act
     const { error } = await supabase.from(tabela).upsert({ owner_id: user.id, nome }, { onConflict: "owner_id,nome" });
     if (error) return falha(error);
 
-    revalidatePath("/configuracoes");
-    revalidatePath("/vendas/novo");
-    revalidatePath("/produtos", "layout");
+    revalidarListas();
     return ok(`“${nome}” adicionado.`);
   } catch (e) {
     return falha(e);
@@ -113,10 +118,56 @@ async function excluirItem(tabela: TabelaSimples, id: string): Promise<ActionRes
     const { error } = await supabase.from(tabela).delete().eq("id", id);
     if (error) return falha(error);
 
-    revalidatePath("/configuracoes");
-    revalidatePath("/vendas/novo");
-    revalidatePath("/produtos", "layout");
+    revalidarListas();
     return ok("Removido.");
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+async function renomearItem(tabela: TabelaSimples, id: string, nome: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.from(tabela).update({ nome }).eq("id", id);
+  return error;
+}
+
+// salva nome e, no canal, se ele é o que já vem escolhido na Nova venda
+export async function salvarItem(tipo: "formas" | "canais", id: string, formData: FormData): Promise<ActionResult> {
+  try {
+    const nome = texto(formData, "nome");
+    if (!nome) return { ok: false, error: "O nome é obrigatório." };
+
+    const erro = await renomearItem(tipo === "formas" ? "formas_pagamento" : "canais_venda", id, nome);
+    if (erro) return erro.code === "23505" ? { ok: false, error: "Já existe um com esse nome." } : falha(erro);
+
+    if (tipo === "canais") {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const era = user?.user_metadata?.canal_padrao === id;
+      const fica = formData.get("padrao") === "on";
+      if (era !== fica) {
+        const { error } = await supabase.auth.updateUser({ data: { canal_padrao: fica ? id : null } });
+        if (error) return falha(error);
+      }
+    }
+
+    revalidarListas();
+    return ok("Salvo.");
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function salvarOrdemFormas(ids: string[]): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const ordem = ids.filter((id) => typeof id === "string" && id.length <= 40).slice(0, 30);
+    const { error } = await supabase.auth.updateUser({ data: { ordem_formas: ordem } });
+    if (error) return falha(error);
+    revalidarListas();
+    return ok("Ordem salva.");
   } catch (e) {
     return falha(e);
   }
@@ -170,7 +221,7 @@ export async function salvarPreferenciasNotificacao(formData: FormData): Promise
     });
     if (error) return falha(error);
 
-    revalidatePath("/configuracoes");
+    revalidatePath("/configuracoes", "layout");
     return ok("Preferências salvas.");
   } catch (e) {
     return falha(e);

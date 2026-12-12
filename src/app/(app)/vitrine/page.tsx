@@ -154,9 +154,9 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
       tom: laranja,
     });
   if (vitrine && (formasPagamento ?? 0) === 0)
-    avisos.push({ titulo: "Sem forma de pagamento", ajuda: "O cliente escolhe no pedido", href: "/configuracoes#formas-de-pagamento", icone: IconSettings, tom: laranja });
+    avisos.push({ titulo: "Sem forma de pagamento", ajuda: "O cliente escolhe no pedido", href: "/configuracoes/pagamentos", icone: IconSettings, tom: laranja });
   if (vitrine && !meta.empresa_logo_path)
-    avisos.push({ titulo: "Loja sem logo", ajuda: "Envie em Configurações, Empresa", href: "/configuracoes#empresa", icone: IconPalette, tom: laranja });
+    avisos.push({ titulo: "Loja sem logo", ajuda: "Envie em Configurações, Loja", href: "/configuracoes/loja", icone: IconPalette, tom: laranja });
 
   const filtroPedido = MOSTRAR.find((m) => m === bruto);
   const filtro: Mostrar = filtroPedido ?? (naLoja.length > 0 ? "loja" : "todos");

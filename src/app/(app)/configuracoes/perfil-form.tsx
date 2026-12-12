@@ -10,11 +10,11 @@ export function PerfilForm({ nome, email }: { nome: string; email: string }) {
 
   return (
     <form action={(formData) => run(() => atualizarPerfil(formData))} className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-4">
         <Field label="Seu nome">
           <input name="nome" defaultValue={nome} required className={inputClass} autoComplete="name" />
         </Field>
-        <Field label="E-mail da conta">
+        <Field label="Email da conta">
           <input value={email} disabled readOnly className={inputClass} />
         </Field>
       </div>
