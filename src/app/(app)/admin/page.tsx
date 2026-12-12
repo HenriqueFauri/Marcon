@@ -59,20 +59,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const busca = (typeof sp.q === "string" ? sp.q : "").trim().toLowerCase();
   const grupo = ["pagantes", "cortesia", "teste"].includes(String(sp.situacao)) ? String(sp.situacao) : "todas";
 
-  const [contas, { data: assinaturas }, { data: resumos, error: erroResumo }, { data: liberados }, { data: vinculos }, { data: funis, error: erroFunil }, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
+  const [contas, { data: assinaturas }, { data: resumos, error: erroResumo }, { data: funis, error: erroFunil }, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
     todasAsContas(admin),
     admin.from("assinaturas").select("owner_id, plano, ciclo, status, proximo_vencimento, cortesia_ate, cortesia_em, cortesia_motivo"),
     admin.rpc("admin_resumo_por_conta"),
-    admin.from("whatsapp_liberados").select("owner_id, lancar"),
-    admin.from("whatsapp_vinculos").select("owner_id, telefone"),
     admin.rpc("admin_funil_por_conta"),
     admin.from("cancelamento_motivos").select("id, owner_id, motivo, comentario, ciclo, criado_em").order("criado_em", { ascending: false }).limit(20),
     admin.from("cadastro_origem").select("owner_id, utm_source, utm_medium, utm_campaign, ref, como_conheceu").order("criado_em", { ascending: false }),
   ]);
   const funilPorConta = new Map(((funis ?? []) as FunilConta[]).map((f) => [f.owner_id, f]));
-  // contas com o assistente no WhatsApp liberado no painel (o admin tem sempre)
-  const liberadoPorConta = new Map((liberados ?? []).map((l) => [l.owner_id as string, l as { lancar: boolean | null }]));
-  const telefonePorConta = new Map((vinculos ?? []).map((v) => [v.owner_id as string, v.telefone as string]));
   const assinaturaPorConta = new Map((assinaturas ?? []).map((a) => [a.owner_id as string, a]));
   const resumoPorConta = new Map(((resumos ?? []) as ResumoConta[]).map((r) => [r.owner_id, r]));
 
@@ -95,7 +90,6 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         negocio,
         nome,
         eAdmin,
-        assistente: liberadoPorConta.has(u.id),
         motivo: situacao.tipo === "cortesia" ? rotuloDoMotivo(assinaturaPorConta.get(u.id)?.cortesia_motivo) : null,
         // a lista marca o admin pelo primeiro fator; as ações no servidor conferem os dois
         gerenciavel: contaGerenciavel(u, {
@@ -103,8 +97,6 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           situacao,
           motivo: assinaturaPorConta.get(u.id)?.cortesia_motivo,
           admin: eAdmin,
-          liberado: liberadoPorConta.get(u.id),
-          telefone: telefonePorConta.get(u.id),
         }),
       };
     })
@@ -238,7 +230,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         <>
           {/* celular: lista agrupada, cada conta abre o detalhe */}
           <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface sm:hidden">
-            {filtradas.map(({ u, rotulo, resumo, titulo, assistente, gerenciavel, funil: etapa }) => (
+            {filtradas.map(({ u, rotulo, resumo, titulo, gerenciavel, funil: etapa }) => (
               <li key={u.id} className="flex items-center pr-2">
                 <Link
                   href={`/admin/contas/${u.id}`}
@@ -254,7 +246,6 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                         bloqueada(u) ? "Bloqueada" : rotulo.texto,
                         // quem ainda não vendeu mostra onde parou no funil
                         etapa && etapa.etapa < 2 ? etapa.texto : `${vendas(resumo?.vendas_mes ?? 0)} no mês`,
-                        assistente ? "Assistente" : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -289,13 +280,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                 </tr>
               </thead>
               <tbody className={tbodyClass}>
-                {filtradas.map(({ u, rotulo, resumo, titulo, eAdmin, assistente, motivo, gerenciavel, funil: etapa, dias }) => (
+                {filtradas.map(({ u, rotulo, resumo, titulo, eAdmin, motivo, gerenciavel, funil: etapa, dias }) => (
                   <tr key={u.id} className={bloqueada(u) ? "opacity-60" : ""}>
                     <td className={tdClass}>
                       <Link href={`/admin/contas/${u.id}`} className="flex flex-wrap items-center gap-2 font-medium text-ink hover:underline">
                         {titulo}
                         {eAdmin && <Badge tone="info">Admin</Badge>}
-                        {assistente && <Badge>Assistente</Badge>}
                         {u.id === user!.id && <Badge>Você</Badge>}
                         {bloqueada(u) && <Badge tone="negative">Bloqueada</Badge>}
                         {!u.email_confirmed_at && <Badge tone="warning">E-mail não confirmado</Badge>}

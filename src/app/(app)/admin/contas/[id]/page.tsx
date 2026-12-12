@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // a lista de produtos vai inteira para o navegador; acima disso, corta
 const PRODUTOS_NO_MAXIMO = 300;
 
-// Detalhe de uma conta para o admin, na ordem: o que se muda (cortesia, assistente), a conta, os
+// Detalhe de uma conta para o admin, na ordem: o que se muda (cortesia), a conta, os
 // números de venda e, no fim, bloquear. Não mostra nome de cliente de ninguém: o admin não precisa
 // disso. Cada abertura fica no admin_registro.
 export default async function ContaAdminPage({ params }: PageProps<"/admin/contas/[id]">) {
@@ -42,12 +42,10 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
     );
   }
 
-  const [{ data: alvo }, { data: assinatura }, { data, error }, { data: liberado }, { data: vinculo }] = await Promise.all([
+  const [{ data: alvo }, { data: assinatura }, { data, error }] = await Promise.all([
     admin.auth.admin.getUserById(id),
     admin.from("assinaturas").select("plano, status, proximo_vencimento, cortesia_ate, cortesia_em, cortesia_motivo").eq("owner_id", id).maybeSingle(),
     admin.rpc("admin_conta_detalhe", { p_owner: id }),
-    admin.from("whatsapp_liberados").select("lancar").eq("owner_id", id).maybeSingle(),
-    admin.from("whatsapp_vinculos").select("telefone").eq("owner_id", id).maybeSingle(),
   ]);
   const conta = alvo?.user;
   if (!conta) notFound();
@@ -68,10 +66,8 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
     titulo,
     situacao,
     motivo: assinatura?.cortesia_motivo,
-    // admin do Marcon nos dois fatores: assistente liberado sem interruptor, e não se bloqueia
+    // admin do Marcon nos dois fatores não se bloqueia
     admin: await adminConfirmado(conta),
-    liberado,
-    telefone: vinculo?.telefone,
   });
 
   return (

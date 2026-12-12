@@ -20,7 +20,6 @@ const ALTO = [
   [/^src\/proxy\.ts$/, "middleware (proxy)"],
   [/^src\/lib\/(asaas|assinatura|planos|cortesia|admin|indicacao|indicacao-servidor|uso)\.ts$/, "dinheiro, plano ou permissão"],
   [/^src\/lib\/supabase\//, "cliente Supabase"],
-  [/^src\/lib\/whatsapp\//, "assistente WhatsApp"],
   [/^src\/lib\/push\//, "push"],
   [/^vercel\.json$/, "config da Vercel"],
   [/^\.github\//, "CI"],

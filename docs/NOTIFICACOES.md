@@ -17,7 +17,7 @@ Gerado a partir de `src/lib/notificacoes.ts` em 2026-10-12. Se as frases mudarem
 
 | Grupo (o que o vendedor liga) | Aviso | Quando sai | Frases |
 |---|---|---|---|
-| Vendas | Venda registrada | Na hora, a cada venda registrada (pela tela ou pelo assistente do WhatsApp) | 30 |
+| Vendas | Venda registrada | Na hora, a cada venda registrada | 30 |
 | Pedidos da vitrine | Pedido novo da vitrine | Na hora, quando o cliente envia um pedido pela loja | 16 |
 | Estoque acabando | Estoque acabando | Uma vez, quando uma venda faz o produto cruzar o limite "avisar quando tiver até" | 12 |
 | Estoque acabando | Estoque zerado | Uma vez, quando uma venda zera o produto ou uma variação | 12 |
@@ -33,7 +33,7 @@ Total: **158 frases** em 11 tipos de aviso, 8 grupos.
 
 ## Venda registrada
 
-- **Quando:** Na hora, a cada venda registrada (pela tela ou pelo assistente do WhatsApp).
+- **Quando:** Na hora, a cada venda registrada.
 - **Corpo (dados):** Uma linha com o que o vendedor escolheu mostrar: produto (com `+N` se houver mais itens), valor, lucro, cliente e canal. Padrão: produto, valor e lucro.
 - **Exemplo de corpo:** Tênis Casual +1 · R$ 189,90 · lucro R$ 72,40
 - **Ao tocar, abre:** A venda (`/vendas/<id>`)
@@ -101,7 +101,7 @@ Total: **158 frases** em 11 tipos de aviso, 8 grupos.
 
 ## Estoque acabando
 
-- **Quando:** Uma vez, logo depois de uma venda (pela tela ou pelo assistente do WhatsApp) que faz o estoque do produto cruzar o limite do campo "avisar quando tiver até". Produto sem limite preenchido não avisa. Em produto com variações o limite vale para a soma das variações.
+- **Quando:** Uma vez, logo depois de uma venda que faz o estoque do produto cruzar o limite do campo "avisar quando tiver até". Produto sem limite preenchido não avisa. Em produto com variações o limite vale para a soma das variações.
 - **Como não repete:** não há nada guardado. O aviso compara o estoque de antes da venda (o de agora mais o que ela tirou) com o de depois, e só sai se foi aquela venda que cruzou o limite. As vendas seguintes já partem de baixo do limite e não avisam. Se o estoque for reposto acima do limite, o próximo cruzamento avisa de novo. Saída manual de estoque e ajuste não avisam.
 - **Corpo (dados):** Um produto por linha com quanto resta, até 3, e `e mais N`.
 - **Exemplo de corpo:** Tênis Casual: restam 2
@@ -333,6 +333,5 @@ Não são push, mas chegam ao vendedor:
 
 - **Parcela recebida:** ao marcar uma parcela como paga sai um push fixo "Parcela recebida" (em `src/app/(app)/contas-a-receber/actions.ts`). Não tem frases em rotação nem grupo para desligar.
 - **Aviso de exemplo:** o botão em Configurações manda um push de teste com dados fictícios (Tênis Casual, Maria Souza), usando uma frase do grupo escolhido.
-- **Assistente do WhatsApp:** mensagens fixas de vínculo, ajuda, cota (80% e limite), confirmação com SIM e NÃO e resultado do lançamento. Ficam em `src/app/api/whatsapp/route.ts` e `src/lib/whatsapp/`.
 - **E-mails de conta:** confirmação de cadastro e redefinição de senha saem pelo Supabase Auth, com os modelos configurados no painel do Supabase (não estão no código).
 - **Cobrança da assinatura:** e-mails e avisos de pagamento saem pelo Asaas, com os modelos do Asaas.
