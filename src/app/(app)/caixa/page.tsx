@@ -137,10 +137,10 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
       />
 
       {/* no computador, o resumo fica parado à esquerda e o extrato corre à direita */}
-      <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
-       <div className="flex flex-col gap-7 lg:sticky lg:top-6">
+      <div className="flex flex-col gap-7 xl:grid xl:grid-cols-[360px_minmax(0,1fr)] xl:items-start">
+       <div className="flex flex-col gap-7 xl:sticky xl:top-6">
         <div className="flex flex-col gap-3">
-          <div className="sm:w-72 lg:w-full">
+          <div className="sm:w-72 xl:w-full">
             <PeriodoMenu periodo={periodo} basePath="/caixa" params={params} />
           </div>
           {periodo.modo === "intervalo" && <FormDatas basePath="/caixa" de={periodo.de} ate={periodo.ate} params={params} />}

@@ -14,7 +14,11 @@ export type LancamentoDoExtrato = LancamentoCaixa & {
 // de onde veio o lançamento
 function origem(l: LancamentoCaixa) {
   if (l.parcela_id) return "Parcela";
-  if (l.venda_id) return l.tipo === "saida" || l.origem === "ajuste" ? "Estorno" : "Venda";
+  if (l.venda_id) {
+    if (l.origem === "gasto") return "Gasto da venda";
+    if (l.origem === "ajuste") return l.tipo === "entrada" ? "Ajuste" : "Estorno";
+    return l.tipo === "saida" ? "Estorno" : "Venda";
+  }
   if (l.movimento_estoque_id || l.origem === "compra") return "Estoque";
   return "Manual";
 }
@@ -23,12 +27,13 @@ function origem(l: LancamentoCaixa) {
 function textos(l: LancamentoDoExtrato): { titulo: string; detalhe: string } {
   const o = origem(l);
   if (l.vendas) {
-    const itens = l.vendas.venda_itens ?? [];
-    const produto = itens[0]?.produto_nome;
-    if (produto) {
-      const titulo = itens.length > 1 ? `${produto} e mais ${itens.length - 1}` : produto;
-      return { titulo, detalhe: [o, l.vendas.cliente_nome].filter(Boolean).join(" · ") };
-    }
+    const cliente = l.vendas.cliente_nome;
+    // gasto e ajuste guardam o motivo na descrição; o nome do produto esconderia isso
+    const itens = l.origem === "gasto" || l.origem === "ajuste" ? [] : (l.vendas.venda_itens ?? []);
+    const titulo = itens[0]?.produto_nome ?? l.descricao;
+    const detalhe = [o, itens.length > 1 ? `${itens.length} itens` : null, cliente].filter(Boolean).join(" · ");
+    // variação é gravada com travessão no nome; na tela vira vírgula
+    return { titulo: titulo.replace(/\s+[—–]\s+/g, ", "), detalhe };
   }
   const compra = /^Entrada de estoque:\s*/i;
   if (o === "Estoque" && compra.test(l.descricao)) return { titulo: l.descricao.replace(compra, ""), detalhe: "Compra de estoque" };

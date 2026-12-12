@@ -161,9 +161,9 @@ export function FaixaNumeros({
     return (
       <div className={`hairline grid grid-cols-2 divide-x divide-line rounded-3xl bg-surface ${className}`}>
         {itens.map((i) => (
-          <div key={i.label} className="min-w-0 px-3.5 py-3 sm:px-5 sm:py-4">
+          <div key={i.label} className="min-w-0 px-3.5 py-3 sm:px-4 sm:py-4">
             <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>
-            <p className={`mt-0.5 truncate text-[20px] font-bold tracking-tight tabular-nums sm:text-[22px] ${TONS[i.tone ?? "neutral"]}`}>{i.value}</p>
+            <p className={`mt-0.5 truncate text-[20px] font-bold tracking-tight tabular-nums sm:text-[24px] xl:text-[20px] ${TONS[i.tone ?? "neutral"]}`}>{i.value}</p>
             {i.hint && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.hint}</p>}
           </div>
         ))}
