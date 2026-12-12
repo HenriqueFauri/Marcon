@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { enderecoDoApp } from "@/lib/indicacao-servidor";
+import { PageHeader } from "@/components/ui";
 import { ProdutoNaVitrine } from "./produto-na-vitrine";
 
 export const metadata: Metadata = { title: "Vitrine | Produto" };
@@ -37,6 +38,8 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
   const menor = precos.length ? Math.min(...precos) : Number(p.preco_varejo);
 
   return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Produto na loja" back={{ href: "/vitrine", label: "Vitrine" }} />
     <ProdutoNaVitrine
       produto={{
         id: p.id,
@@ -91,5 +94,6 @@ export default async function ProdutoDaVitrinePage({ params }: PageProps<"/vitri
         }))}
       linkNaLoja={vitrine?.ativa ? `${base}/loja/${vitrine.slug}?p=${p.id}` : null}
     />
+    </div>
   );
 }

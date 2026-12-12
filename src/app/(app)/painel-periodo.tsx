@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
-import { ligarPontos } from "@/lib/curva";
+import { X0, X1, curvaMacia } from "@/lib/curva";
 
 // Início: Dia, Semana e Mês. A página já manda os números dos três períodos, então
 // trocar de aba é instantâneo (sem ir ao servidor) e a última escolha fica num cookie
@@ -86,37 +86,6 @@ function Abas({ vivo = false }: { vivo?: boolean }) {
 export interface PontoSerie {
   rotulo: string;
   valor: number;
-}
-
-const X0 = 14;
-const X1 = 286;
-const BASE = 118;
-
-// curva bem arredondada (pedido do dono): suaviza os pontos com média gaussiana normalizada e
-// reescala pelo próprio topo, assim o pico encosta no alto do gráfico e as subidas viram colinas.
-// O rótulo do pico mostra sempre o valor real.
-function curvaMacia(valores: number[]) {
-  const n = valores.length;
-  if (n < 2) return null;
-  const sigma = Math.max(0.75, n / 24);
-  const suave = (t: number) => {
-    let soma = 0;
-    let pesos = 0;
-    for (let i = 0; i < n; i++) {
-      const w = Math.exp(-((t - i) ** 2) / (2 * sigma * sigma));
-      soma += valores[i] * w;
-      pesos += w;
-    }
-    return soma / pesos;
-  };
-  const m = Math.max(48, n * 4);
-  const amostras = Array.from({ length: m + 1 }, (_, k) => (k * (n - 1)) / m);
-  const alturas = amostras.map(suave);
-  const topo = Math.max(...alturas, 0);
-  const y = (v: number) => BASE - (topo > 0 ? (v / topo) * 90 : 0);
-  const x = (t: number) => X0 + (t * (X1 - X0)) / (n - 1);
-  const p = amostras.map((t, k) => ({ x: x(t), y: y(alturas[k]) }));
-  return { d: ligarPontos(p), perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), altura: suave, ultimo: p[p.length - 1] };
 }
 
 // número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
