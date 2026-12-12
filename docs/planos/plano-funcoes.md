@@ -19,7 +19,7 @@ Esforço: **P** até um dia, **M** dois a quatro dias, **G** uma semana ou mais.
 
 | # | Função | O que resolve | Esforço |
 |---|---|---|---|
-| 7 | **Resumo do dia** (push às 20h, e pelo WhatsApp quando o assistente abrir) | "Hoje: 6 vendas, R$ 540, lucro R$ 210, 2 parcelas vencem amanhã", sem abrir o app | P |
+| 7 | **Resumo do dia** (push às 20h) | "Hoje: 6 vendas, R$ 540, lucro R$ 210, 2 parcelas vencem amanhã", sem abrir o app | P |
 | 8 | **Ler código de barras pela câmera** | Achar o produto na venda e no estoque apontando a câmera. O campo de código de barras já existe no banco e não é usado em nenhuma tela | M |
 | 9 | **Lista de reposição** | "O que comprar": produtos acabando, com sugestão de quantidade pelo que vendeu nos últimos 30 dias, pronta para mandar ao fornecedor pelo WhatsApp | M |
 | 10 | **Contas a pagar e gastos que se repetem** | Aluguel, internet, boleto do fornecedor: lançar uma vez e o app lembra todo mês. Hoje o caixa só registra o que já saiu | M |
@@ -49,14 +49,6 @@ Esforço: **P** até um dia, **M** dois a quatro dias, **G** uma semana ou mais.
 | 24 | **Onde o anúncio está publicado** | Guardar o link do anúncio em cada canal e lembrar de renovar (Marketplace derruba anúncio velho) | M |
 | 25 | **Arte do produto para status e stories** | Foto com preço e nome da loja, pronta para postar | M |
 
-## Quinto: assistente do WhatsApp
-
-| # | Função | Situação | Esforço |
-|---|---|---|---|
-| 26 | **Cadastrar produto, entrada e saída de estoque, entrada e saída de caixa** | Base pronta nesta rodada (migration 0044 e `src/lib/whatsapp/lancamentos.ts`), desligada. Falta testar com o WhatsApp de verdade no Staging e ligar | P |
-| 27 | **Áudio** | Já previsto (F3): transcrever e repetir "Entendi: ..." antes de agir | M |
-| 28 | **Foto do produto vira cadastro** | Mandar a foto e o preço e o assistente cadastra com a foto | M |
-| 29 | **Marcar parcela como paga** ("o João pagou") | Mesmo molde do SIM | P |
 
 ## Mais para a frente
 

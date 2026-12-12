@@ -37,7 +37,7 @@ export function Grupo({
 }
 
 // interruptor do iOS; o checkbox de verdade continua no formulário (name/defaultChecked).
-// Com onMudar ele salva na hora, sem formulário (ex.: ajustes do assistente no WhatsApp).
+// Com onMudar ele salva na hora, sem formulário (ex.: notificações neste aparelho).
 export function Interruptor({
   name,
   padrao,

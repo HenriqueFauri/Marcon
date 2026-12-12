@@ -22,10 +22,7 @@ import { EXTENSAO_PUBLICA, URL_EXTENSAO } from "@/lib/extensao";
 // Uma landing, várias portas de entrada: a geral (raiz do site) e uma para cada
 // canal, para mandar o link certo em cada grupo. Muda só o começo da conversa;
 // o resto da página é o mesmo.
-// "assistente" é a versão alternativa da geral, que também apresenta o assistente
-// no WhatsApp como novidade que vem num plano maior. Fica fora da busca enquanto
-// o assistente não abre para todo mundo.
-export type Publico = "geral" | "marketplace" | "whatsapp" | "assistente";
+export type Publico = "geral" | "marketplace" | "whatsapp";
 
 const PUBLICOS: Record<
   Publico,
@@ -36,20 +33,8 @@ const PUBLICOS: Record<
     manchete: [string, string];
     apoio: string;
     canal: string;
-    assistente?: boolean;
   }
 > = {
-  assistente: {
-    titulo: "Marcon | O app de quem vende no Marketplace e no WhatsApp",
-    descricao:
-      "Estoque, custo, lucro e anúncios num lugar só. E vem aí um assistente no WhatsApp, num plano maior: você pergunta quanto vendeu e lança a venda por mensagem.",
-    selo: "Pra quem vende no Marketplace e no WhatsApp",
-    manchete: ["Você vende.", "O Marcon faz as contas."],
-    apoio:
-      "Estoque, custo, lucro e anúncios num app só. E vem aí um assistente no seu WhatsApp pra perguntar quanto vendeu e lançar venda por mensagem.",
-    canal: "WhatsApp",
-    assistente: true,
-  },
   geral: {
     titulo: "Marcon | O app de quem vende no Marketplace e no WhatsApp",
     descricao:
@@ -109,7 +94,6 @@ export function metadataDo(publico: Publico): Metadata {
   return {
     title: { absolute: p.titulo },
     description: p.descricao,
-    ...(p.assistente ? { robots: { index: false } } : {}),
   };
 }
 
@@ -122,13 +106,6 @@ const SECOES = [
   { id: "lucro", rotulo: "Lucro" },
   { id: "planos", rotulo: "Planos" },
 ];
-
-const SECAO_ASSISTENTE = { id: "assistente", rotulo: "Assistente" };
-
-const PERGUNTA_ASSISTENTE = {
-  p: "Como funciona o assistente no WhatsApp?",
-  r: "Tá chegando, num plano maior que o Marcon. Você vincula o seu número e conversa com o WhatsApp do Marcon: ele responde sobre estoque, vendas, caixa, contas a receber e pedidos da vitrine, e lança venda por mensagem ou por áudio, sempre mostrando o resumo antes de gravar.",
-};
 
 const PERGUNTAS = [
   {
@@ -403,8 +380,7 @@ function Foto({ tom, capa = false }: { tom: string; capa?: boolean }) {
   );
 }
 
-// Conversa com o WhatsApp do Marcon. As respostas seguem o formato real do
-// assistente: curtas, com negrito e, na venda, o pedido de SIM.
+// Conversa no WhatsApp Web, usada na tela da extensão.
 function Balao({ meu = false, hora, children }: { meu?: boolean; hora: string; children: ReactNode }) {
   return (
     <div
@@ -420,7 +396,7 @@ function Balao({ meu = false, hora, children }: { meu?: boolean; hora: string; c
   );
 }
 
-function TelaConversa({ children, nome = "Marcon", sub = "Assistente no WhatsApp" }: { children: ReactNode; nome?: string; sub?: string }) {
+function TelaConversa({ children, nome, sub }: { children: ReactNode; nome: string; sub: string }) {
   return (
     <Tela>
       <div className="-mx-3.5 -mt-3.5 flex items-center gap-2.5 rounded-t-[34px] border-b border-line bg-surface px-4 py-3">
@@ -653,51 +629,6 @@ function TelaVitrine() {
   );
 }
 
-function TelaPerguntas() {
-  return (
-    <TelaConversa>
-      <Balao meu hora="18:02">quanto vendi hoje?</Balao>
-      <Balao hora="18:02">
-        Hoje foram <strong>3 vendas</strong>, somando <strong>R$ 359,60</strong>. Lucro de <strong>R$ 174,60</strong>.
-      </Balao>
-      <Balao meu hora="18:03">o que está acabando?</Balao>
-      <Balao hora="18:03">
-        3 produtos no alerta:
-        <br />• Fone KZ ZSN Pro (Preto): 2 un.
-        <br />• Carregador turbo 20W: 1 un.
-        <br />• Smartwatch D20: 2 un.
-      </Balao>
-    </TelaConversa>
-  );
-}
-
-function TelaVendaNoZap() {
-  return (
-    <TelaConversa>
-      <Balao meu hora="14:31">vendi 1 fone kz preto por 89,90 no pix</Balao>
-      <Balao hora="14:31">
-        <strong>Confirma esta venda?</strong>
-        <br />• 1x Fone KZ ZSN Pro (Preto) a R$ 89,90
-        <br />
-        Total: <strong>R$ 89,90</strong>
-        <br />
-        Pagamento: Pix
-        <br />
-        <br />
-        Responda <strong>SIM</strong> para lançar ou <strong>NÃO</strong> para cancelar.
-      </Balao>
-      <Balao meu hora="14:32">sim</Balao>
-      <Balao hora="14:32">Venda lançada: R$ 89,90. Estoque e caixa já foram atualizados.</Balao>
-      <Balao meu hora="14:33">quem está me devendo?</Balao>
-      <Balao hora="14:33">
-        <strong>R$ 180,00</strong> a receber, de 2 clientes:
-        <br />• Bruna Alves: R$ 120,00, vence dia 10
-        <br />• Rafael Costa: R$ 60,00, vence dia 15
-      </Balao>
-    </TelaConversa>
-  );
-}
-
 function TelaImportar() {
   return (
     <Tela>
@@ -823,13 +754,9 @@ function PlanoItens({ itens }: { itens: readonly string[] }) {
 
 export function Landing({ publico }: { publico: Publico }) {
   const p = PUBLICOS[publico];
-  const comAssistente = p.assistente === true;
-  // na navegação o assistente entra na ordem em que aparece na página, depois do Lucro
-  const secoes = comAssistente ? [...SECOES.slice(0, -1), SECAO_ASSISTENTE, ...SECOES.slice(-1)] : SECOES;
-  const perguntas = comAssistente ? [PERGUNTAS[0], PERGUNTA_ASSISTENTE, ...PERGUNTAS.slice(1)] : PERGUNTAS;
   return (
     <div className="flex min-h-dvh flex-col bg-surface text-ink">
-      <BarraTopo secoes={secoes} logo={<Icone tamanho={28} />} />
+      <BarraTopo secoes={SECOES} logo={<Icone tamanho={28} />} />
 
       <main id="topo" className="flex flex-1 flex-col">
         <section className="relative flex flex-col items-center overflow-hidden px-5 pb-20 pt-14 text-center sm:pb-28 sm:pt-16">
@@ -860,13 +787,9 @@ export function Landing({ publico }: { publico: Publico }) {
 
           <div className="relative mx-auto mt-16 w-full max-w-[400px]">
             <Cena giro={-2}>
-              {comAssistente ? (
-                <TelaPerguntas />
-              ) : (
-                <Tela>
-                  <PainelVendas />
-                </Tela>
-              )}
+              <Tela>
+                <PainelVendas />
+              </Tela>
             </Cena>
             <div className="-mt-3 flex flex-col gap-2 px-2 sm:-mt-10 sm:-mr-24 sm:ml-24">
               <Cena giro={1.5} className="flutuar-atrasado">
@@ -1086,33 +1009,6 @@ export function Landing({ publico }: { publico: Publico }) {
           <TelaInicio />
         </Recurso>
 
-        {comAssistente && (
-          <Recurso
-            id="assistente"
-            rotulo="Em breve · Assistente no WhatsApp"
-            fundo="bg-panel"
-            titulo={
-              <>
-                Pergunta no Zap.
-                <br />O Marcon responde.
-              </>
-            }
-            texto="Tá chegando, num plano maior. Você vai conversar com o WhatsApp do Marcon como se fosse um contato: pergunta quanto vendeu, o que tá acabando ou quem tá devendo, e lança a venda por mensagem. Antes de lançar, ele sempre pede o seu SIM."
-            pontos={[
-              "Estoque, vendas, caixa e contas a receber na conversa",
-              "Venda lançada por mensagem, só depois do seu SIM",
-              "Vem num plano maior, separado do plano Marcon",
-            ]}
-            flutuante={
-              <Flutuante className="ml-auto sm:-right-16 sm:-top-16 sm:ml-0">
-                <Notificacao titulo="Vendeu! 🎉" corpo="Fone KZ ZSN Pro · R$ 89,90 · lucro R$ 42,40" />
-              </Flutuante>
-            }
-          >
-            <TelaVendaNoZap />
-          </Recurso>
-        )}
-
         <section aria-labelledby="quem-fez-titulo" className="px-5 py-20 sm:py-28">
           <div className="mx-auto max-w-[720px] text-center">
             <p className="text-[17px] font-semibold text-brand-text">Feito por quem também vende.</p>
@@ -1220,7 +1116,7 @@ export function Landing({ publico }: { publico: Publico }) {
               Perguntas frequentes
             </h2>
             <div className="hairline mt-10 overflow-hidden rounded-3xl bg-panel">
-              {perguntas.map((q) => (
+              {PERGUNTAS.map((q) => (
                 <details key={q.p} className="group border-t border-line first:border-t-0">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-[17px] font-medium [&::-webkit-details-marker]:hidden">
                     {q.p}
@@ -1265,7 +1161,7 @@ export function Landing({ publico }: { publico: Publico }) {
             Marcon · O app de quem vende no Marketplace e no WhatsApp
           </span>
           <nav aria-label="Rodapé" className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-            {secoes.map((s) => (
+            {SECOES.map((s) => (
               <a key={s.id} href={`#${s.id}`} className="hover:text-ink">
                 {s.rotulo}
               </a>
