@@ -578,3 +578,25 @@ span.fonte-elegante {
 .vivo-capsula-melhor { animation: vivo-enche 1.7s cubic-bezier(0.3, 0.7, 0.2, 1) 0.95s both; }
 .vivo-linha { animation: vivo-entra 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .vivo-barra-h { transform-origin: left; animation: graf-esticar 2s cubic-bezier(0.22, 1, 0.36, 1) 1.1s both; }
+
+/* Relatórios: partes de um todo na escala da marca (a maior em terracota, "Outros" listrado) e as fitas do caminho do dinheiro */
+.parte-1 { background: var(--brand); }
+.parte-2 { background: var(--ink); }
+.parte-3 { background: color-mix(in srgb, var(--brand) 45%, var(--surface)); }
+.parte-4 { background: var(--line-strong); }
+.parte-5 { background: var(--fill-strong); }
+.parte-outros { background: repeating-linear-gradient(-45deg, var(--line-strong) 0 3px, var(--fill) 3px 7px); }
+.parte-1-traco { stroke: var(--brand); }
+.parte-2-traco { stroke: var(--ink); }
+.parte-3-traco { stroke: color-mix(in srgb, var(--brand) 45%, var(--surface)); }
+.parte-4-traco { stroke: var(--line-strong); }
+.parte-5-traco { stroke: var(--fill-strong); }
+.ritmo-barra { background: color-mix(in srgb, var(--line-strong) 45%, var(--fill)); }
+.ritmo-barra-foco { background: linear-gradient(var(--brand), color-mix(in srgb, var(--brand) 35%, transparent)); box-shadow: 0 0 20px color-mix(in srgb, var(--brand) 45%, transparent); }
+.ritmo-antes { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 3 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.rio-sobra-1 { stop-color: var(--brand); stop-opacity: 0.55; }
+.rio-sobra-2 { stop-color: var(--brand); }
+.rio-custo-1 { stop-color: var(--line-strong); stop-opacity: 0.5; }
+.rio-custo-2 { stop-color: var(--line-strong); stop-opacity: 0.2; }
+.rio-falta-1 { stop-color: var(--danger); stop-opacity: 0.7; }
+.rio-falta-2 { stop-color: var(--danger); stop-opacity: 0.3; }
