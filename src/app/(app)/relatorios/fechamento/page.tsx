@@ -64,6 +64,34 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/relat
   const mgAnt = margem(anterior.vendas.lucro, anterior.vendas.receita);
   const nomeAnterior = nomeDoMes(anterior.mes);
   const nomeSeguinte = nomeDoMes(seguinte.mes);
+  const grupoParado = (
+    <Grupo titulo="Parado hoje" semPadding rodape="Estoque a custo de produtos que não vendem faz tempo.">
+      {parado.total === 0 ? (
+        <p className="px-4 py-4 text-[15px] text-ink-muted">Nada parado há mais de 30 dias. Tudo girando.</p>
+      ) : (
+        <>
+          <div className="px-4 pt-4">
+            <p className="text-[13px] text-ink-muted">Parado há 30 dias ou mais</p>
+            <p className="text-[28px] font-bold leading-tight tracking-tight tabular-nums text-ink">{formatBRL(parado.total)}</p>
+          </div>
+          <ul className="divide-y divide-line">
+            {parado.maiores.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                <FotoProduto url={capas.get(p.id) ?? null} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] text-ink">{p.nome}</p>
+                  <p className="truncate text-[13px] text-ink-muted">
+                    {p.estoque} em estoque · parado há {p.dias} dias
+                  </p>
+                </div>
+                <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Grupo>
+  );
   const semNada = atual.vendas.vendas === 0 && atual.entradas === 0 && atual.saidas === 0;
   const maiorLucro = Math.max(atual.maisLucrativos[0]?.lucro ?? 0, 1);
   const sobrouTom = atual.sobrou >= 0 ? "text-positive" : "text-danger";
@@ -94,16 +122,19 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/relat
       </div>
 
       {semNada ? (
-        <EmptyState
-          ilustracao="grafico"
-          title={`${nomeDoMes(mes)} sem movimento`}
-          description="Nenhuma venda nem lançamento no caixa nesse mês. Escolha outro mês ou registre uma venda."
-          action={
-            <Link href="/vendas/novo" className={btnPrimary}>
-              Nova venda
-            </Link>
-          }
-        />
+        <div className="flex flex-col gap-7">
+          <EmptyState
+            ilustracao="grafico"
+            title={`${nomeDoMes(mes)} sem movimento`}
+            description="Nenhuma venda nem lançamento no caixa nesse mês. Escolha outro mês ou registre uma venda."
+            action={
+              <Link href="/vendas/novo" className={btnPrimary}>
+                Nova venda
+              </Link>
+            }
+          />
+          {grupoParado}
+        </div>
       ) : (
         <div className="graf-secoes flex flex-col gap-7">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
@@ -192,33 +223,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/relat
                 />
               )}
             </Grupo>
-
-            <Grupo titulo="Dinheiro parado" semPadding rodape="Estoque a custo de produtos que não vendem faz tempo.">
-              {parado.total === 0 ? (
-                <p className="px-4 py-4 text-[15px] text-ink-muted">Nada parado há mais de 30 dias. Tudo girando.</p>
-              ) : (
-                <>
-                  <div className="px-4 pt-4">
-                    <p className="text-[13px] text-ink-muted">Parado há 30 dias ou mais</p>
-                    <p className="text-[28px] font-bold leading-tight tracking-tight tabular-nums text-ink">{formatBRL(parado.total)}</p>
-                  </div>
-                  <ul className="divide-y divide-line">
-                    {parado.maiores.map((p) => (
-                      <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-                        <FotoProduto url={capas.get(p.id) ?? null} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[15px] text-ink">{p.nome}</p>
-                          <p className="truncate text-[13px] text-ink-muted">
-                            {p.estoque} em estoque · parado há {p.dias} dias
-                          </p>
-                        </div>
-                        <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </Grupo>
+            {grupoParado}
           </div>
 
           <Grupo titulo={`Olhando pra ${nomeSeguinte}`} semPadding rodape="A pagar e a receber: o que está em aberto hoje com vencimento no mês. Estoque pelo custo dos produtos.">

@@ -74,7 +74,7 @@ export default async function CaixaHojePage() {
         .eq("status", "aberta")
         .order("vencimento")
         .limit(1000),
-      supabase.from("lancamentos_caixa").select("*").order("data", { ascending: false }).order("created_at", { ascending: false }).limit(30),
+      supabase.from("lancamentos_caixa").select("*").lte("data", hoje).order("data", { ascending: false }).order("created_at", { ascending: false }).limit(30),
       supabase.from("lancamentos_caixa").select("tipo, valor").eq("data", hoje).eq("afeta_caixa", true),
     ]);
     const erro = saldo.error ?? resumo.error ?? contas.error ?? recentes.error ?? hojeLanc.error;
@@ -134,58 +134,60 @@ export default async function CaixaHojePage() {
           />
         </div>
 
-        <Grupo titulo="A receber" semPadding>
-          {parcelas.length === 0 ? (
-            <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma parcela em aberto. Vendas a prazo aparecem aqui.</p>
-          ) : (
-            <>
-              <ul className="divide-y divide-line">
-                {parcelas.slice(0, LINHAS).map((p) => {
-                  const atrasada = p.status_efetivo === "atrasado";
-                  return (
-                    <Linha
-                      key={p.id}
-                      href="/contas-a-receber"
-                      nome={p.vendas?.cliente_nome ?? "Cliente avulso"}
-                      detalhe={`Parcela ${p.numero_parcela} · ${atrasada ? "venceu" : "vence"} ${formatData(p.vencimento)}`}
-                      valor={formatBRL(p.valor)}
-                      selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
-                    />
-                  );
-                })}
-              </ul>
-              <LinhaLink href="/contas-a-receber" rotulo="Ver todas" detalhe={parcelasTexto(parcelas.length)} />
-            </>
-          )}
-        </Grupo>
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-2 lg:items-start">
+          <Grupo titulo="A receber" semPadding>
+            {parcelas.length === 0 ? (
+              <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma parcela em aberto. Vendas a prazo aparecem aqui.</p>
+            ) : (
+              <>
+                <ul className="divide-y divide-line">
+                  {parcelas.slice(0, LINHAS).map((p) => {
+                    const atrasada = p.status_efetivo === "atrasado";
+                    return (
+                      <Linha
+                        key={p.id}
+                        href="/contas-a-receber"
+                        nome={p.vendas?.cliente_nome ?? "Cliente avulso"}
+                        detalhe={`Parcela ${p.numero_parcela} · ${atrasada ? "venceu" : "vence"} ${formatData(p.vencimento)}`}
+                        valor={formatBRL(p.valor)}
+                        selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
+                      />
+                    );
+                  })}
+                </ul>
+                <LinhaLink href="/contas-a-receber" rotulo="Ver todas" detalhe={parcelasTexto(parcelas.length)} />
+              </>
+            )}
+          </Grupo>
 
-        <Grupo titulo="A pagar" semPadding>
-          {contas.length === 0 ? (
-            <>
-              <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma conta em aberto.</p>
-              <LinhaLink href="/contas-a-pagar" rotulo="Cadastrar uma conta" />
-            </>
-          ) : (
-            <>
-              <ul className="divide-y divide-line">
-                {contas.slice(0, LINHAS).map((c) => {
-                  const atrasada = c.vencimento < hoje;
-                  return (
-                    <Linha
-                      key={c.id}
-                      href="/contas-a-pagar"
-                      nome={c.descricao}
-                      detalhe={[`${atrasada ? "venceu" : "vence"} ${formatData(c.vencimento)}`, c.fornecedores?.nome].filter(Boolean).join(" · ")}
-                      valor={formatBRL(c.valor)}
-                      selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
-                    />
-                  );
-                })}
-              </ul>
-              <LinhaLink href="/contas-a-pagar" rotulo="Ver todas" detalhe={`${contasTexto(contas.length)} · ${formatBRL(totalAPagar)}`} />
-            </>
-          )}
-        </Grupo>
+          <Grupo titulo="A pagar" semPadding>
+            {contas.length === 0 ? (
+              <>
+                <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma conta em aberto.</p>
+                <LinhaLink href="/contas-a-pagar" rotulo="Cadastrar uma conta" />
+              </>
+            ) : (
+              <>
+                <ul className="divide-y divide-line">
+                  {contas.slice(0, LINHAS).map((c) => {
+                    const atrasada = c.vencimento < hoje;
+                    return (
+                      <Linha
+                        key={c.id}
+                        href="/contas-a-pagar"
+                        nome={c.descricao}
+                        detalhe={[`${atrasada ? "venceu" : "vence"} ${formatData(c.vencimento)}`, c.fornecedores?.nome].filter(Boolean).join(" · ")}
+                        valor={formatBRL(c.valor)}
+                        selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
+                      />
+                    );
+                  })}
+                </ul>
+                <LinhaLink href="/contas-a-pagar" rotulo="Ver todas" detalhe={`${contasTexto(contas.length)} · ${formatBRL(totalAPagar)}`} />
+              </>
+            )}
+          </Grupo>
+        </div>
 
         <Grupo titulo="Últimos lançamentos" semPadding>
           {recentes.length === 0 ? (
