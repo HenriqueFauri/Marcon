@@ -104,7 +104,7 @@ export async function importarVendas(vendas: VendaLida[]): Promise<ActionResult>
     if ("erro" in r) return falha(r.erro);
 
     revalidatePath("/vendas");
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/clientes");
     revalidatePath("/");
     const { criadas = 0, ignoradas = 0, itens_sem_produto = 0 } = r.dados;
@@ -136,7 +136,7 @@ export async function importarLancamentos(lancamentos: LancamentoLido[]): Promis
     const r = await chamar("importar_lancamentos", "p_itens", itens);
     if ("erro" in r) return falha(r.erro);
 
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     const { criados = 0, ignorados = 0 } = r.dados;
     return ok(mensagemDeLancamentos({ criados, ignorados }), { criados, ignorados });

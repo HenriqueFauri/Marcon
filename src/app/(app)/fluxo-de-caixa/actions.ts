@@ -37,7 +37,7 @@ export async function criarLancamentoManual(formData: FormData): Promise<ActionR
     });
     if (error) return falha(error);
 
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     return ok(tipo === "entrada" ? "Entrada lançada." : "Saída lançada.");
   } catch (e) {
@@ -76,7 +76,7 @@ export async function atualizarLancamento(id: string, formData: FormData): Promi
       .eq("id", id);
     if (error) return falha(error);
 
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     return ok("Lançamento atualizado.");
   } catch (e) {
@@ -106,7 +106,7 @@ export async function excluirLancamento(id: string): Promise<ActionResult> {
     const { error } = await supabase.from("lancamentos_caixa").delete().eq("id", id);
     if (error) return falha(error);
 
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     return ok("Lançamento excluído.");
   } catch (e) {

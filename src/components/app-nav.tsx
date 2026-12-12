@@ -42,7 +42,7 @@ const NAV: NavItem[] = [
   { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
   { href: "/produtos", label: "Produtos", icon: IconBox },
   { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },
-  // Caixa: abas Hoje (/caixa), Extrato e Resultado (o antigo Relatórios), mais as listas A receber e A pagar
+  // Caixa: página única (Extrato e Análise), mais as listas A receber e A pagar
   { href: "/caixa", label: "Caixa", icon: IconWallet, tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar", "/relatorios"] },
   { href: "/indique", label: "Indique e ganhe", icon: IconGift },
   { href: "/configuracoes", label: "Configurações", icon: IconSettings },
