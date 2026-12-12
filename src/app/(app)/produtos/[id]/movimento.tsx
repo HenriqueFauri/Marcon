@@ -47,7 +47,7 @@ export function Movimento({ linhas, hoje, ontem }: { linhas: LinhaMovimento[]; h
               </div>
               <div className="shrink-0 text-right tabular-nums">
                 <p className={`text-[17px] font-semibold ${l.quantidade > 0 ? "text-positive" : "text-ink"}`}>{l.quantidade > 0 ? `+${l.quantidade}` : `−${-l.quantidade}`}</p>
-                <p className="text-[13px] text-ink-muted">{l.saldo < 0 ? `faltou ${-l.saldo}` : `ficou ${l.saldo}`}</p>
+                <p className="text-[13px] text-ink-muted">{l.saldo === null ? "" : l.saldo < 0 ? `faltou ${-l.saldo}` : `ficou ${l.saldo}`}</p>
               </div>
               {(l.tipo === "venda" || l.tipo === "compra") && (
                 <p className="hidden w-[104px] shrink-0 text-right text-[15px] tabular-nums text-ink-muted sm:block">{formatBRL(l.valor)}</p>

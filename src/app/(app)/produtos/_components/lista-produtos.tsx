@@ -123,7 +123,7 @@ export function PedeAtencao({ tarefas, total }: { tarefas: Tarefa[]; total: numb
       {tarefas.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
           <p className="text-[17px] font-semibold tracking-tight text-ink">Tudo em dia</p>
-          <p className="text-[13px] text-ink-muted">Nada acabando, zerado ou sem anúncio.</p>
+          <p className="text-[13px] text-ink-muted">Nada urgente no estoque nem nos anúncios.</p>
         </div>
       ) : (
         <ul className="flex flex-1 flex-col divide-y divide-line">

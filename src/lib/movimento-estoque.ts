@@ -3,6 +3,8 @@ import { somarDias } from "@/lib/format";
 
 // Junta vendas, compras, saídas e contagens de um produto numa linha do tempo só, com o saldo depois
 // de cada uma. O banco não guarda o saldo: ele é refeito de trás para a frente, a partir do estoque de hoje.
+// Limite conhecido: devolução que não volta ao estoque e venda importada cancelada mudam a conta sem
+// deixar movimento, então o saldo de antes delas pode diferir por essas unidades.
 
 export interface VendaDoProduto {
   id: string;
@@ -10,6 +12,7 @@ export interface VendaDoProduto {
   preco_unitario: number;
   custo_unitario: number;
   produto_nome: string;
+  variacao_id: string | null;
   vendas: { id: string; data: string; cliente_nome: string | null; created_at: string; importado_ref: string | null };
 }
 
@@ -20,7 +23,7 @@ export interface LinhaMovimento {
   detalhe: string | null;
   data: string;
   quantidade: number; // com sinal: negativo saiu, positivo entrou
-  saldo: number;
+  saldo: number | null; // nulo: não entra na conta (variação que foi excluída)
   valor: number; // total da linha, a preço de venda ou de custo
   href: string | null;
 }
@@ -47,6 +50,7 @@ export function montarMovimento({
   vendas,
   movimentos,
   movimentosCortados,
+  comVariacoes,
   produto,
   hoje,
   dias = 30,
@@ -56,6 +60,8 @@ export function montarMovimento({
   movimentos: MovimentoEstoque[]; // do mais novo ao mais antigo
   // a leitura parou no limite: antes do último movimento lido o saldo não fecha, então a lista para ali
   movimentosCortados: boolean;
+  // variação excluída leva o estoque dela junto, e as linhas dela ficam sem variacao_id: fora do saldo
+  comVariacoes: boolean;
   produto: string;
   hoje: string;
   dias?: number;
@@ -76,6 +82,7 @@ export function montarMovimento({
         criado: v.vendas.created_at,
         quantidade: -Number(v.quantidade),
         valor: Number(v.quantidade) * Number(v.preco_unitario),
+        conta: !comVariacoes || v.variacao_id !== null,
         href: `/vendas/${v.vendas.id}`,
       })),
     ...movimentos.map((m) => {
@@ -88,6 +95,7 @@ export function montarMovimento({
         criado: m.created_at,
         quantidade: Number(m.quantidade),
         valor: Math.abs(Number(m.quantidade) * Number(m.valor_unitario)),
+        conta: !comVariacoes || m.variacao_id !== null,
         href: null,
       };
     }),
@@ -98,15 +106,16 @@ export function montarMovimento({
   const linhas: LinhaMovimento[] = [];
   for (const i of itens) {
     if (limite && i.data < limite) break;
-    linhas.push({ id: i.id, tipo: i.tipo, titulo: i.titulo, detalhe: i.detalhe, data: i.data, quantidade: i.quantidade, valor: i.valor, href: i.href, saldo });
-    saldo -= i.quantidade;
+    linhas.push({ id: i.id, tipo: i.tipo, titulo: i.titulo, detalhe: i.detalhe, data: i.data, quantidade: i.quantidade, valor: i.valor, href: i.href, saldo: i.conta ? saldo : null });
+    if (i.conta) saldo -= i.quantidade;
   }
 
   // saldo no fim de cada dia da janela
   const inicio = somarDias(hoje, -dias);
-  if (!linhas.some((l) => l.data > inicio)) return { linhas, serie: null };
+  const contadas = linhas.filter((l) => l.saldo !== null);
+  if (!contadas.some((l) => l.data > inicio)) return { linhas, serie: null };
   const doDia = new Map<string, { total: number; comprado: number }>();
-  for (const l of linhas) {
+  for (const l of contadas) {
     const d = doDia.get(l.data) ?? { total: 0, comprado: 0 };
     d.total += l.quantidade;
     if (l.tipo === "compra") d.comprado += l.quantidade;

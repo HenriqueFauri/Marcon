@@ -11,7 +11,7 @@ import { LinhaCampo, Segmentado } from "@/components/ajustes";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { SelecaoLinha } from "@/components/selecao-linha";
-import { btnPrimary, valorLinha } from "@/components/ui";
+import { ErrorMessage, btnPrimary, valorLinha } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { ajustarEstoque, registrarEntradaEstoque, registrarSaidaEstoque } from "../actions";
 
@@ -141,9 +141,10 @@ function Formulario({
   const [detalhes, setDetalhes] = useState(false);
 
   const custoValido = lerNumero(custo);
+  const [faltouCusto, setFaltouCusto] = useState(false);
   const depois = modo === "entrada" ? atual + quantidade : modo === "saida" ? atual - quantidade : quantidade;
   const semSaldo = modo === "saida" && quantidade > Math.max(atual, 0);
-  const pode = modo === "contagem" ? quantidade !== atual : quantidade > 0 && !semSaldo && (modo === "saida" || custoValido !== null);
+  const pode = modo === "contagem" ? quantidade !== atual : quantidade > 0 && !semSaldo;
 
   function trocarModo(m: ModoEstoque) {
     setModo(m);
@@ -189,7 +190,9 @@ function Formulario({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (pode && !isPending) enviar();
+        if (!pode || isPending) return;
+        if (modo === "entrada" && custoValido === null) setFaltouCusto(true);
+        else enviar();
       }}
       className="flex flex-col gap-5"
     >
@@ -263,6 +266,8 @@ function Formulario({
       </div>
 
       {modo === "saida" && <Segmentado rotulo="Motivo" valor={motivo} opcoes={MOTIVOS} onMudar={setMotivo} />}
+
+      {faltouCusto && modo === "entrada" && custoValido === null && <ErrorMessage>Informe quanto você pagou por unidade.</ErrorMessage>}
 
       <div className="flex flex-col items-center gap-2">
         <button type="submit" disabled={!pode || isPending} className={`${btnPrimary} w-full py-3`}>

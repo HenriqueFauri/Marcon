@@ -56,7 +56,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
       supabase
         .from("venda_itens")
         .select("produto_id, quantidade, vendas!inner(data, status)")
-        .gte("vendas.data", desde)
+        .gt("vendas.data", desde)
         .neq("vendas.status", "cancelada")
         .order("id")
         .range(de, ate),
@@ -108,7 +108,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
   );
 
   // A fila só aparece na tela cheia: com busca ou filtro a pessoa já sabe o que procura.
-  const tarefas = filtro === "todos" && !q ? filaDeTarefas(ativos, vendeu, semAnuncio) : [];
+  const tarefas = filtro === "todos" && !q ? filaDeTarefas(ativos, vendeu, semAnuncio, (p) => parado(p) && p.created_at.slice(0, 10) <= desde) : [];
   const naTela = new Set([...encontrados, ...tarefas.slice(0, 3).map((t) => t.p)].map((p) => p.id));
   const capas = await capasDeProdutos(supabase, naTela, capasLidas);
   const naLista = (p: ProdutoComEstoque): ProdutoNaLista => ({ p, foto: capas.get(p.id) ?? null, semAnuncio: semAnuncio(p) });
@@ -208,7 +208,7 @@ function valorDoEstoque(ativos: ProdutoComEstoque[]) {
 
 // O que pede atenção, do mais urgente ao menos: vendeu além do estoque, zerou e vendia, está acabando,
 // tem estoque e não tem anúncio. Zerado que ninguém comprou em 30 dias fica só no filtro Zerados.
-function filaDeTarefas(ativos: ProdutoComEstoque[], vendeu: (p: ProdutoComEstoque) => number, semAnuncio: (p: ProdutoComEstoque) => boolean) {
+function filaDeTarefas(ativos: ProdutoComEstoque[], vendeu: (p: ProdutoComEstoque) => number, semAnuncio: (p: ProdutoComEstoque) => boolean, semVenda: (p: ProdutoComEstoque) => boolean) {
   const fila: { p: ProdutoComEstoque; ordem: number; tipo: Tarefa["tipo"]; texto: string }[] = [];
   for (const p of ativos) {
     const n = p.estoque_total;
@@ -216,7 +216,7 @@ function filaDeTarefas(ativos: ProdutoComEstoque[], vendeu: (p: ProdutoComEstoqu
     if (n < 0) fila.push({ p, ordem: 0, tipo: "acertar", texto: `Vendeu ${-n} a mais do que tinha` });
     else if (n === 0 && v > 0) fila.push({ p, ordem: 1, tipo: "zerado", texto: `Zerado, vendeu ${v} em ${DIAS} dias` });
     else if (situacaoEstoque(p) === "baixo") fila.push({ p, ordem: 2, tipo: "acabando", texto: `Acabando, só ${n} ${p.unidade_medida}` });
-    else if (n > 0 && semAnuncio(p)) fila.push({ p, ordem: 3, tipo: "anunciar", texto: v > 0 ? "Sem anúncio" : `Sem anúncio e sem venda há ${DIAS} dias` });
+    else if (n > 0 && semAnuncio(p)) fila.push({ p, ordem: 3, tipo: "anunciar", texto: semVenda(p) ? `Sem anúncio e sem venda há ${DIAS} dias` : "Sem anúncio" });
   }
   return fila.sort((a, b) => a.ordem - b.ordem || vendeu(b.p) - vendeu(a.p) || a.p.nome.localeCompare(b.p.nome, "pt-BR"));
 }

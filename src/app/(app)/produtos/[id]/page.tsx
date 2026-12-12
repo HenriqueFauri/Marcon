@@ -188,6 +188,7 @@ function AbaEstoque({
     estoque: n,
     vendas: dados.vendas,
     movimentos: dados.movimentos,
+    comVariacoes: p.tem_variacoes,
     movimentosCortados: dados.movimentos.length === MAX_MOVIMENTOS,
     produto: p.nome,
     hoje,
@@ -208,7 +209,8 @@ function AbaEstoque({
     nome: p.nome,
     foto,
     estoque: n,
-    custo: Number(p.custo_min),
+    // variação sem custo próprio vale o do produto, não o menor entre elas
+    custo: Number(p.tem_variacoes ? p.custo : p.custo_min),
     unidade: p.unidade_medida,
     fornecedorId: p.fornecedor_id,
   };
@@ -298,7 +300,7 @@ async function carregarEstoque(supabase: Supabase, id: string) {
       (de, ate) =>
         supabase
           .from("venda_itens")
-          .select("id, quantidade, preco_unitario, custo_unitario, produto_nome, vendas!inner(id, data, status, cliente_nome, created_at, importado_ref)")
+          .select("id, quantidade, preco_unitario, custo_unitario, produto_nome, variacao_id, vendas!inner(id, data, status, cliente_nome, created_at, importado_ref)")
           .eq("produto_id", id)
           .neq("vendas.status", "cancelada")
           .order("id")

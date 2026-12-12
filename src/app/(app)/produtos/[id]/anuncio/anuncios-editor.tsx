@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { ProdutoAnuncio } from "@/types/domain";
 import { LIMITE_DESCRICAO, LIMITE_TITULO, gerarAnuncio } from "@/lib/anuncio";
 import type { DadosAnuncio } from "@/lib/anuncio";
@@ -54,15 +55,17 @@ export function AnunciosEditor({
   const [descricao, setDescricao] = useState(anuncio?.descricao ?? "");
   const [vista, setVista] = useState<"escrever" | "ver">("escrever");
   const [feito, setFeito] = useState<Record<Parte, boolean>>(NADA_FEITO);
-  const { guardar, estado, naFila } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
+  const { guardar, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
 
   // fotos da versão, na ordem. Sem escolha no banco, valem todas as do produto
   const [escolhidas, setEscolhidas] = useState(escolhidasNoBanco);
+  const fotosSalvas = useRef(escolhidasNoBanco);
   const comUrl = fotos.filter((f): f is FotoComUrl & { url: string } => !!f.url);
   const marcadas = escolhidas.filter((id) => comUrl.some((f) => f.id === id));
   const emUso = marcadas.length > 0 ? marcadas : comUrl.map((f) => f.id);
 
   function mudar(t: Partial<Texto>) {
+    mexeu();
     if (t.titulo !== undefined) setTitulo(t.titulo);
     if (t.descricao !== undefined) setDescricao(t.descricao);
     // o que foi copiado antes da mudança já não vale
@@ -70,8 +73,9 @@ export function AnunciosEditor({
   }
 
   // Texto pronto (IA ou modelo) entra e já fica salvo; se havia texto, dá para voltar atrás.
+  // "antes" é o texto de agora, não o da hora do clique: dá para digitar enquanto a IA escreve.
   function usarTexto(novo: Texto) {
-    const antes = { titulo, descricao };
+    const antes = textoAgora();
     mudar(novo);
     void guardar(novo);
     if (antes.titulo || antes.descricao) {
@@ -92,14 +96,18 @@ export function AnunciosEditor({
     }
     // todas, na ordem do produto, é o padrão: guarda vazio para as fotos novas entrarem sozinhas
     const todas = novas.length === comUrl.length && novas.every((x, i) => x === comUrl[i].id);
-    const antes = escolhidas;
-    setEscolhidas(todas ? [] : novas);
+    const escolha = todas ? [] : novas;
+    setEscolhidas(escolha);
     setFeito((f) => ({ ...f, fotos: false }));
     void naFila(async () => {
-      const r = await definirFotosVersao({ id: anuncio!.id, produtoId, fotoIds: todas ? [] : novas });
-      if (r.ok) return;
-      toast.error(r.error);
-      setEscolhidas(antes);
+      const r = await definirFotosVersao({ id: anuncio!.id, produtoId, fotoIds: escolha }).catch(() => null);
+      if (r?.ok) {
+        fotosSalvas.current = escolha;
+        return;
+      }
+      // volta ao que está no banco, não ao que a tela mostrava: pode haver outro toque no meio
+      toast.error(r?.error ?? "Não deu para mudar as fotos. Confira a internet e tente de novo.");
+      setEscolhidas(fotosSalvas.current);
     });
   }
 
@@ -190,11 +198,14 @@ export function AnunciosEditor({
   );
 }
 
-// Salva o texto sem botão: ao sair do campo e quando o app vai para o fundo. Um salvamento de cada vez,
+// Salva o texto sem botão: um instante depois de parar de digitar, ao sair do campo, ao sair da tela e
+// quando o app vai para o fundo. Um salvamento de cada vez,
 // na ordem, para o primeiro texto não criar duas versões e o mais novo sempre ganhar.
 function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; anuncio: ProdutoAnuncio | null; texto: Texto }) {
   const toast = useToast();
+  const router = useRouter();
   const [estado, setEstado] = useState<"" | "salvando" | "salvo" | "erro">("");
+  const agora = useRef(texto);
   const fila = useRef<Promise<void>>(Promise.resolve());
   const id = useRef(anuncio?.id ?? null);
   const salvo = useRef<Texto>({ titulo: anuncio?.titulo ?? "", descricao: anuncio?.descricao ?? "" });
@@ -203,12 +214,14 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
     fila.current = fila.current.then(fazer).catch(() => {
       toast.error("Não salvou. Confira a internet e tente de novo.");
       setEstado("erro");
+      // a resposta pode ter se perdido com o anúncio já criado: relê para achar o id dele
+      if (!id.current) router.refresh();
     });
     return fila.current;
   }
 
   function guardar(t: Texto) {
-    if (t.titulo === salvo.current.titulo && t.descricao === salvo.current.descricao) return fila.current;
+    // a comparação fica dentro da fila: com um salvamento no meio, "salvo" ainda é o texto antigo
     return naFila(async () => {
       if (t.titulo === salvo.current.titulo && t.descricao === salvo.current.descricao) return;
       setEstado("salvando");
@@ -216,26 +229,44 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
       if (!r.ok) {
         toast.error(r.error);
         setEstado("erro");
+        if (!id.current) router.refresh();
         return;
       }
       id.current = r.id ?? id.current;
       salvo.current = t;
-      setEstado("salvo");
+      // digitou mais enquanto salvava: só diz "Salvo" quando o último texto estiver guardado
+      setEstado(agora.current.titulo === t.titulo && agora.current.descricao === t.descricao ? "salvo" : "");
     });
   }
 
-  // no celular, trocar de app no meio da frase não tira o foco do campo
   const ultimo = useRef(() => {});
   useEffect(() => {
+    agora.current = texto;
     ultimo.current = () => void guardar(texto);
   });
+  const { titulo, descricao } = texto;
+  useEffect(() => {
+    const espera = setTimeout(() => ultimo.current(), 1200);
+    return () => clearTimeout(espera);
+  }, [titulo, descricao]);
+  // anúncio que só apareceu ao reler a tela: passa a ser este, e o texto da tela é guardado nele
+  const idLido = anuncio?.id;
+  useEffect(() => {
+    if (!idLido || id.current) return;
+    id.current = idLido;
+    ultimo.current();
+  }, [idLido]);
+  // no celular, trocar de app no meio da frase ou usar o Voltar não tira o foco do campo
   useEffect(() => {
     const esconder = () => document.visibilityState === "hidden" && ultimo.current();
     document.addEventListener("visibilitychange", esconder);
-    return () => document.removeEventListener("visibilitychange", esconder);
+    return () => {
+      document.removeEventListener("visibilitychange", esconder);
+      ultimo.current();
+    };
   }, []);
 
-  return { guardar, estado, naFila };
+  return { guardar, estado, naFila, textoAgora: () => agora.current, mexeu: () => setEstado("") };
 }
 
 // O nome da versão se edita ali mesmo, no topo do anúncio.

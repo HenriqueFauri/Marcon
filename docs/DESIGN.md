@@ -58,6 +58,9 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Foto de produto | `FotoProduto` com `tamanho` `compacta`, `media`, `grande` ou `cheia` (preenche o pai) | `src/components/foto-produto.tsx` |
 | Menu "…" com ações | `MenuPopover` com `classeBotao` e `rotuloAcessivel`, `ItemMenu substituir={false}` e `BotaoMenu` (`perigo` para excluir) | `src/components/menu-popover.tsx` |
 | Entrada, saída ou contagem de estoque | `BotaoEstoque` dentro de `MexerEstoqueProvider` (uma janela só, abre no modo pedido) | `src/app/(app)/produtos/_components/mexer-estoque.tsx` |
+| Trocar entre lista e fotos | `TrocaVista` (só ícones; para opções com texto, `Segmentado`) | `src/app/(app)/produtos/_components/troca-vista.tsx` |
+| Escrever direto na folha (título e descrição do anúncio) | `AutoTextarea` sem fundo, com a classe `campo` do editor. Só onde o texto aparece igual ao resultado; em formulário, `inputClass` | `src/app/(app)/produtos/[id]/anuncio/anuncios-editor.tsx` |
+| Fila de tarefas e produto em cartão de foto | `PedeAtencao` e `GaleriaProdutos` | `src/app/(app)/produtos/_components/lista-produtos.tsx` |
 | Linha de gráfico | Sempre arredondada: `ligarPontos` e, para saldo que muda aos degraus, `suavizarSaldo`. O valor ao tocar é o verdadeiro. Proibido gráfico em degrau | `src/lib/curva.ts` |
 | Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
