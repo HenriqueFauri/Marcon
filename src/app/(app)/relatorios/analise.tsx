@@ -1,240 +1,271 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { formatBRL } from "@/lib/format";
-import { agruparVendas, formatPct, margem, totaisDeVendas, vendasConcluidas, type GrupoDeVendas } from "@/lib/relatorios";
-import { caixaDoPeriodo, capasDeProdutos, dinheiroParado, ordenarProdutos, produtosVendidos } from "@/lib/relatorios-dados";
-import { Grupo } from "@/components/ajustes";
-import { Badge, EmptyState, FaixaNumeros, Segmentos, btnSecondary } from "@/components/ui";
-import { LinhaBarra } from "@/components/graficos/barras";
+import { deslocarMes, formatBRL, hojeISO, intervaloDoMes } from "@/lib/format";
+import { agruparVendas, margem, totaisDeVendas, vendasConcluidas, type VendaResumo } from "@/lib/relatorios";
+import {
+  caixaDoPeriodo,
+  capasDeProdutos,
+  dinheiroParado,
+  ordenarProdutos,
+  produtosVendidos,
+  type CaixaPeriodo,
+  type DinheiroParado,
+  type ProdutoVendido,
+} from "@/lib/relatorios-dados";
+import { achadoDasDespesas, achadoDasVendas, calorDasVendas, emCentavos, lucroEscrito, partesDasVendas, partesDe, pctEscrito, reais, ritmoDasVendas } from "@/lib/relatorios-visual";
+import type { ComparacaoDoMes } from "@/lib/fechamento";
+import type { PeriodoCaixa } from "@/lib/periodo";
+import { EmptyState, btnSecondary } from "@/components/ui";
+import { CaminhoDoDinheiro } from "@/components/graficos/caminho-dinheiro";
+import { CartaoGrafico, classeDaParte } from "@/components/graficos/cartao";
 import { FotoProduto } from "@/components/foto-produto";
+import { CartaoCalor, CartaoOrigem, CartaoProdutos, CartaoRitmo, type ChaveDeLista, type ListaDeProdutos } from "./cartoes";
 
-// Relatório do período: números, a conta (quanto sobrou), produtos, canais, despesas e estoque parado.
+// Relatório do período: o caminho do dinheiro (quanto sobrou), ritmo, horário, produtos, canais, despesas e estoque parado.
 //   Sobrou = Lucro das vendas − Despesas (mesma conta do PDF, ver lib/fechamento)
 
-export type ListaDeProdutos = "lucro" | "vendidos" | "baixa";
-export type CorteDeMargem = "canal" | "pagamento";
+const SEM_CANAL = "Sem canal";
+const SEM_PAGAMENTO = "Não informada";
+const MARGEM_BAIXA = 15;
+const POR_LISTA = 5;
 
-export async function carregarAnalise(supabase: SupabaseClient, inicio: string, fimExclusivo: string, lista: ListaDeProdutos) {
-  const [vendas, caixa, produtos, parado] = await Promise.all([
+export async function carregarAnalise(supabase: SupabaseClient, periodo: PeriodoCaixa, hoje: string = hojeISO()) {
+  const { inicio, fimExclusivo } = periodo;
+  const anterior = periodo.modo === "mes" ? intervaloDoMes(deslocarMes(periodo.mes, -1)) : null;
+  const [vendas, caixa, produtos, parado, doMesAnterior] = await Promise.all([
     vendasConcluidas(supabase, inicio, fimExclusivo),
     caixaDoPeriodo(supabase, inicio, fimExclusivo),
     produtosVendidos(supabase, inicio, fimExclusivo),
     dinheiroParado(supabase),
+    anterior ? vendasConcluidas(supabase, anterior.inicio, anterior.fimExclusivo) : Promise.resolve([]),
   ]);
-  // margem baixa: vendeu e rendeu menos de 15% ou deu prejuízo; os piores primeiro
-  const melhores = (
-    lista === "baixa" ? produtos.filter((p) => p.lucro < 0 || (p.receita > 0 && p.margem < 15)).sort((a, b) => a.margem - b.margem) : ordenarProdutos(produtos, lista)
-  ).slice(0, 5);
-  const capas = await capasDeProdutos(supabase, [...melhores.map((p) => p.id).filter((id): id is string => !!id), ...parado.maiores.map((p) => p.id)]);
+  const ranking = {
+    lucro: ordenarProdutos(produtos, "lucro"),
+    vendidos: ordenarProdutos(produtos, "vendidos"),
+    // margem baixa: rendeu menos de 15% ou deu prejuízo; os piores primeiro
+    baixa: produtos.filter((p) => p.lucro < 0 || (p.receita > 0 && p.margem < MARGEM_BAIXA)).sort((a, b) => a.margem - b.margem),
+  };
+  const naTela = Object.values(ranking).flatMap((l) => l.slice(0, POR_LISTA));
+  const maiores = parado.maiores.slice(0, 3);
+  const capas = await capasDeProdutos(supabase, [...naTela.map((p) => p.id).filter((id): id is string => !!id), ...maiores.map((p) => p.id)]);
+  return montarAnalise({ vendas, doMesAnterior, caixa, ranking, parado: { ...parado, maiores }, capas, periodo, hoje });
+}
+
+// Monta o que cada cartão mostra a partir do que foi lido
+function montarAnalise({
+  vendas,
+  doMesAnterior,
+  caixa,
+  ranking,
+  parado,
+  capas,
+  periodo,
+  hoje,
+}: {
+  vendas: VendaResumo[];
+  doMesAnterior: VendaResumo[];
+  caixa: CaixaPeriodo;
+  ranking: Record<ChaveDeLista, ProdutoVendido[]>;
+  parado: DinheiroParado;
+  capas: Map<string, string>;
+  periodo: PeriodoCaixa;
+  hoje: string;
+}) {
   const totais = totaisDeVendas(vendas);
   const gastosDasVendas = vendas.reduce((s, v) => s + v.outros_gastos, 0);
+  const canais = partesDasVendas(agruparVendas(vendas, "canal", SEM_CANAL));
+  const pagamentos = partesDasVendas(agruparVendas(vendas, "forma_pagamento", SEM_PAGAMENTO));
   return {
     totais,
     gastosDasVendas,
     custo: totais.receita - totais.lucro - gastosDasVendas,
-    sobrou: totais.lucro - caixa.despesas,
+    sobrou: emCentavos(totais.lucro - caixa.despesas),
     caixa,
-    temProdutos: produtos.length > 0,
-    melhores,
-    canais: agruparVendas(vendas, "canal", "Sem canal"),
-    pagamentos: agruparVendas(vendas, "forma_pagamento", "Não informada"),
-    parado,
-    capas,
+    semNada: totais.vendas === 0 && caixa.entradas === 0 && caixa.saidas === 0,
+    ritmo: ritmoDasVendas(vendas, periodo.de, periodo.ate, hoje, periodo.modo === "mes" ? periodo.mes : null, doMesAnterior),
+    calor: calorDasVendas(vendas),
+    listas: ranking.lucro.length > 0 ? listasDeProdutos(ranking, capas) : null,
+    canal: { partes: canais, achado: achadoDasVendas(canais, SEM_CANAL, "canal") },
+    pagamento: { partes: pagamentos, achado: achadoDasVendas(pagamentos, SEM_PAGAMENTO, "pagamento") },
+    despesas: partesDe(caixa.gastos.map((g) => ({ nome: g.categoria, valor: g.valor }))),
+    parado: { ...parado, maiores: parado.maiores.map((p) => ({ ...p, capa: capas.get(p.id) ?? null })) },
   };
 }
 
-// uma linha da conta: rótulo à esquerda, valor à direita
-function LinhaConta({ rotulo, detalhe, valor, menos = false, forte = false, tom = "text-ink" }: { rotulo: string; detalhe?: string; valor: number; menos?: boolean; forte?: boolean; tom?: string }) {
+function listasDeProdutos({ lucro, vendidos, baixa }: Record<ChaveDeLista, ProdutoVendido[]>, capas: Map<string, string>): Record<ChaveDeLista, ListaDeProdutos> {
+  // medida: o que a barra compara; teto: a barra cheia
+  const itens = (lista: ProdutoVendido[], teto: number, texto: (p: ProdutoVendido) => { medida: number; valor: string; detalhe: string; ruim?: boolean }) =>
+    lista.slice(0, POR_LISTA).map((p) => {
+      const { medida, valor, detalhe, ruim = false } = texto(p);
+      return { chave: p.id ?? p.nome, nome: p.nome, capa: (p.id && capas.get(p.id)) || null, valor, detalhe, ruim, fracao: teto > 0 ? Math.min(Math.max(medida / teto, 0), 1) : 0 };
+    });
+  return {
+    lucro: {
+      achado: lucro[0].lucro > 0 ? `${lucro[0].nome} puxa o lucro` : "Nenhum produto deu lucro",
+      itens: itens(lucro, lucro[0].lucro, (p) => ({ medida: p.lucro, valor: `${p.lucro < 0 ? "− " : ""}${formatBRL(Math.abs(p.lucro))}`, detalhe: `${p.quantidade} un · margem ${pctEscrito(p.margem)}`, ruim: p.lucro < 0 })),
+    },
+    vendidos: {
+      achado: `${vendidos[0].nome} é o que mais sai`,
+      itens: itens(vendidos, vendidos[0].quantidade, (p) => ({ medida: p.quantidade, valor: `${p.quantidade} un`, detalhe: lucroEscrito(p.lucro) })),
+    },
+    baixa: {
+      achado:
+        baixa.length === 0
+          ? `Nenhum produto rende menos de ${MARGEM_BAIXA}%`
+          : `${baixa.length === 1 ? "1 produto rende" : `${baixa.length} produtos rendem`} menos de ${MARGEM_BAIXA}%`,
+      itens: itens(baixa, MARGEM_BAIXA, (p) => ({ medida: p.margem, valor: pctEscrito(p.margem), detalhe: `${p.quantidade} un · ${lucroEscrito(p.lucro)}`, ruim: p.lucro < 0 })),
+    },
+  };
+}
+
+type Dados = ReturnType<typeof montarAnalise>;
+
+const TONS_DA_COMPARACAO: Record<ComparacaoDoMes["tom"], string> = {
+  bom: "bg-positive-tint text-positive",
+  ruim: "bg-danger-tint text-danger",
+  neutro: "bg-fill text-ink-2",
+};
+
+function CartaoDoDinheiro({ dados, quando, comparacao }: { dados: Dados; quando: string; comparacao?: ComparacaoDoMes }) {
+  const { totais, sobrou, custo, gastosDasVendas, caixa } = dados;
+  const valor = formatBRL(Math.abs(sobrou));
+  const deCem = totais.receita > 0 ? (sobrou / totais.receita) * 100 : 0;
+  const inteiro = Math.round(deCem);
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className={`truncate text-[17px] text-ink ${forte ? "font-semibold" : ""}`}>{rotulo}</p>
-        {detalhe && <p className="truncate text-[13px] text-ink-muted">{detalhe}</p>}
+    <section className="cartao-vivo entra-cartao motion-reduce:animate-none! grid min-w-0 grid-cols-1 gap-5 rounded-3xl p-[18px] lg:col-span-12 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-center lg:gap-9 lg:p-[22px]">
+      <div className="min-w-0">
+        <h2 className="text-[13px] text-vivo-muted">
+          {sobrou >= 0 ? "Sobrou" : "Faltou"} {quando}
+        </h2>
+        <p
+          className={`mt-0.5 whitespace-nowrap font-bold leading-[1.1] tracking-tighter tabular-nums ${valor.length > 12 ? "text-[34px] lg:text-[40px]" : "text-[42px] lg:text-[50px]"} ${
+            sobrou >= 0 ? "text-vivo-ink" : "text-danger"
+          }`}
+        >
+          {valor}
+        </p>
+        {comparacao && <p className={`mt-2 inline-block rounded-full px-3 py-1 text-[13px] font-semibold ${TONS_DA_COMPARACAO[comparacao.tom]}`}>{comparacao.texto}</p>}
+        {deCem > 0 && (
+          <>
+            <p className="mt-4 text-[17px] leading-snug text-vivo-ink">
+              De cada R$&nbsp;100 vendidos, <b className="text-brand-text">{inteiro < 1 ? `sobrou menos de ${reais(1)}` : `${inteiro === 1 ? "sobrou" : "sobraram"} ${reais(inteiro)}`}</b>.
+            </p>
+            <div className="mt-2.5 flex max-w-[320px] gap-1.5" aria-hidden="true">
+              {Array.from({ length: 10 }, (_, i) => (
+                <span key={i} className="h-5 flex-1 overflow-hidden rounded-[5px] bg-fill-strong">
+                  <span className="block h-full bg-brand" style={{ width: `${Math.min(Math.max(deCem / 10 - i, 0), 1) * 100}%` }} />
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+        {sobrou < 0 && (
+          <p className="mt-4 text-[17px] leading-snug text-vivo-ink">
+            {totais.vendas === 0 ? "Teve despesa e nenhuma venda." : totais.lucro < 0 ? "As vendas saíram abaixo do custo." : "O lucro das vendas não cobriu as despesas."}
+          </p>
+        )}
+        {totais.vendas > 0 && (
+          <p className="mt-4 text-[13px] text-vivo-muted">
+            {totais.vendas} {totais.vendas === 1 ? "venda" : "vendas"} · {lucroEscrito(totais.lucro)} · margem {pctEscrito(margem(totais.lucro, totais.receita))}
+          </p>
+        )}
+        {caixa.compras > 0 && <p className="mt-1 text-[13px] text-vivo-muted">Comprou {formatBRL(caixa.compras)} de estoque: virou produto, não é despesa</p>}
       </div>
-      <p className={`shrink-0 text-[17px] tabular-nums ${forte ? "font-semibold" : ""} ${tom}`}>
-        {menos || valor < 0 ? "− " : ""}
-        {formatBRL(Math.abs(valor))}
-      </p>
-    </li>
+      <CaminhoDoDinheiro vendido={totais.receita} custo={Math.max(custo, 0)} despesas={caixa.despesas} gastos={gastosDasVendas} />
+    </section>
   );
 }
 
-export function Analise({
-  dados,
-  titulo,
-  comparacao,
-  lista,
-  hrefLista,
-  corte,
-  hrefCorte,
-  pdf,
-}: {
-  dados: Awaited<ReturnType<typeof carregarAnalise>>;
-  titulo: string;
-  comparacao?: string;
-  lista: ListaDeProdutos;
-  hrefLista: (l: ListaDeProdutos) => string;
-  corte: CorteDeMargem;
-  hrefCorte: (c: CorteDeMargem) => string;
-  pdf: string | null;
-}) {
-  const { totais, gastosDasVendas, custo, sobrou, caixa, temProdutos, melhores, parado, capas } = dados;
-  const grupos: GrupoDeVendas[] = corte === "canal" ? dados.canais : dados.pagamentos;
-  const semNada = totais.vendas === 0 && caixa.entradas === 0 && caixa.saidas === 0;
-  const valorDaLista = (p: (typeof melhores)[number]) => (lista === "vendidos" ? p.quantidade : p.lucro);
-  const maiorProduto = Math.max(...melhores.map(valorDaLista), 1);
-  const maiorMargem = Math.max(...grupos.map((g) => Math.abs(g.margem)), 1);
-  const maiorGasto = Math.max(...caixa.gastos.map((g) => g.valor), 1);
+function CartaoDespesas({ partes, total, className }: { partes: Dados["despesas"]; total: number; className?: string }) {
+  return (
+    <CartaoGrafico titulo="Despesas" achado={achadoDasDespesas(partes)} valor={formatBRL(total)} className={className}>
+      <div className="mb-3 flex h-11 gap-1" aria-hidden="true">
+        {partes.map((p, i) => (
+          <span key={p.nome} className={`graf-barra-h min-w-1.5 rounded-[9px] ${classeDaParte(i, p.outros)}`} style={{ flex: `${p.pct} 0 0px` }} />
+        ))}
+      </div>
+      <ul>
+        {partes.map((p, i) => (
+          <li key={p.nome} className="flex items-center gap-2.5 py-2">
+            <i aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-[4px] ${classeDaParte(i, p.outros)}`} />
+            <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{p.nome}</span>
+            <span className="text-[13px] tabular-nums text-ink-muted">{pctEscrito(Math.round(p.pct))}</span>
+            <b className="min-w-[92px] shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</b>
+          </li>
+        ))}
+      </ul>
+    </CartaoGrafico>
+  );
+}
 
-  // o parado é de hoje, não do período: aparece mesmo sem movimento
-  const grupoParado = parado.total > 0 && (
-    <Grupo titulo={`Parado hoje: ${formatBRL(parado.total)}`} semPadding>
-      <ul className="divide-y divide-line">
+// o parado é de hoje, não do período: aparece mesmo sem movimento
+function CartaoParado({ parado, className }: { parado: Dados["parado"]; className?: string }) {
+  const antigo = parado.faixas[2].valor;
+  const maior = Math.max(...parado.faixas.map((f) => f.valor), 1);
+  return (
+    <CartaoGrafico
+      titulo="Parado no estoque hoje"
+      achado={antigo > 0 ? `${reais(antigo)} sem vender há 90 dias ou mais` : "Nada parado há 90 dias ou mais"}
+      valor={formatBRL(parado.total)}
+      className={className}
+    >
+      <div className="grid grid-cols-3 items-end gap-2">
+        {parado.faixas.map((f, i) => (
+          <div key={f.de} className="min-w-0">
+            <b className="block truncate text-[14px] tabular-nums text-ink">{reais(f.valor)}</b>
+            <span aria-hidden="true" className={`graf-barra my-1.5 block rounded-xl ${["ritmo-barra", "parte-3", "parte-1"][i]}`} style={{ height: Math.max((f.valor / maior) * 84, 4) }} />
+            <span className="block truncate text-[12px] text-ink-muted">{f.rotulo}</span>
+          </div>
+        ))}
+      </div>
+      <ul className="mt-3 divide-y divide-line border-t border-line">
         {parado.maiores.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-            <FotoProduto url={capas.get(p.id) ?? null} />
+          <li key={p.id} className="flex items-center gap-3 py-2.5 last:pb-0">
+            <FotoProduto url={p.capa} compacta />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] text-ink">{p.nome}</p>
               <p className="truncate text-[13px] text-ink-muted">
                 {p.estoque} em estoque, há {p.dias} dias
               </p>
             </div>
-            <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</p>
+            <b className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(p.valor)}</b>
           </li>
         ))}
       </ul>
-    </Grupo>
+    </CartaoGrafico>
   );
+}
 
-  return (
-    <div className="flex flex-col gap-7">
-      {semNada ? (
-        <>
-          <EmptyState
-            ilustracao="grafico"
-            title="Sem movimento neste período"
-            action={
-              <Link href="/vendas/novo" className={btnSecondary}>
-                Nova venda
-              </Link>
-            }
-          />
-          {grupoParado}
-        </>
-      ) : (
-        <>
-        <FaixaNumeros
-          itens={[
-            { label: sobrou >= 0 ? "Sobrou" : "Faltou", value: formatBRL(Math.abs(sobrou)), tone: sobrou >= 0 ? "positive" : "negative", hint: comparacao },
-            { label: "Vendido", value: formatBRL(totais.receita) },
-            { label: "Lucro", value: formatBRL(totais.lucro), tone: totais.lucro >= 0 ? "positive" : "negative" },
-            { label: "Margem", value: formatPct(margem(totais.lucro, totais.receita)) },
-          ]}
+export function Analise({ dados, quando, comparacao }: { dados: Dados; quando: string; comparacao?: ComparacaoDoMes }) {
+  const { ritmo, calor, listas, canal, pagamento, despesas, parado, caixa } = dados;
+  if (dados.semNada) {
+    return (
+      <div className="flex flex-col gap-3">
+        <EmptyState
+          ilustracao="grafico"
+          title="Sem movimento neste período"
+          action={
+            <Link href="/vendas/novo" className={btnSecondary}>
+              Nova venda
+            </Link>
+          }
         />
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-2 lg:items-start">
-          <Grupo titulo={titulo} semPadding>
-            <ul className="divide-y divide-line">
-              <LinhaConta rotulo="Vendas" detalhe={`${totais.vendas} ${totais.vendas === 1 ? "venda" : "vendas"}`} valor={totais.receita} />
-              <LinhaConta rotulo="Custo dos produtos" valor={custo} menos />
-              {gastosDasVendas > 0 && <LinhaConta rotulo="Gastos das vendas" valor={gastosDasVendas} menos />}
-              <LinhaConta rotulo="Lucro" valor={totais.lucro} forte />
-              <LinhaConta rotulo="Despesas" valor={caixa.despesas} menos />
-              <LinhaConta rotulo={sobrou >= 0 ? "Sobrou" : "Faltou"} valor={sobrou} forte tom={sobrou >= 0 ? "text-positive" : "text-danger"} />
-              {caixa.compras > 0 && <LinhaConta rotulo="Comprou de estoque" detalhe="Virou produto, não é despesa" valor={caixa.compras} tom="text-ink-muted" />}
-            </ul>
-          </Grupo>
-
-          {temProdutos && (
-            <div className="flex flex-col gap-1.5">
-              <h2 className="px-4 text-[13px] uppercase text-ink-muted">Produtos</h2>
-              <Segmentos
-                rotulo="Lista de produtos"
-                itens={[
-                  { href: hrefLista("lucro"), label: "Mais lucro", ativo: lista === "lucro" },
-                  { href: hrefLista("vendidos"), label: "Mais vendidos", ativo: lista === "vendidos" },
-                  { href: hrefLista("baixa"), label: "Margem baixa", ativo: lista === "baixa" },
-                ]}
-              />
-              <Grupo semPadding>
-                <ul className="divide-y divide-line">
-                  {melhores.length === 0 && <li className="px-4 py-3 text-[15px] text-ink-muted">Nenhum produto com margem baixa</li>}
-                  {lista === "baixa"
-                    ? melhores.map((p) => (
-                        <li key={p.id ?? p.nome} className="flex items-center gap-3 px-4 py-3">
-                          <FotoProduto url={(p.id && capas.get(p.id)) || null} />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[15px] text-ink">{p.nome}</p>
-                            <p className="truncate text-[13px] text-ink-muted">
-                              {p.quantidade} un · lucro {formatBRL(p.lucro)}
-                            </p>
-                          </div>
-                          <Badge tone={p.margem < 0 ? "negative" : "warning"}>{p.margem < 0 ? "Prejuízo" : `Margem ${formatPct(p.margem)}`}</Badge>
-                        </li>
-                      ))
-                    : melhores.map((p) => (
-                        <LinhaBarra
-                          key={p.id ?? p.nome}
-                          inicio={<FotoProduto url={(p.id && capas.get(p.id)) || null} />}
-                          nome={p.nome}
-                          tom="verde"
-                          valor={lista === "lucro" ? formatBRL(p.lucro) : `${p.quantidade} un`}
-                          valorTom={lista === "lucro" && p.lucro < 0 ? "text-danger" : "text-ink"}
-                          fracao={Math.max(valorDaLista(p), 0) / maiorProduto}
-                          detalhe={lista === "lucro" ? `${p.quantidade} un · margem ${formatPct(p.margem)}` : `lucro ${formatBRL(p.lucro)}`}
-                        />
-                      ))}
-                </ul>
-              </Grupo>
-            </div>
-          )}
-
-          {totais.vendas > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <h2 className="px-4 text-[13px] uppercase text-ink-muted">Margem das vendas</h2>
-              <Segmentos
-                rotulo="Margem das vendas"
-                itens={[
-                  { href: hrefCorte("canal"), label: "Por canal", ativo: corte === "canal" },
-                  { href: hrefCorte("pagamento"), label: "Por pagamento", ativo: corte === "pagamento" },
-                ]}
-              />
-              <Grupo semPadding>
-                <ul className="divide-y divide-line">
-                  {grupos.map((g) => (
-                    <LinhaBarra
-                      key={g.nome}
-                      nome={g.nome}
-                      tom={g.margem < 0 ? "perigo" : "azul"}
-                      valor={formatPct(g.margem)}
-                      valorTom={g.margem < 0 ? "text-danger" : "text-ink"}
-                      fracao={Math.abs(g.margem) / maiorMargem}
-                      detalhe={`${g.vendas} ${g.vendas === 1 ? "venda" : "vendas"} · ${formatBRL(g.receita)} · lucro ${formatBRL(g.lucro)}`}
-                    />
-                  ))}
-                </ul>
-              </Grupo>
-            </div>
-          )}
-
-          {caixa.gastos.length > 0 && (
-            <Grupo titulo="Despesas por categoria" semPadding>
-              <ul className="divide-y divide-line">
-                {caixa.gastos.map((g) => (
-                  <LinhaBarra key={g.categoria} nome={g.categoria} valor={formatBRL(g.valor)} fracao={g.valor / maiorGasto} />
-                ))}
-              </ul>
-            </Grupo>
-          )}
-          {grupoParado}
-        </div>
-        </>
-      )}
-
-      {pdf && !semNada && (
-        <a href={pdf} download className={`${btnSecondary} self-start`}>
-          Baixar PDF do mês
-        </a>
-      )}
+        {parado.total > 0 && <CartaoParado parado={parado} />}
+      </div>
+    );
+  }
+  // em cada fileira, quem fica sozinho ocupa a largura toda
+  const temOrigem = canal.partes.length > 0;
+  const meia = despesas.length > 0 && parado.total > 0 ? "lg:col-span-6" : "lg:col-span-12";
+  return (
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+      <CartaoDoDinheiro dados={dados} quando={quando} comparacao={comparacao} />
+      {ritmo && <CartaoRitmo ritmo={ritmo} className={calor ? "lg:col-span-7" : "lg:col-span-12"} />}
+      {calor && <CartaoCalor calor={calor} className={ritmo ? "lg:col-span-5" : "lg:col-span-12"} />}
+      {listas && <CartaoProdutos listas={listas} className={temOrigem ? "lg:col-span-7" : "lg:col-span-12"} />}
+      {temOrigem && <CartaoOrigem canal={canal} pagamento={pagamento} className={listas ? "lg:col-span-5" : "lg:col-span-12"} />}
+      {despesas.length > 0 && <CartaoDespesas partes={despesas} total={caixa.despesas} className={meia} />}
+      {parado.total > 0 && <CartaoParado parado={parado} className={meia} />}
     </div>
   );
 }

@@ -17,13 +17,14 @@ export interface VendaResumo {
   valor_total: number;
   custo_total: number; // custo dos produtos + outros gastos da venda (motoboy, embalagem)
   outros_gastos: number;
+  created_at: string; // quando foi registrada (o dia da venda é data)
 }
 
 export async function vendasConcluidas(supabase: SupabaseClient, inicio: string, fimExclusivo: string | null) {
   const linhas = await paginar<VendaResumo>((de, ate) => {
     let q = supabase
       .from("vendas")
-      .select("id, data, canal, cliente_id, forma_pagamento, valor_total, custo_total, outros_gastos")
+      .select("id, data, canal, cliente_id, forma_pagamento, valor_total, custo_total, outros_gastos, created_at")
       .eq("status", "concluida")
       .gte("data", inicio)
       .order("data")

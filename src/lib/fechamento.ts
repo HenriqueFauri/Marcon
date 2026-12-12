@@ -59,8 +59,13 @@ async function sobrouEntre(supabase: SupabaseClient, inicio: string, fimExclusiv
   return { sobrou: totaisDeVendas(vendas).lucro - caixa.despesas, temMovimento: vendas.length > 0 || caixa.despesas > 0 };
 }
 
+export interface ComparacaoDoMes {
+  texto: string;
+  tom: "bom" | "ruim" | "neutro";
+}
+
 // Compara com o mês anterior. No mês em andamento, só o mesmo trecho dele (dias 1 a hoje).
-export async function comparacaoComMesAnterior(supabase: SupabaseClient, mes: string, sobrou: number, hoje: string = hojeISO()) {
+export async function comparacaoComMesAnterior(supabase: SupabaseClient, mes: string, sobrou: number, hoje: string = hojeISO()): Promise<ComparacaoDoMes | undefined> {
   const anterior = deslocarMes(mes, -1);
   const { inicio, fimExclusivo } = intervaloDoMes(anterior);
   // no mês em andamento corta o anterior no mesmo dia; se ele for mais curto, vale o mês inteiro
@@ -70,9 +75,10 @@ export async function comparacaoComMesAnterior(supabase: SupabaseClient, mes: st
   if (!antes.temMovimento) return undefined;
   const nome = nomeDoMes(anterior).split(" ")[0].toLowerCase() + (parcial ? ` até o dia ${Number(hoje.slice(8, 10))}` : "");
   // com prejuízo ou base zero a porcentagem engana: mostra o valor de antes
-  if (antes.sobrou <= 0 || sobrou < 0) return `${antes.sobrou < 0 ? "Faltou" : "Sobrou"} ${formatBRL(Math.abs(antes.sobrou))} em ${nome}`;
+  if (antes.sobrou <= 0 || sobrou < 0) return { texto: `${antes.sobrou < 0 ? "Faltou" : "Sobrou"} ${formatBRL(Math.abs(antes.sobrou))} em ${nome}`, tom: "neutro" };
   const pct = Math.round(((sobrou - antes.sobrou) / antes.sobrou) * 100);
-  return pct === 0 ? `Igual a ${nome}` : `${Math.abs(pct)}% ${pct > 0 ? "acima" : "abaixo"} de ${nome}`;
+  if (pct === 0) return { texto: `Igual a ${nome}`, tom: "neutro" };
+  return { texto: `${Math.abs(pct)}% ${pct > 0 ? "acima" : "abaixo"} de ${nome}`, tom: pct > 0 ? "bom" : "ruim" };
 }
 
 export interface ProximoMes {
