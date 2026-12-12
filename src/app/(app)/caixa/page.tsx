@@ -5,9 +5,10 @@ import { formatBRL, formatData, hojeISO } from "@/lib/format";
 import { mensagemDeErro } from "@/lib/action";
 import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
 import { paginar } from "@/lib/relatorios";
-import { Grupo, LinhaLink } from "@/components/ajustes";
+import { capasDosProdutos } from "@/lib/capas-produto";
 import { IconPlus } from "@/components/icons";
-import { ErrorMessage, FaixaNumeros, PageHeader, Segmentos, btnPrimary } from "@/components/ui";
+import { ErrorMessage, FaixaNumeros, PageHeader, btnPrimary } from "@/components/ui";
+import { ItemMenu, MenuPopover } from "@/components/menu-popover";
 import { FormDatas, PeriodoMenu } from "@/components/seletor-periodo";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
 import { Extrato, type LancamentoDoExtrato } from "./extrato";
@@ -53,7 +54,7 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
       let query = supabase
         .from("lancamentos_caixa")
         // a venda vem junto para a linha dizer o que foi vendido e para quem
-        .select("*, vendas(cliente_nome, venda_itens(produto_nome))", { count: "exact" })
+        .select("*, vendas(cliente_nome, venda_itens(produto_id, produto_nome))", { count: "exact" })
         .gte("data", inicio)
         .lt("data", fimExclusivo)
         .order("data", { ascending: false })
@@ -105,17 +106,27 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   };
 
   const noMes = periodo.modo === "mes";
-  // duas linhas no celular: nome em cima, contagem e atraso embaixo (senão o "em atraso" corta)
-  const linhaConta = (rotulo: string, n: number, um: string, varios: string, atraso: number) => (
-    <>
-      <span className="block truncate">{rotulo}</span>
-      {n > 0 && (
-        <span className="block truncate text-[13px] text-ink-muted">
-          {n} {n === 1 ? um : varios}
-          {atraso > 0 && <span className="text-danger">, {atraso} em atraso</span>}
-        </span>
-      )}
-    </>
+  // A receber e A pagar somam tudo que está aberto, não só o período: a dica avisa
+  const resumoDe = (n: number, um: string, varios: string, atraso: number) =>
+    n === 0 ? (
+      "em aberto"
+    ) : (
+      <>
+        {n} {n === 1 ? um : varios} em aberto
+        {atraso > 0 && <span className="text-danger">, {atraso} em atraso</span>}
+      </>
+    );
+  const tipos = [
+    { chave: undefined, label: "Tudo" },
+    { chave: "entrada" as const, label: "Entradas" },
+    { chave: "saida" as const, label: "Saídas" },
+  ];
+
+  // capa do produto de cada linha (o primeiro item da venda ou o produto comprado)
+  const idDaCapa = (l: (typeof lista.lancamentos)[number]) => l.vendas?.venda_itens?.[0]?.produto_id ?? l.produto_id;
+  const fotos = await capasDosProdutos(
+    supabase,
+    lista.lancamentos.map(idDaCapa).filter((id): id is string => !!id),
   );
 
   return (
@@ -136,47 +147,41 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
         }
       />
 
-      {/* no computador, o resumo fica parado à esquerda e o extrato corre à direita */}
-      <div className="flex flex-col gap-7 xl:grid xl:grid-cols-[360px_minmax(0,1fr)] xl:items-start">
-       <div className="flex flex-col gap-7 xl:sticky xl:top-6">
-        <div className="flex flex-col gap-3">
-          <div className="sm:w-72 xl:w-full">
-            <PeriodoMenu periodo={periodo} basePath="/caixa" params={params} />
-          </div>
-          {periodo.modo === "intervalo" && <FormDatas basePath="/caixa" de={periodo.de} ate={periodo.ate} params={params} />}
-          {!noMes && (
-            <p className="px-1 text-[13px] text-ink-muted">
-              {periodo.modo === "todo" ? `Desde o primeiro lançamento, ${formatData(periodo.de)}, até hoje` : `De ${formatData(periodo.de)} até ${formatData(periodo.ate)}`}
-            </p>
-          )}
+      {/* mesma ordem de Vendas: período e filtro, números e a lista por dia */}
+      <div className="mb-4 flex items-center gap-2">
+        <div className="min-w-0 flex-1 sm:w-72 sm:flex-none">
+          <PeriodoMenu periodo={periodo} basePath="/caixa" params={params} />
         </div>
-
-        <FaixaNumeros
-          itens={[
-            { label: "Entrou", value: formatBRL(Number(resumo.entradas)), tone: "positive" },
-            { label: "Saiu", value: formatBRL(Number(resumo.saidas)) },
-          ]}
-        />
-
-        <Grupo semPadding>
-          <LinhaLink href="/contas-a-receber" rotulo={linhaConta("A receber", parcelas.length, "parcela", "parcelas", atrasadas(parcelas))} detalhe={formatBRL(soma(parcelas))} />
-          <LinhaLink href="/contas-a-pagar" rotulo={linhaConta("A pagar", contas.length, "conta", "contas", atrasadas(contas))} detalhe={formatBRL(soma(contas))} />
-        </Grupo>
-       </div>
-
-        <div className="flex flex-col gap-3">
-          <Segmentos
-            rotulo="Tipo de lançamento"
-            className="sm:w-80"
-            itens={[
-              { href: href({ tipo: undefined }), label: "Tudo", ativo: !tipo },
-              { href: href({ tipo: "entrada" }), label: "Entradas", ativo: tipo === "entrada" },
-              { href: href({ tipo: "saida" }), label: "Saídas", ativo: tipo === "saida" },
-            ]}
-          />
-          <Extrato lancamentos={lista.lancamentos} total={lista.total} hoje={hoje} categorias={categorias} />
-        </div>
+        <MenuPopover rotulo={tipo ? tipos.find((t) => t.chave === tipo)!.label : "Filtro"} destaque={!!tipo} titulo="Filtro" alinhar="direita" className="shrink-0">
+          {tipos.map((t) => (
+            <ItemMenu key={t.label} href={href({ tipo: t.chave })} ativo={t.chave === tipo}>
+              {t.label}
+            </ItemMenu>
+          ))}
+        </MenuPopover>
       </div>
+      {periodo.modo === "intervalo" && (
+        <div className="mb-4">
+          <FormDatas basePath="/caixa" de={periodo.de} ate={periodo.ate} params={params} />
+        </div>
+      )}
+      {!noMes && (
+        <p className="mb-3 text-[13px] text-ink-muted">
+          {periodo.modo === "todo" ? `Desde o primeiro lançamento, ${formatData(periodo.de)}, até hoje` : `De ${formatData(periodo.de)} até ${formatData(periodo.ate)}`}
+        </p>
+      )}
+
+      <FaixaNumeros
+        className="mb-7"
+        itens={[
+          { label: "Entrou", value: formatBRL(Number(resumo.entradas)), tone: "positive" },
+          { label: "Saiu", value: formatBRL(Number(resumo.saidas)) },
+          { label: "A receber", value: formatBRL(soma(parcelas)), hint: resumoDe(parcelas.length, "parcela", "parcelas", atrasadas(parcelas)), href: "/contas-a-receber" },
+          { label: "A pagar", value: formatBRL(soma(contas)), hint: resumoDe(contas.length, "conta", "contas", atrasadas(contas)), href: "/contas-a-pagar" },
+        ]}
+      />
+
+      <Extrato lancamentos={lista.lancamentos} total={lista.total} hoje={hoje} categorias={categorias} fotos={fotos} idDaCapa={idDaCapa} />
     </div>
   );
 }
