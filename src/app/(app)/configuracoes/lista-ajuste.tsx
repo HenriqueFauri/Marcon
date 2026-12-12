@@ -6,7 +6,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Modal } from "@/components/modal";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useAction } from "@/components/use-action";
-import { Badge, Field, btnPrimary, btnSmallNeutro, inputClass } from "@/components/ui";
+import { Field, btnPrimary, btnSmallNeutro, inputClass } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import { criarCanal, criarFormaPagamento, excluirCanal, excluirFormaPagamento, salvarItem, salvarOrdemFormas } from "./actions";
 import { vendasEmTexto } from "./cartoes";
@@ -90,9 +90,11 @@ export function ListaAjuste({
             <button type="button" onClick={() => setAberto(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[17px] text-ink">{i.nome}</span>
-                <span className="block text-[13px] text-ink-muted">{i.qtd ? vendasEmTexto(i.qtd) : "Sem vendas"}</span>
+                <span className="block text-[13px] text-ink-muted">
+                  {i.qtd ? vendasEmTexto(i.qtd) : "Sem vendas"}
+                  {padraoId === i.id && <b className="font-semibold text-positive"> · Padrão</b>}
+                </span>
               </span>
-              {padraoId === i.id && <Badge tone="positive">Padrão</Badge>}
               {i.total > 0 && <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatBRL(i.total)}</span>}
               <span aria-hidden="true" className="text-lg text-ink-faint">›</span>
             </button>

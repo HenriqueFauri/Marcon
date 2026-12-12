@@ -200,7 +200,7 @@ export default async function ConfiguracoesPage() {
           <CartaoConta nome={nome} email={user.email ?? ""} />
 
           <section className="hairline min-w-0 overflow-hidden rounded-3xl bg-surface lg:col-span-4">
-            <LinhaLink href="/importar" rotulo="Trazer produtos e vendas" detalhe="Planilha ou PDF" />
+            <LinhaLink href="/importar" rotulo="Importar" detalhe="Planilha ou PDF" />
             <LinhaLink href="/api/exportar/produtos" externo rotulo="Baixar produtos" detalhe="CSV" />
             <LinhaLink href="/api/exportar/vendas" externo rotulo="Baixar vendas" detalhe="CSV" />
             <LinhaLink href="/api/exportar/clientes" externo rotulo="Baixar clientes" detalhe="CSV" />

@@ -93,8 +93,8 @@ export function Rosca({ itens }: { itens: ItemComTotal[] }) {
   }));
   return (
     <div className="flex items-center gap-4">
-      <div className="relative h-[116px] w-[116px] shrink-0">
-        <svg width="116" height="116" className="-rotate-90" aria-hidden="true">
+      <div className="relative h-[104px] w-[104px] shrink-0">
+        <svg width="104" height="104" viewBox="0 0 116 116" className="-rotate-90" aria-hidden="true">
           {fatias.map((f, n) => (
             <circle key={f.id} cx="58" cy="58" r="48" fill="none" strokeWidth="14" className={`${classeDaParte(n, false)}-traco`} strokeDasharray={`${Math.max(f.tamanho - 2, 1)} ${volta}`} strokeDashoffset={-f.inicio} />
           ))}
@@ -108,7 +108,7 @@ export function Rosca({ itens }: { itens: ItemComTotal[] }) {
           <li key={i.id} className="flex items-center gap-2">
             <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${classeDaParte(n, false)}`} />
             <span className="min-w-0 flex-1 truncate text-ink">{i.nome}</span>
-            <span className="text-ink-muted tabular-nums">{formatBRL(i.total)}</span>
+            <span className="shrink-0 text-ink-muted tabular-nums">R$ {Math.round(i.total).toLocaleString("pt-BR")}</span>
           </li>
         ))}
       </ul>

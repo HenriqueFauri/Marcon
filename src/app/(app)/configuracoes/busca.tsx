@@ -30,7 +30,7 @@ export function BuscaAjustes({ children }: { children: ReactNode }) {
       <PageHeader
         title="Configurações"
         action={
-          <div className="w-full sm:w-64">
+          <div className="w-[calc(100vw-2rem)] sm:w-64">
             <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar ajuste" />
           </div>
         }
