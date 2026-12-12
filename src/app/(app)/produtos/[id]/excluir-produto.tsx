@@ -7,23 +7,18 @@ import { Modal } from "@/components/modal";
 import { Interruptor } from "@/components/ajustes";
 import { useAction } from "@/components/use-action";
 import { btnDanger, btnGhost } from "@/components/ui";
-import { IconTrash } from "@/components/icons";
 import { excluirProduto } from "../actions";
 
-export function ExcluirProdutoButton({ produtoId, nome }: { produtoId: string; nome: string }) {
+// Confirmação de exclusão; quem abre é o menu "…" do produto.
+export function ExcluirProduto({ produtoId, nome, aberto, aoFechar }: { produtoId: string; nome: string; aberto: boolean; aoFechar: () => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [apagarHistorico, setApagarHistorico] = useState(false);
   const { isPending, run } = useAction();
 
   return (
-    <>
-      <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium text-danger transition hover:bg-danger-tint">
-        <IconTrash width={16} height={16} /> Excluir produto
-      </button>
       <Modal
-        open={open}
-        onClose={() => setOpen(false)}
+        open={aberto}
+        onClose={aoFechar}
         title={`Excluir “${nome}”?`}
         description="O produto será apagado. As compras e lançamentos de caixa que ele já gerou são seus. Escolha o que fazer com eles."
         size="sm"
@@ -39,7 +34,7 @@ export function ExcluirProdutoButton({ produtoId, nome }: { produtoId: string; n
         </div>
 
         <div className="flex justify-end gap-2">
-          <button onClick={() => setOpen(false)} className={btnGhost}>
+          <button onClick={aoFechar} className={btnGhost}>
             Cancelar
           </button>
           <button
@@ -47,7 +42,7 @@ export function ExcluirProdutoButton({ produtoId, nome }: { produtoId: string; n
             onClick={() =>
               run(() => excluirProduto(produtoId, apagarHistorico), {
                 onSuccess: () => {
-                  setOpen(false);
+                  aoFechar();
                   router.push("/produtos");
                 },
               })
@@ -58,6 +53,5 @@ export function ExcluirProdutoButton({ produtoId, nome }: { produtoId: string; n
           </button>
         </div>
       </Modal>
-    </>
   );
 }

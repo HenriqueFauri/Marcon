@@ -50,6 +50,15 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Erro de formulário | `ErrorMessage` | `src/components/ui.tsx` |
 | Cartão com título | `Card` (ou `Grupo` com `titulo`) | `src/components/ui.tsx`, `src/components/ajustes.tsx` |
 | Números do Início (vendas, vendas por dia, lucro) | `CartaoVendas` (curva macia com Dia, Semana e Mês), `VendasPorDia` (cápsulas dos últimos 14 dias) e `CartaoLucro` (meio arco da margem). Estilo em `.cartao-vivo` e `vivo-*`, só com tokens | `src/app/(app)/painel-periodo.tsx`, `src/app/globals.css` |
+| Voltar para a lista numa tela de item | `LinkVoltar` (o `PageHeader` já usa) | `src/components/ui.tsx` |
+| Três números lado a lado de um mesmo item | `TresNumeros` (rótulo, valor, dica) | `src/components/ui.tsx` |
+| Marcar um ou mais itens curtos (estado, entrega) | `Chip` dentro de um `flex flex-wrap` (nunca rolagem lateral) | `src/components/ajustes.tsx` |
+| Quantidade grande com menos e mais | `Contador` | `src/components/contador.tsx` |
+| Situação do estoque | `SeloEstoque` (Faltam N, Zerado, Acabando, N un). Estoque negativo é venda sem estoque, não erro | `src/components/selo-estoque.tsx` |
+| Foto de produto | `FotoProduto` com `tamanho` `compacta`, `media`, `grande` ou `cheia` (preenche o pai) | `src/components/foto-produto.tsx` |
+| Menu "…" com ações | `MenuPopover` com `classeBotao` e `rotuloAcessivel`, `ItemMenu substituir={false}` e `BotaoMenu` (`perigo` para excluir) | `src/components/menu-popover.tsx` |
+| Entrada, saída ou contagem de estoque | `BotaoEstoque` dentro de `MexerEstoqueProvider` (uma janela só, abre no modo pedido) | `src/app/(app)/produtos/_components/mexer-estoque.tsx` |
+| Linha de gráfico | Sempre arredondada: `ligarPontos` e, para saldo que muda aos degraus, `suavizarSaldo`. O valor ao tocar é o verdadeiro. Proibido gráfico em degrau | `src/lib/curva.ts` |
 | Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.

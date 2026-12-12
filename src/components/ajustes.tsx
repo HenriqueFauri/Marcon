@@ -159,6 +159,22 @@ export function Segmentado<T extends string>({
   );
 }
 
+// Opção que liga e desliga com um toque (ex.: contexto do anúncio). Várias quebram em linhas, nunca rolam de lado.
+export function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      onClick={onClick}
+      className={`min-h-9 rounded-full px-3.5 text-[14px] transition active:scale-[0.97] ${
+        ativo ? "bg-brand-tint font-semibold text-brand-text" : "text-ink-2 ring-1 ring-inset ring-line hover:bg-fill"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 // linha só de leitura (rótulo e valor), no mesmo ritmo das linhas que navegam
 export function LinhaInfo({ rotulo, valor }: { rotulo: ReactNode; valor: ReactNode }) {
   return (
