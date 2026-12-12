@@ -4,11 +4,12 @@ import type { LancamentoCaixa } from "@/types/domain";
 import { formatBRL, formatData, hojeISO, somarDias } from "@/lib/format";
 import { Grupo } from "@/components/ajustes";
 import { SetaLink, linkPendente } from "@/components/seta-link";
+import { IconBox, IconWallet } from "@/components/icons";
 import { EmptyState } from "@/components/ui";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
 
 export type LancamentoDoExtrato = LancamentoCaixa & {
-  vendas: { cliente_nome: string | null; venda_itens: { produto_nome: string }[] | null } | null;
+  vendas: { cliente_nome: string | null; venda_itens: { produto_id: string | null; produto_nome: string }[] | null } | null;
 };
 
 // de onde veio o lançamento
@@ -23,67 +24,103 @@ function origem(l: LancamentoCaixa) {
   return "Manual";
 }
 
-// título diz o que foi; o detalhe só acrescenta (nada de "Venda · Venda")
-function textos(l: LancamentoDoExtrato): { titulo: string; detalhe: string } {
+// variação é gravada com travessão no nome; na tela vira vírgula
+const semTravessao = (t: string) => t.replace(/\s+[—–]\s+/g, ", ");
+
+// título diz o que foi; o complemento e o tipo só acrescentam (nada de "Venda · Venda")
+function textos(l: LancamentoDoExtrato): { titulo: string; complemento: string; tipo: string } {
   const o = origem(l);
   if (l.vendas) {
-    const cliente = l.vendas.cliente_nome;
     // gasto e ajuste guardam o motivo na descrição; o nome do produto esconderia isso
     const itens = l.origem === "gasto" || l.origem === "ajuste" ? [] : (l.vendas.venda_itens ?? []);
     const titulo = itens[0]?.produto_nome ?? l.descricao;
-    const detalhe = [o, itens.length > 1 ? `${itens.length} itens` : null, cliente].filter(Boolean).join(" · ");
-    // variação é gravada com travessão no nome; na tela vira vírgula
-    return { titulo: titulo.replace(/\s+[—–]\s+/g, ", "), detalhe };
+    const complemento = [itens.length > 1 ? `${itens.length} itens` : null, l.vendas.cliente_nome].filter(Boolean).join(" · ");
+    return { titulo: semTravessao(titulo), complemento, tipo: o };
   }
   const compra = /^Entrada de estoque:\s*/i;
-  if (o === "Estoque" && compra.test(l.descricao)) return { titulo: l.descricao.replace(compra, ""), detalhe: "Compra de estoque" };
-  const detalhe = o === "Manual" ? l.categoria : o;
-  return { titulo: l.descricao, detalhe: detalhe === l.descricao ? "" : detalhe };
+  if (o === "Estoque" && compra.test(l.descricao)) return { titulo: semTravessao(l.descricao.replace(compra, "")), complemento: "", tipo: "Compra de estoque" };
+  const tipo = o === "Manual" ? l.categoria : o;
+  return { titulo: l.descricao, complemento: "", tipo: tipo === l.descricao ? "" : tipo };
 }
 
-export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos: LancamentoDoExtrato[]; total: number; hoje: string; categorias: string[] }) {
+export function Extrato({
+  lancamentos,
+  total,
+  hoje,
+  categorias,
+  fotos,
+  idDaCapa,
+}: {
+  lancamentos: LancamentoDoExtrato[];
+  total: number;
+  hoje: string;
+  categorias: string[];
+  fotos: Map<string, string>;
+  idDaCapa: (l: LancamentoDoExtrato) => string | null | undefined;
+}) {
   if (lancamentos.length === 0) return <EmptyState title="Nenhum lançamento neste período" />;
 
   const porDia = new Map<string, LancamentoDoExtrato[]>();
   for (const l of lancamentos) porDia.set(l.data, [...(porDia.get(l.data) ?? []), l]);
   const ontem = somarDias(hojeISO(), -1);
   const nomeDoDia = (dia: string) => (dia === hoje ? "Hoje" : dia === ontem ? "Ontem" : formatData(dia));
+  // com a lista cortada, o dia mais antigo pode estar incompleto: fica sem saldo
+  const diaCortado = total > lancamentos.length ? lancamentos[lancamentos.length - 1].data : null;
+  const comSinal = (v: number) => `${v < 0 ? "−" : "+"} ${formatBRL(Math.abs(v))}`;
+
+  // mesma grade das linhas de Vendas: foto, o que foi, tipo (no computador), valor e seta
+  const classe =
+    "grid w-full grid-cols-[48px_minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-left sm:grid-cols-[52px_minmax(0,1.6fr)_minmax(0,1fr)_140px_16px] sm:gap-4 sm:px-[18px]";
+  const toque = "transition active:bg-fill sm:hover:bg-fill/50";
 
   // a linha leva à venda ou ao produto; lançamento manual abre a janela de editar (com excluir no fim)
   const linha = (l: LancamentoDoExtrato): ReactNode => {
-    const { titulo, detalhe } = textos(l);
-    const classe = "flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition hover:bg-fill/60 active:bg-fill";
+    const { titulo, complemento, tipo } = textos(l);
+    const id = idDaCapa(l);
+    const foto = (id && fotos.get(id)) || null;
+    const manual = origem(l) === "Manual";
     const conteudo = (
       <>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] text-ink">{titulo}</span>
-          {detalhe && <span className="block truncate text-[13px] text-ink-muted">{detalhe}</span>}
+        <span className="h-12 w-12 sm:h-[52px] sm:w-[52px]">
+          {foto ? (
+            // eslint-disable-next-line @next/next/no-img-element -- link assinado do Storage
+            <img src={foto} alt="" className="h-full w-full rounded-[14px] object-cover" />
+          ) : (
+            <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-[14px] bg-fill text-ink-muted">
+              {manual ? <IconWallet width={20} height={20} /> : <IconBox width={20} height={20} />}
+            </span>
+          )}
         </span>
-        <span className={`shrink-0 whitespace-nowrap text-[17px] tabular-nums ${l.tipo === "entrada" ? "text-positive" : "text-ink"}`}>
-          {l.tipo === "entrada" ? "+ " : "− "}
-          {formatBRL(l.valor)}
+        <span className="min-w-0">
+          <span className="block truncate text-[17px] text-ink">{titulo}</span>
+          {complemento && <span className="hidden truncate text-[13px] text-ink-muted sm:block">{complemento}</span>}
+          <span className="block truncate text-[13px] text-ink-muted sm:hidden">{[tipo, complemento].filter(Boolean).join(" · ")}</span>
+        </span>
+        <span className="hidden truncate text-[15px] text-ink-2 sm:block">{tipo}</span>
+        <span className={`whitespace-nowrap text-right text-[17px] tabular-nums ${l.tipo === "entrada" ? "text-positive" : "text-ink"}`}>
+          {comSinal(l.tipo === "entrada" ? Number(l.valor) : -Number(l.valor))}
         </span>
       </>
     );
     if (l.venda_id || l.produto_id) {
       return (
-        <Link href={l.venda_id ? `/vendas/${l.venda_id}` : `/produtos/${l.produto_id}`} className={`${classe} ${linkPendente}`}>
+        <Link href={l.venda_id ? `/vendas/${l.venda_id}` : `/produtos/${l.produto_id}`} className={`${classe} ${toque} ${linkPendente}`}>
           {conteudo}
           <SetaLink />
         </Link>
       );
     }
-    if (origem(l) === "Manual") {
+    if (manual) {
       return (
         <LancamentoForm
           hoje={hoje}
           categorias={categorias}
           lancamento={{ id: l.id, tipo: l.tipo, descricao: l.descricao, valor: Number(l.valor), data: l.data, categoria: l.categoria }}
-          triggerClassName={`${classe} w-full text-left`}
+          triggerClassName={`${classe} ${toque}`}
           trigger={
             <>
               {conteudo}
-              <span aria-hidden="true" className="text-lg text-ink-faint">
+              <span aria-hidden="true" className="text-center text-lg text-ink-faint">
                 ›
               </span>
             </>
@@ -97,7 +134,16 @@ export function Extrato({ lancamentos, total, hoje, categorias }: { lancamentos:
   return (
     <div className="flex flex-col gap-6">
       {Array.from(porDia).map(([dia, doDia]) => (
-        <Grupo key={dia} titulo={nomeDoDia(dia)} semPadding>
+        <Grupo
+          key={dia}
+          semPadding
+          titulo={
+            <span className="flex items-baseline justify-between gap-3">
+              <span>{nomeDoDia(dia)}</span>
+              {dia !== diaCortado && <span className="normal-case tabular-nums">{comSinal(doDia.reduce((s, l) => s + (l.tipo === "entrada" ? 1 : -1) * Math.round(Number(l.valor) * 100), 0) / 100)}</span>}
+            </span>
+          }
+        >
           <ul className="divide-y divide-line">
             {doDia.map((l) => (
               <li key={l.id}>{linha(l)}</li>
