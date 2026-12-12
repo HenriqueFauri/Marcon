@@ -21,7 +21,6 @@ Criado em 2026-10-11. Custo: zero (Supabase Free, Vercel Hobby, Asaas sandbox).
 | Rotinas diárias (cobrança às 8h, resumo às 20h) | ligadas (`CRON_SECRET`) | desligadas (sem `CRON_SECRET`) |
 | Notificações push | ligadas (chaves VAPID) | desligadas (sem `VAPID_*`; ver `docs/NOTIFICACOES.md`) |
 | IA nos anúncios | ligada (`ANTHROPIC_API_KEY`) | desligada (sem a chave) |
-| Assistente do WhatsApp | conforme `WHATSAPP_*` | desligado (sem `EVOLUTION_*` e `WHATSAPP_*`) |
 | Domínio | www.usemarcon.com | URL da Vercel do `marcon-staging` |
 
 O app não sabe em que ambiente está: lê só as variáveis do projeto da Vercel. Por isso os dois ambientes rodam o mesmo código. Nada criado no Staging (usuários, produtos, vendas, pagamentos) chega à produção.
@@ -79,7 +78,7 @@ Variáveis do Staging:
 
 E-mail (Resend, avisos de fim do teste e da cortesia e de cobrança que falhou): `RESEND_API_KEY` (opcional; sem ela o envio é no-op com log), `APP_URL` (base dos links do e-mail; sem ela vale `https://www.usemarcon.com`, então no Staging defina a URL do `marcon-staging`) e `EMAIL_REMETENTE` (opcional; padrão `UseMarcon <contato@usemarcon.com>`). Os avisos de fim de teste e cortesia só saem onde há `CRON_SECRET`.
 
-Deixar de fora de propósito: `CRON_SECRET`, `ANTHROPIC_API_KEY`, `EVOLUTION_*`, `WHATSAPP_*` e qualquer chave de produção. Mudou variável na Vercel: fazer Redeploy.
+Deixar de fora de propósito: `CRON_SECRET`, `ANTHROPIC_API_KEY` e qualquer chave de produção. Mudou variável na Vercel: fazer Redeploy.
 
 ## Supabase Staging
 

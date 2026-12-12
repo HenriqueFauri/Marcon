@@ -6,7 +6,6 @@ import { Modal } from "@/components/modal";
 import { Grupo, LinhaInfo } from "@/components/ajustes";
 import { IconEllipsis } from "@/components/icons";
 import { AcoesConta } from "./acoes-conta";
-import { AssistenteDaConta } from "./assistente-da-conta";
 import { CortesiaDaConta } from "./cortesia-da-conta";
 
 // O que o admin muda numa conta, já montado no servidor (datas formatadas, rodapés prontos).
@@ -16,14 +15,13 @@ export interface ContaGerenciavel {
   titulo: string;
   pagante: boolean;
   cortesia: { ativa: boolean; valeAte: string | null; motivo: string | null; dadaEm: string | null };
-  assistente: { admin: boolean; usar: boolean; lancar: boolean; rodape: string };
   podeBloquear: boolean;
   bloqueada: boolean;
 }
 
-// Cortesia e assistente. Usado no topo da página da conta e na folha de ações da lista.
+// Cortesia. Usado no topo da página da conta e na folha de ações da lista.
 export function GerenciarConta({ conta }: { conta: ContaGerenciavel }) {
-  const { cortesia, assistente } = conta;
+  const { cortesia } = conta;
   return (
     <>
       <Grupo
@@ -48,14 +46,6 @@ export function GerenciarConta({ conta }: { conta: ContaGerenciavel }) {
           <div className="border-t border-line px-4 py-3 first:border-t-0">
             <CortesiaDaConta id={conta.id} email={conta.email} ativa={cortesia.ativa} />
           </div>
-        )}
-      </Grupo>
-
-      <Grupo titulo="Assistente no WhatsApp" semPadding rodape={assistente.rodape}>
-        {assistente.admin ? (
-          <LinhaInfo rotulo="Liberado" valor="Tudo, por ser admin" />
-        ) : (
-          <AssistenteDaConta id={conta.id} usar={assistente.usar} lancar={assistente.lancar} />
         )}
       </Grupo>
     </>
