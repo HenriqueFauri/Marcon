@@ -201,7 +201,7 @@ export default async function ClienteFichaPage({ params }: PageProps<"/clientes/
                 ) : (
                   <>
                     Pra receber, toque na parcela e lance em A receber.{" "}
-                    <Link href="/configuracoes" className="font-medium text-brand-text hover:underline">
+                    <Link href="/configuracoes/loja" className="font-medium text-brand-text hover:underline">
                       Cadastre sua chave PIX
                     </Link>{" "}
                     pra ela ir junto na cobrança.

@@ -56,7 +56,7 @@ export function AvisoNotificacoes() {
         <IconAlert width={17} height={17} />
       </span>
       <p className="flex-1 text-[15px] leading-snug text-ink">Os avisos estão desligados neste aparelho.</p>
-      <Link href="/configuracoes#notificacoes" className="shrink-0 px-1 text-[15px] font-semibold text-brand-text">
+      <Link href="/configuracoes/avisos" className="shrink-0 px-1 text-[15px] font-semibold text-brand-text">
         Ativar
       </Link>
       <button

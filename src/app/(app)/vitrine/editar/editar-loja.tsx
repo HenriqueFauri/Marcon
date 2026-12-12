@@ -565,7 +565,7 @@ export function EditarLoja({
               <div>{cupons}</div>
 
               <Grupo semPadding rodape="As formas de pagamento do pedido são as mesmas das vendas.">
-                <LinhaLink href="/configuracoes#formas-de-pagamento" rotulo="Formas de pagamento" detalhe="Configurações" />
+                <LinhaLink href="/configuracoes/pagamentos" rotulo="Formas de pagamento" detalhe="Configurações" />
               </Grupo>
             </>
           )}
@@ -620,7 +620,7 @@ export function EditarLoja({
                 />
               </Grupo>
               <Grupo semPadding>
-                <LinhaLink href="/configuracoes#empresa" rotulo="Nome e logo" detalhe="Configurações" />
+                <LinhaLink href="/configuracoes/loja" rotulo="Nome e logo" detalhe="Configurações" />
               </Grupo>
             </>
           )}
