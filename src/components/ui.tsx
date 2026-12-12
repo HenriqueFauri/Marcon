@@ -156,6 +156,20 @@ export function FaixaNumeros({
   itens: { label: string; value: ReactNode; tone?: Tom; hint?: ReactNode }[];
   className?: string;
 }) {
+  // dois números do mesmo peso (ex.: Entrou e Saiu): sempre lado a lado
+  if (itens.length === 2) {
+    return (
+      <div className={`hairline grid grid-cols-2 divide-x divide-line rounded-3xl bg-surface ${className}`}>
+        {itens.map((i) => (
+          <div key={i.label} className="min-w-0 px-3.5 py-3 sm:px-5 sm:py-4">
+            <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>
+            <p className={`mt-0.5 truncate text-[20px] font-bold tracking-tight tabular-nums sm:text-[24px] ${TONS[i.tone ?? "neutral"]}`}>{i.value}</p>
+            {i.hint && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.hint}</p>}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={`hairline flex flex-wrap rounded-3xl bg-surface sm:grid sm:grid-cols-[1.3fr_1fr_1fr_1fr] ${className}`}>
       {itens.map((i, n) => (

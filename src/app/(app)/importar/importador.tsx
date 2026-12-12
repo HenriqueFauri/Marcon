@@ -460,7 +460,7 @@ function SecaoCaixa({ analise, liberado, passo }: { analise: De<"caixa">; libera
       <Conferencias itens={analise.conferencias} />
       <Avisos itens={analise.avisos} />
       {resultado ? (
-        <Resultado mensagem={resultado} href="/fluxo-de-caixa" rotulo="Ver fluxo de caixa" />
+        <Resultado mensagem={resultado} href="/caixa" rotulo="Ver o caixa" />
       ) : (
         <>
           <ul className="divide-y divide-line border-t border-line sm:max-h-[32rem] sm:overflow-y-auto">

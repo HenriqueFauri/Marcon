@@ -19,9 +19,9 @@ import {
   tdClass,
   thClass,
   theadClass,
+  PageHeader,
 } from "@/components/ui";
 import { IconWhatsapp } from "@/components/icons";
-import { CaixaTopo } from "../caixa/topo";
 import { ReceberButton } from "./receber-button";
 import { DesfazerRecebimento } from "./desfazer-recebimento";
 
@@ -69,7 +69,7 @@ export default async function ContasAReceberPage({ searchParams }: PageProps<"/c
   if (error) {
     return (
       <div>
-        <CaixaTopo aba="receber" />
+        <PageHeader title="A receber" back={{ href: "/caixa", label: "Caixa" }} />
         <ErrorMessage>Não foi possível carregar o que você tem a receber: {error.message}</ErrorMessage>
       </div>
     );
@@ -169,7 +169,7 @@ export default async function ContasAReceberPage({ searchParams }: PageProps<"/c
 
   return (
     <div>
-      <CaixaTopo aba="receber" />
+      <PageHeader title="A receber" back={{ href: "/caixa", label: "Caixa" }} />
 
       <div className="flex flex-col gap-7">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
