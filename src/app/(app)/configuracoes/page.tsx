@@ -209,7 +209,7 @@ export default async function ConfiguracoesPage() {
 
           <CartaoConta nome={nome} email={user.email ?? ""} />
 
-          <Grupo semPadding className="min-w-0 lg:col-span-4">
+          <Grupo semPadding className="min-w-0 lg:col-span-4 [&>div]:h-full">
             <LinhaLink href="/importar" rotulo="Importar" detalhe="Planilha ou PDF" />
             <LinhaLink href="/api/exportar/produtos" externo rotulo="Baixar produtos" detalhe="CSV" />
             <LinhaLink href="/api/exportar/vendas" externo rotulo="Baixar vendas" detalhe="CSV" />

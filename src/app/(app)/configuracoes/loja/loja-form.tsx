@@ -8,7 +8,7 @@ import { useAction } from "@/components/use-action";
 import { Card, Field, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import { mensagemDeErro } from "@/lib/action";
 import { formatarDocumento } from "@/lib/documento";
-import { formatarTelefone } from "@/lib/format";
+import { formatData, formatarTelefone, hojeISO } from "@/lib/format";
 import { comprimirLogo } from "@/lib/imagem";
 import { createClient } from "@/lib/supabase/client";
 import { atualizarEmpresa, atualizarLogoEmpresa } from "../actions";
@@ -155,7 +155,7 @@ export function LojaForm({ inicial, logoUrl, enderecoDaVitrine }: { inicial: Cam
             {previa === "cobranca" ? (
 
               <p className="whitespace-pre-line rounded-2xl rounded-bl bg-positive/15 p-3.5 text-[15px] leading-relaxed text-ink [overflow-wrap:anywhere]">
-                {`Olá, Carla! Passando para lembrar da parcela 1 de R$ 59,95, com vencimento em 10/01/2027.${campos.empresa_pix.trim() ? `\n\nPra pagar no PIX, a chave é:\n${campos.empresa_pix.trim()}` : ""}`}
+                {`Olá, Carla! Passando para lembrar da parcela 1 de R$ 59,95, com vencimento em ${formatData(hojeISO())}.${campos.empresa_pix.trim() ? `\n\nPra pagar no PIX, a chave é:\n${campos.empresa_pix.trim()}` : ""}`}
               </p>
             ) : previa === "vitrine" ? (
               <div className="flex flex-col items-center gap-2 py-2 text-center">
