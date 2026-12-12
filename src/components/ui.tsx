@@ -26,6 +26,21 @@ export const btnIcon =
 export const btnIconDanger =
   "inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-danger-tint hover:text-danger disabled:opacity-50";
 
+// "‹ Anterior" na cor da marca (o PageHeader usa; telas com cabeçalho próprio, como o produto, usam solto)
+export function LinkVoltar({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="-ml-1 mb-1 inline-flex max-w-full items-center gap-0.5 text-[15px] font-medium text-brand-text hover:opacity-80"
+    >
+      <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+      <span className="truncate">{label}</span>
+    </Link>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -39,17 +54,7 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6">
-      {back && (
-        <Link
-          href={back.href}
-          className="-ml-1 mb-1 inline-flex max-w-full items-center gap-0.5 text-[15px] font-medium text-brand-text hover:opacity-80"
-        >
-          <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-          <span className="truncate">{back.label}</span>
-        </Link>
-      )}
+      {back && <LinkVoltar href={back.href} label={back.label} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[28px] font-bold leading-tight tracking-tight text-ink">{title}</h1>
@@ -169,6 +174,21 @@ export function FaixaNumeros({
             {i.value}
           </p>
           {i.hint && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.hint}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Três números curtos do mesmo assunto, do mesmo tamanho, sempre numa fileira (também no celular).
+export function TresNumeros({ itens }: { itens: { label: string; value: ReactNode; tone?: Tom; hint?: ReactNode }[] }) {
+  return (
+    <div className="hairline grid grid-cols-3 divide-x divide-line rounded-3xl bg-surface">
+      {itens.map((i) => (
+        <div key={i.label} className="min-w-0 px-3 py-3 sm:px-5 sm:py-4">
+          <p className="truncate text-[13px] text-ink-muted">{i.label}</p>
+          <p className={`mt-0.5 truncate text-[17px] font-bold tracking-tight tabular-nums sm:text-[22px] ${TONS[i.tone ?? "neutral"]}`}>{i.value}</p>
+          {i.hint && <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-ink-muted sm:text-[13px]">{i.hint}</p>}
         </div>
       ))}
     </div>

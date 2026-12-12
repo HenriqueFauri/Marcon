@@ -51,12 +51,17 @@ export async function lerCapas(supabase: Supabase): Promise<Map<string, CapaProd
 
 // Capa de cada produto já com o link assinado. Uma leitura e uma chamada de assinatura para a lista
 // toda. Devolve produto_id -> link (produto sem foto não entra no mapa). `ids` limita a quem aparece na tela.
-export async function capasDeProdutos(supabase: Supabase, ids?: Iterable<string>): Promise<Map<string, string>> {
+// `lidas` evita ler as capas de novo quando a tela já chamou lerCapas.
+export async function capasDeProdutos(
+  supabase: Supabase,
+  ids?: Iterable<string>,
+  lidas?: Map<string, CapaProduto>,
+): Promise<Map<string, string>> {
   const quais = ids ? new Set(ids) : null;
   if (quais && quais.size === 0) return new Map();
 
   const capa = new Map<string, string>();
-  for (const [id, c] of await lerCapas(supabase)) {
+  for (const [id, c] of lidas ?? (await lerCapas(supabase))) {
     if (!quais || quais.has(id)) capa.set(id, c.path);
   }
 

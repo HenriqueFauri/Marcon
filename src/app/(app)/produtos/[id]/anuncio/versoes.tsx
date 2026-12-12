@@ -3,18 +3,19 @@
 import { useState, useTransition } from "react";
 import type { ProdutoAnuncio } from "@/types/domain";
 import type { DadosAnuncio } from "@/lib/anuncio";
+import { MAX_FOTOS_POR_ITEM } from "@/lib/imagem";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toaster";
-import { Grupo } from "@/components/ajustes";
+import { FotoProduto } from "@/components/foto-produto";
 import { Modal } from "@/components/modal";
-import { btnDanger, btnGhost, btnSmallNeutro } from "@/components/ui";
+import { btnDanger, btnGhost } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { AnunciosEditor } from "./anuncios-editor";
-import type { FotoComUrl } from "./fotos-section";
-import { criarVersaoAnuncio, definirFotosVersao, excluirVersaoAnuncio, renomearVersaoAnuncio } from "../../anuncio-actions";
+import { FotosSection, type FotoComUrl } from "./fotos-section";
+import { criarVersaoAnuncio, excluirVersaoAnuncio } from "../../anuncio-actions";
 
-export const nomeDaVersao = (a: Pick<ProdutoAnuncio, "rotulo">, indice: number) => a.rotulo?.trim() || `Anúncio #${indice + 1}`;
+export const nomeDaVersao = (a: Pick<ProdutoAnuncio, "rotulo"> | null, indice: number) => a?.rotulo?.trim() || `Anúncio #${indice + 1}`;
 
 // As versões de anúncio do produto: uma por conta ou por jeito de vender. Cada versão tem nome
 // (padrão "Anúncio #n", editável), texto próprio e a escolha das fotos do produto, na ordem.
@@ -24,19 +25,24 @@ export function AnunciosVersoes({
   fotos,
   fotosPorVersao,
   limite,
+  maxFotos = MAX_FOTOS_POR_ITEM,
   dados,
   iaDisponivel,
+  iaRestante,
 }: {
   produtoId: string;
   anuncios: ProdutoAnuncio[]; // do mais antigo ao mais novo
   fotos: FotoComUrl[];
   fotosPorVersao: Record<string, string[]>;
   limite: number | null; // null = sem limite
+  maxFotos?: number;
   dados: DadosAnuncio;
   iaDisponivel: boolean;
+  iaRestante: number | null; // escritas com IA que sobram no mês; null = sem limite
 }) {
   const toast = useToast();
   const [escolhida, setEscolhida] = useState<string | null>(anuncios[0]?.id ?? null);
+  const [organizando, setOrganizando] = useState(false);
   const [criando, startCriar] = useTransition();
   const indice = Math.max(
     anuncios.findIndex((a) => a.id === escolhida),
@@ -44,6 +50,19 @@ export function AnunciosVersoes({
   );
   const atual = anuncios[indice] ?? null;
   const cheio = limite !== null && anuncios.length >= limite;
+
+  // O primeiro anúncio nasce quando a pessoa escreve. O editor em branco vira o editor dele com a mesma
+  // chave, senão a tela seria remontada no meio da digitação e o cursor (e o texto) se perderia.
+  const [vazio, setVazio] = useState(anuncios.length === 0);
+  const [nascido, setNascido] = useState<string | null>(null);
+  if (vazio && anuncios.length > 0) {
+    setVazio(false);
+    setNascido(anuncios[0].id);
+  } else if (!vazio && anuncios.length === 0) {
+    setVazio(true);
+    setNascido(null);
+  }
+  const chave = (a: ProdutoAnuncio | null) => (a === null || a.id === nascido ? "primeiro" : a.id);
 
   function nova() {
     startCriar(async () => {
@@ -60,138 +79,81 @@ export function AnunciosVersoes({
     });
   }
 
+  // a capa da versão: a primeira foto escolhida ou a primeira do produto
+  const capaDa = (a: ProdutoAnuncio) => fotos.find((f) => f.id === fotosPorVersao[a.id]?.[0])?.url ?? fotos[0]?.url ?? null;
+
   return (
-    <>
+    <div className="flex flex-col gap-4 pb-32 lg:pb-0">
       {anuncios.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div role="tablist" aria-label="Versões do anúncio" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
-            {anuncios.map((a, i) => (
-              <button
-                key={a.id}
-                type="button"
-                role="tab"
-                aria-selected={a.id === atual?.id}
-                onClick={() => setEscolhida(a.id)}
-                className={`max-w-[12rem] shrink-0 truncate rounded-full px-4 py-2 text-[15px] transition ${
-                  a.id === atual?.id ? "bg-fill-strong font-semibold text-ink" : "bg-fill text-ink-2 hover:text-ink"
-                }`}
-              >
-                {nomeDaVersao(a, i)}
-              </button>
-            ))}
-            {!cheio && (
-              <button type="button" onClick={nova} disabled={criando} className={`${btnSmallNeutro} shrink-0 !px-3 !py-2 !text-[15px]`}>
-                <IconPlus width={14} height={14} />
-                <RotuloAcao pendente={criando} ocupado="Criando...">
-                  Nova versão
-                </RotuloAcao>
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Versões do anúncio" className="contents">
+            {anuncios.map((a, i) => {
+              const ativa = a.id === atual?.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativa}
+                  onClick={() => setEscolhida(a.id)}
+                  className={`flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-surface py-1.5 pl-1.5 pr-3.5 text-[15px] transition sm:max-w-[15rem] ${
+                    ativa ? "font-semibold text-ink ring-2 ring-inset ring-brand" : "hairline text-ink-2 hover:text-ink"
+                  }`}
+                >
+                  <span className="h-[34px] w-[34px] shrink-0 overflow-hidden rounded-[10px]">
+                    <FotoProduto url={capaDa(a)} tamanho="cheia" />
+                  </span>
+                  <span className="truncate">{nomeDaVersao(a, i)}</span>
+                </button>
+              );
+            })}
           </div>
-          {limite !== null && cheio && (
-            <p className="px-1 text-[13px] text-ink-muted">
-              Seu plano tem {limite} {limite === 1 ? "versão" : "versões"} de anúncio por produto.
-            </p>
+          {cheio ? (
+            <span className="px-1 text-[13px] text-ink-muted">
+              {limite === 1 ? "Seu plano tem 1 versão por produto" : `${anuncios.length} de ${limite} versões`}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={nova}
+              disabled={criando}
+              className="flex h-[46px] items-center gap-1.5 rounded-2xl px-3.5 text-[15px] font-medium text-ink-muted ring-1 ring-inset ring-line transition hover:bg-fill hover:text-ink disabled:opacity-50"
+            >
+              <IconPlus width={16} height={16} />
+              <RotuloAcao pendente={criando} ocupado="Criando...">
+                Nova versão
+              </RotuloAcao>
+            </button>
           )}
         </div>
       )}
 
-      {atual && (
-        <>
-          <NomeDaVersao key={`nome-${atual.id}`} produtoId={produtoId} anuncio={atual} padrao={nomeDaVersao({ rotulo: null }, indice)} />
-          {fotos.some((f) => f.url) && (
-            <FotosDaVersao key={`fotos-${atual.id}`} produtoId={produtoId} anuncioId={atual.id} fotos={fotos} inicial={fotosPorVersao[atual.id] ?? []} />
-          )}
-        </>
-      )}
-
       {/* todas as versões ficam montadas e só a escolhida aparece: trocar de aba não perde o que foi digitado */}
-      {anuncios.length === 0 ? (
-        <AnunciosEditor key="novo" produtoId={produtoId} anuncio={null} dados={dados} iaDisponivel={iaDisponivel} />
-      ) : (
-        anuncios.map((a) => (
-          <div key={a.id} hidden={a.id !== atual?.id} className="flex flex-col gap-7">
-            <AnunciosEditor produtoId={produtoId} anuncio={a} dados={dados} iaDisponivel={iaDisponivel} />
-          </div>
-        ))
-      )}
+      {(anuncios.length ? anuncios : [null]).map((a, i) => (
+        <div key={chave(a)} hidden={a !== atual}>
+          <AnunciosEditor
+            produtoId={produtoId}
+            anuncio={a}
+            padrao={nomeDaVersao(null, i)}
+            dados={dados}
+            fotos={fotos}
+            escolhidasNoBanco={a ? (fotosPorVersao[a.id] ?? []) : []}
+            maxFotos={maxFotos}
+            iaDisponivel={iaDisponivel}
+            iaRestante={iaRestante}
+            aoOrganizar={() => setOrganizando(true)}
+          />
+        </div>
+      ))}
 
       {atual && anuncios.length > 1 && <ApagarVersao produtoId={produtoId} anuncio={atual} nome={nomeDaVersao(atual, indice)} aoApagar={() => setEscolhida(null)} />}
-    </>
-  );
-}
 
-function NomeDaVersao({ produtoId, anuncio, padrao }: { produtoId: string; anuncio: ProdutoAnuncio; padrao: string }) {
-  const { run } = useAction();
-  const [nome, setNome] = useState(anuncio.rotulo ?? "");
-  function salvar() {
-    if (nome.trim() === (anuncio.rotulo ?? "")) return;
-    run(() => renomearVersaoAnuncio({ id: anuncio.id, produtoId, rotulo: nome }));
-  }
-  return (
-    <Grupo titulo="Nome da versão" semPadding>
-      <label className="flex items-center gap-3 px-4 py-3 text-[17px]">
-        <span className="shrink-0 text-ink">Nome</span>
-        <input
-          value={nome}
-          onChange={(e) => setNome(e.target.value)}
-          onBlur={salvar}
-          maxLength={40}
-          placeholder={padrao}
-          className="min-w-0 flex-1 bg-transparent text-right text-[17px] text-ink outline-none placeholder:text-ink-faint"
-        />
-      </label>
-    </Grupo>
-  );
-}
-
-// Toque numa foto para usar na versão; o número mostra a ordem. Sem nenhuma escolhida, vale todas.
-function FotosDaVersao({ produtoId, anuncioId, fotos, inicial }: { produtoId: string; anuncioId: string; fotos: FotoComUrl[]; inicial: string[] }) {
-  const { isPending, run } = useAction();
-  const existentes = new Set(fotos.map((f) => f.id));
-  const [escolhidas, setEscolhidas] = useState<string[]>(inicial.filter((id) => existentes.has(id)));
-
-  function alternar(id: string) {
-    if (isPending) return;
-    const novas = escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id];
-    setEscolhidas(novas);
-    run(() => definirFotosVersao({ id: anuncioId, produtoId, fotoIds: novas }), { onError: () => setEscolhidas(escolhidas) });
-  }
-
-  return (
-    <Grupo
-      titulo="Fotos desta versão"
-      rodape={escolhidas.length > 0 ? `${escolhidas.length} ${escolhidas.length === 1 ? "foto escolhida" : "fotos escolhidas"}` : undefined}
-    >
-      <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-        {fotos
-          .filter((f) => f.url)
-          .map((f) => {
-            const posicao = escolhidas.indexOf(f.id);
-            const marcada = posicao >= 0;
-            return (
-              <li key={f.id}>
-                <button
-                  type="button"
-                  onClick={() => alternar(f.id)}
-                  disabled={isPending}
-                  aria-pressed={marcada}
-                  aria-label={marcada ? `Foto ${posicao + 1}, tocar para tirar` : "Usar esta foto"}
-                  className={`relative block aspect-square w-full overflow-hidden rounded-xl bg-fill ${marcada ? "ring-2 ring-brand" : ""}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={f.url!} alt="" loading="lazy" className={`absolute inset-0 h-full w-full object-cover ${marcada || escolhidas.length === 0 ? "" : "opacity-50"}`} />
-                  {marcada && (
-                    <span className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[13px] font-semibold text-on-brand">
-                      {posicao + 1}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-      </ul>
-    </Grupo>
+      <Modal open={organizando} onClose={() => setOrganizando(false)} title="Fotos do produto" size="lg" folha>
+        <div className="flex flex-col gap-6">
+          <FotosSection produtoId={produtoId} nomeProduto={dados.nome} fotos={fotos} variacoes={dados.variacoes} maxFotos={maxFotos} />
+        </div>
+      </Modal>
+    </div>
   );
 }
 

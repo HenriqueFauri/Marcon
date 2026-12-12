@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatBRL } from "@/lib/format";
 import { lembrarPreferencia } from "@/lib/cookie";
+import { ligarPontos } from "@/lib/curva";
 
 // Início: Dia, Semana e Mês. A página já manda os números dos três períodos, então
 // trocar de aba é instantâneo (sem ir ao servidor) e a última escolha fica num cookie
@@ -115,16 +116,7 @@ function curvaMacia(valores: number[]) {
   const y = (v: number) => BASE - (topo > 0 ? (v / topo) * 90 : 0);
   const x = (t: number) => X0 + (t * (X1 - X0)) / (n - 1);
   const p = amostras.map((t, k) => ({ x: x(t), y: y(alturas[k]) }));
-  // Catmull-Rom para bezier: liga as amostras sem quina
-  let d = `M${p[0].x.toFixed(1)} ${p[0].y.toFixed(1)}`;
-  for (let k = 0; k < p.length - 1; k++) {
-    const a = p[Math.max(k - 1, 0)];
-    const b = p[k];
-    const c = p[k + 1];
-    const e = p[Math.min(k + 2, p.length - 1)];
-    d += ` C${(b.x + (c.x - a.x) / 6).toFixed(1)} ${(b.y + (c.y - a.y) / 6).toFixed(1)} ${(c.x - (e.x - b.x) / 6).toFixed(1)} ${(c.y - (e.y - b.y) / 6).toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
-  }
-  return { d, perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), altura: suave, ultimo: p[p.length - 1] };
+  return { d: ligarPontos(p), perto: (i: number) => ({ x: x(i), y: y(suave(i)) }), altura: suave, ultimo: p[p.length - 1] };
 }
 
 // número que sobe do zero ao valor ao abrir o cartão (o carregamento do protótipo)
