@@ -13,7 +13,7 @@ import { RotuloAcao } from "@/components/rotulo-acao";
 import { SelecaoLinha } from "@/components/selecao-linha";
 import { ErrorMessage, btnPrimary, valorLinha } from "@/components/ui";
 import { useAction } from "@/components/use-action";
-import { ajustarEstoque, registrarEntradaEstoque, registrarSaidaEstoque } from "../actions";
+import { ajustarEstoque, desfazerMovimentoEstoque, registrarEntradaEstoque, registrarSaidaEstoque } from "../actions";
 
 export type ModoEstoque = "entrada" | "saida" | "contagem";
 
@@ -174,7 +174,10 @@ function Formulario({
       if (fornecedorId === NOVO_FORNECEDOR) f.set("fornecedor_nome", fornecedorNome);
     }
     const acao = modo === "entrada" ? registrarEntradaEstoque : modo === "saida" ? registrarSaidaEstoque : ajustarEstoque;
-    run(() => acao(f), { onSuccess: aoConcluir });
+    run(() => acao(f), {
+      onSuccess: aoConcluir,
+      desfazer: ({ id }) => (id ? () => run(() => desfazerMovimentoEstoque({ movimentoId: id, produtoId: produto.id })) : undefined),
+    });
   }
 
   const rotuloBotao =
