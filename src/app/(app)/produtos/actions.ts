@@ -328,11 +328,6 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
     const supabase = await createClient();
     const { fornecedorId, fornecedorNome } = await resolverFornecedor(supabase, formData);
 
-    // o custo médio muda com a entrada; o de antes vai junto na resposta, para o Desfazer
-    const { data: antes } = variacaoId
-      ? await supabase.from("produto_variacoes").select("custo").eq("id", variacaoId).maybeSingle()
-      : await supabase.from("produtos").select("custo").eq("id", produtoId).maybeSingle();
-
     const { data: movimentoId, error } = await supabase.rpc("registrar_entrada_estoque", {
       p_produto_id: produtoId,
       p_variacao_id: variacaoId,
@@ -350,8 +345,7 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
     return {
       ok: true,
       message: quantidade === 1 ? "Entrou 1 unidade." : `Entraram ${quantidade} unidades.`,
-      // sem ler o custo de antes, não oferece desfazer
-      ...(antes && { id: movimentoId as string, dados: antes.custo === null ? undefined : { custoAntes: Number(antes.custo) } }),
+      id: movimentoId as string,
     };
   } catch (e) {
     return falha(e);
@@ -409,12 +403,14 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
 
     revalidarProduto(produtoId);
     revalidatePath("/");
-    // a função devolve só a diferença: o movimento é o último ajuste do produto com ela
-    const { data: movimento } = await supabase
+    // a função devolve só a diferença: o movimento é a última contagem deste item, com ela
+    const contagens = supabase
       .from("movimentos_estoque")
       .select("id, quantidade")
       .eq("produto_id", produtoId)
       .eq("tipo", "ajuste")
+      .like("observacoes", `Ajuste de contagem: de % para ${novoEstoque}%`);
+    const { data: movimento } = await (variacaoId ? contagens.eq("variacao_id", variacaoId) : contagens.is("variacao_id", null))
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -429,13 +425,10 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
 }
 
 // Desfaz a entrada, saída ou contagem que acabou de ser lançada (função desfazer_movimento_estoque, 0090).
-export async function desfazerMovimentoEstoque(dados: { movimentoId: string; produtoId: string; custoAntes: number | null }): Promise<ActionResult> {
+export async function desfazerMovimentoEstoque(dados: { movimentoId: string; produtoId: string }): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.rpc("desfazer_movimento_estoque", {
-      p_movimento_id: dados.movimentoId,
-      p_custo_anterior: dados.custoAntes,
-    });
+    const { error } = await supabase.rpc("desfazer_movimento_estoque", { p_movimento_id: dados.movimentoId });
     if (error) return falha(error);
 
     revalidarProduto(dados.produtoId);

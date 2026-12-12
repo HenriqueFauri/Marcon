@@ -176,7 +176,7 @@ function Formulario({
     const acao = modo === "entrada" ? registrarEntradaEstoque : modo === "saida" ? registrarSaidaEstoque : ajustarEstoque;
     run(() => acao(f), {
       onSuccess: aoConcluir,
-      desfazer: ({ id, dados }) => (id ? () => run(() => desfazerMovimentoEstoque({ movimentoId: id, produtoId: produto.id, custoAntes: dados?.custoAntes ?? null })) : undefined),
+      desfazer: ({ id }) => (id ? () => run(() => desfazerMovimentoEstoque({ movimentoId: id, produtoId: produto.id })) : undefined),
     });
   }
 
