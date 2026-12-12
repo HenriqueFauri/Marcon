@@ -2,8 +2,6 @@ import type { User } from "@supabase/supabase-js";
 import type { Situacao } from "@/lib/assinatura";
 import { rotuloDoMotivo } from "@/lib/cortesia";
 import { formatData } from "@/lib/format";
-import { assistenteAtivo } from "@/lib/whatsapp/evolution";
-import { telefoneMascarado } from "@/lib/whatsapp/vinculo";
 import type { ContaGerenciavel } from "./gerenciar-conta";
 
 // números de cada conta (função admin_resumo_por_conta, migration 0048)
@@ -60,9 +58,7 @@ export function contaGerenciavel(
     titulo: string;
     situacao: Situacao;
     motivo: string | null | undefined;
-    admin: boolean; // admin do Marcon: assistente liberado sem interruptor e não pode ser bloqueado
-    liberado: { lancar: boolean | null } | null | undefined;
-    telefone: string | null | undefined;
+    admin: boolean; // admin do Marcon: não pode ser bloqueado
   },
 ): ContaGerenciavel {
   const s = o.situacao;
@@ -77,16 +73,6 @@ export function contaGerenciavel(
       valeAte: cortesia && s.cortesiaAte ? `${formatData(s.cortesiaAte)}, ${s.diasRestantes === 1 ? "último dia" : `${s.diasRestantes} dias`}` : null,
       motivo: cortesia ? rotuloDoMotivo(o.motivo) : null,
       dadaEm: cortesia && s.cortesiaEm ? formatData(s.cortesiaEm.slice(0, 10)) : null,
-    },
-    assistente: {
-      admin: o.admin,
-      usar: !!o.liberado,
-      lancar: o.liberado?.lancar === true,
-      rodape: !assistenteAtivo()
-        ? "A chave geral está desligada (WHATSAPP_ASSISTENTE_ATIVO): ninguém usa agora."
-        : o.telefone
-          ? `Número vinculado: final ${telefoneMascarado(o.telefone).replace("...", "")}.`
-          : "Nenhum número vinculado ainda. A pessoa vincula em Configurações.",
     },
     podeBloquear: !o.admin,
     bloqueada: bloqueada(u),
