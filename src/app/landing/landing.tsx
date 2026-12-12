@@ -787,9 +787,9 @@ export function Landing({ publico }: { publico: Publico }) {
 
           <div className="relative mx-auto mt-16 w-full max-w-[400px]">
             <Cena giro={-2}>
-                              <Tela>
-                  <PainelVendas />
-                </Tela>
+              <Tela>
+                <PainelVendas />
+              </Tela>
             </Cena>
             <div className="-mt-3 flex flex-col gap-2 px-2 sm:-mt-10 sm:-mr-24 sm:ml-24">
               <Cena giro={1.5} className="flutuar-atrasado">
