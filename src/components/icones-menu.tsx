@@ -97,6 +97,12 @@ const Caixa = (p: P) => (
     <path d="M17 13.5h.1" />
   </Duo>
 );
+const Relatorios = (p: P) => (
+  <Duo {...p} suave={<path d="M4 13h4v7H4zM10 5h4v15h-4zM16 9h4v11h-4z" />}>
+    <path d="M4 13h4v7H4zM10 5h4v15h-4zM16 9h4v11h-4z" />
+    <path d="M3 20h18" />
+  </Duo>
+);
 const Indique = (p: P) => (
   <Duo {...p} suave={<path d="M5 12.5h14V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19z" />}>
     <rect x="3.5" y="8.5" width="17" height="4" rx="1" />
@@ -128,6 +134,7 @@ export const ICONES_MENU: Record<string, ComponentType<P>> = {
   "/produtos": Produtos,
   "/fornecedores": Fornecedores,
   "/caixa": Caixa,
+  "/relatorios": Relatorios,
   "/indique": Indique,
   "/configuracoes": Configuracoes,
   "/admin": Admin,

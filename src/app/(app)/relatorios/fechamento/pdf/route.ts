@@ -98,7 +98,7 @@ export async function GET(req: Request) {
   aDireita(`Gerado em ${formatData(hojeISO())}`, direita, 9, normal, MUTED);
   y -= 20;
   texto(`Fechamento de ${nomeDoMes(mes)}`, MARGEM, 12, normal, MUTED);
-  aDireita(`comparado a ${nomeDoMes(anterior.mes)}`, direita, 9, normal, MUTED);
+  aDireita(`comparado a ${nomeDoMes(anterior.mes)}${mes === hojeISO().slice(0, 7) ? ", mês inteiro" : ""}`, direita, 9, normal, MUTED);
 
   // ---- números de destaque (2 fileiras de 3)
   const resultado = atual.entradas - atual.saidas;
