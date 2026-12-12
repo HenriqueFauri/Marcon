@@ -6,8 +6,11 @@ import { diasEntre, formatPct, margem, serieEvolucao, type Granularidade, type G
 // R$ 1.240 (sem centavos): para frases e eixos, nunca para o número principal
 export const reais = (v: number) => formatBRL(Math.round(v)).replace(/,00$/, "");
 
+// sobra de ponto flutuante não pode virar "prejuízo R$ 0,00"
+export const emCentavos = (v: number) => Math.round(v * 100) / 100 || 0;
+
 // valor negativo nunca sai com hífen: vira "prejuízo", ou o sinal de menos
-export const lucroEscrito = (v: number, formatar: (v: number) => string = formatBRL) => `${v < 0 ? "prejuízo" : "lucro"} ${formatar(Math.abs(v))}`;
+export const lucroEscrito = (v: number, formatar: (v: number) => string = formatBRL) => `${emCentavos(v) < 0 ? "prejuízo" : "lucro"} ${formatar(Math.abs(v))}`;
 export const pctEscrito = (v: number) => formatPct(v).replace("-", "−");
 
 const nomeCurtoDoMes = (mes: string) => nomeDoMes(mes).split(" ")[0].toLowerCase();
@@ -44,9 +47,10 @@ export function ritmoDasVendas(vendas: VendaResumo[], de: string, ate: string, h
     const i = intervaloDoMes(anterior);
     const antes = acumular(serieEvolucao(doMesAnterior, i.inicio, somarDias(i.fimExclusivo, -1)).pontos.map((p) => p.faturamento));
     const agora = acumular(barras.map((b) => b.valor));
-    // mês fechado compara os totais; em andamento, o mesmo dia
-    const base = fim === ate ? antes[antes.length - 1] : antes[Math.min(agora.length, antes.length) - 1];
-    const diferenca = Math.round(agora[agora.length - 1] - base);
+    // mês fechado compara os totais; em andamento, os dois até o dia de hoje
+    const dia = hoje >= ate ? Infinity : Math.max(diasEntre(de, hoje), 1);
+    const ateODia = (v: number[]) => v[Math.min(dia, v.length) - 1];
+    const diferenca = Math.round(ateODia(agora) - ateODia(antes));
     const nomeAnterior = nomeCurtoDoMes(anterior);
     return {
       unidade,
@@ -78,12 +82,6 @@ const MINIMO_DE_VENDAS = 15;
 const MINIMO_NO_PICO = 3;
 
 const horaNoFuso = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" });
-
-function parteDoDia(hora: number) {
-  if (hora < 6) return "de madrugada";
-  if (hora < 12) return "de manhã";
-  return hora < 18 ? "à tarde" : "à noite";
-}
 
 // A venda não guarda o horário, só o dia. O horário é o do registro, então vale só para a venda
 // registrada no próprio dia (a lançada depois e a importada ficam de fora).
@@ -118,7 +116,8 @@ export function calorDasVendas(vendas: VendaResumo[]): Calor | null {
     }),
   );
   if (celulas[pico.faixa][pico.dia] < MINIMO_NO_PICO) return null;
-  return { achado: `${DIAS_DA_SEMANA[pico.dia]} ${parteDoDia(faixas[pico.faixa])} é o seu pico`, faixas, celulas, pico };
+  const hora = faixas[pico.faixa];
+  return { achado: `Seu pico: ${DIAS_DA_SEMANA[pico.dia].toLowerCase()}, das ${hora}h às ${hora + 2}h`, faixas, celulas, pico };
 }
 
 // ---------------------------------------------------------------------------
@@ -142,9 +141,11 @@ export function partesDe(itens: { nome: string; valor: number; lucro?: number }[
     return { nome, valor, pct: (valor / total) * 100, margem: lucro === null ? null : margem(lucro, valor), outros };
   };
   if (ordem.length <= max) return ordem.map((i) => montar(i.nome, [i], false));
-  // uma categoria que já se chama "Outros" entra no mesmo balde
+  // uma categoria que já se chama "Outros" entra no mesmo balde; se ela sozinha for a maior, vem na frente
   const nomeadas = ordem.filter((i) => i.nome !== "Outros").slice(0, max - 1);
-  return [...nomeadas.map((i) => montar(i.nome, [i], false)), montar("Outros", ordem.filter((i) => !nomeadas.includes(i)), true)];
+  const partes = nomeadas.map((i) => montar(i.nome, [i], false));
+  const outros = montar("Outros", ordem.filter((i) => !nomeadas.includes(i)), true);
+  return ordem[0].nome === "Outros" ? [outros, ...partes] : [...partes, outros];
 }
 
 export const partesDasVendas = (grupos: GrupoDeVendas[]) => partesDe(grupos.map((g) => ({ nome: g.nome, valor: g.receita, lucro: g.lucro })));

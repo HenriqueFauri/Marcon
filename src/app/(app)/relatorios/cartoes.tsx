@@ -19,6 +19,7 @@ import { FotoProduto } from "@/components/foto-produto";
 function Balao({ x, y, children }: { x: number; y: number; children: ReactNode }) {
   return (
     <div
+      aria-hidden="true"
       className="pointer-events-none absolute z-10 whitespace-nowrap rounded-[10px] bg-ink px-2.5 py-1.5 text-[12px] leading-snug text-canvas"
       style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-${x}%, calc(-100% - 12px))` }}
     >
@@ -95,6 +96,9 @@ function Acumulado({ dados }: { dados: NonNullable<Ritmo["acumulado"]> }) {
           </svg>
           <span aria-hidden="true" className="absolute bottom-0 w-px bg-brand/50" style={{ left: `${px}%`, top: `${py}%` }} />
           <span aria-hidden="true" className="absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-brand" style={{ left: `${px}%`, top: `${py}%` }} />
+          <p className="sr-only">
+            {maiuscula(nome)} até o dia {atual.length}: {formatBRL(atual[atual.length - 1])}. {maiuscula(nomeAnterior)} no mesmo ponto: {formatBRL(anterior[Math.min(atual.length, anterior.length) - 1])}.
+          </p>
           <Balao x={px} y={py}>
             <b className="block text-[14px] tabular-nums">{formatBRL(atual[n])}</b>
             até o dia {n + 1}

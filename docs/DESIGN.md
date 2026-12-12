@@ -61,7 +61,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Trocar entre lista e fotos | `TrocaVista` (só ícones; para opções com texto, `Segmentado`) | `src/app/(app)/produtos/_components/troca-vista.tsx` |
 | Escrever direto na folha (título e descrição do anúncio) | `AutoTextarea` sem fundo, com a classe `campo` do editor. Só onde o texto aparece igual ao resultado; em formulário, `inputClass` | `src/app/(app)/produtos/[id]/anuncio/anuncios-editor.tsx` |
 | Fila de tarefas e produto em cartão de foto | `PedeAtencao` e `GaleriaProdutos` | `src/app/(app)/produtos/_components/lista-produtos.tsx` |
-| Cartão com gráfico (Relatórios) | `CartaoGrafico`: assunto pequeno em cima e a conclusão como título ("Sexta à tarde é o seu pico"), nunca só o nome do gráfico. Partes de um todo com `classeDaParte` (terracota para a maior, "Outros" listrado) | `src/components/graficos/cartao.tsx` |
+| Cartão com gráfico (Relatórios) | `CartaoGrafico`: assunto pequeno em cima e a conclusão como título ("Seu pico: sexta, das 14h às 16h"), nunca só o nome do gráfico. Partes de um todo com `classeDaParte` (terracota para a maior, "Outros" listrado) | `src/components/graficos/cartao.tsx` |
 | Do vendido até o que sobrou | `CaminhoDoDinheiro`: fitas com a largura do valor, prejuízo em vermelho | `src/components/graficos/caminho-dinheiro.tsx` |
 | Linha de gráfico | Sempre arredondada: `ligarPontos` e, para saldo que muda aos degraus, `suavizarSaldo`. O valor ao tocar é o verdadeiro. Proibido gráfico em degrau | `src/lib/curva.ts` |
 | Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |

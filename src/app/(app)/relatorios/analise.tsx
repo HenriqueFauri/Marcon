@@ -12,7 +12,7 @@ import {
   type DinheiroParado,
   type ProdutoVendido,
 } from "@/lib/relatorios-dados";
-import { achadoDasDespesas, achadoDasVendas, calorDasVendas, lucroEscrito, partesDasVendas, partesDe, pctEscrito, reais, ritmoDasVendas } from "@/lib/relatorios-visual";
+import { achadoDasDespesas, achadoDasVendas, calorDasVendas, emCentavos, lucroEscrito, partesDasVendas, partesDe, pctEscrito, reais, ritmoDasVendas } from "@/lib/relatorios-visual";
 import type { ComparacaoDoMes } from "@/lib/fechamento";
 import type { PeriodoCaixa } from "@/lib/periodo";
 import { EmptyState, btnSecondary } from "@/components/ui";
@@ -79,7 +79,7 @@ function montarAnalise({
     totais,
     gastosDasVendas,
     custo: totais.receita - totais.lucro - gastosDasVendas,
-    sobrou: totais.lucro - caixa.despesas,
+    sobrou: emCentavos(totais.lucro - caixa.despesas),
     caixa,
     semNada: totais.vendas === 0 && caixa.entradas === 0 && caixa.saidas === 0,
     ritmo: ritmoDasVendas(vendas, periodo.de, periodo.ate, hoje, periodo.modo === "mes" ? periodo.mes : null, doMesAnterior),
@@ -132,7 +132,7 @@ function CartaoDoDinheiro({ dados, quando, comparacao }: { dados: Dados; quando:
   const deCem = totais.receita > 0 ? (sobrou / totais.receita) * 100 : 0;
   const inteiro = Math.round(deCem);
   return (
-    <section className="cartao-vivo entra-cartao grid min-w-0 grid-cols-1 gap-5 rounded-3xl p-[18px] lg:col-span-12 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-center lg:gap-9 lg:p-[22px]">
+    <section className="cartao-vivo entra-cartao motion-reduce:animate-none! grid min-w-0 grid-cols-1 gap-5 rounded-3xl p-[18px] lg:col-span-12 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-center lg:gap-9 lg:p-[22px]">
       <div className="min-w-0">
         <h2 className="text-[13px] text-vivo-muted">
           {sobrou >= 0 ? "Sobrou" : "Faltou"} {quando}
