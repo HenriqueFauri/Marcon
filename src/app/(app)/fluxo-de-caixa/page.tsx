@@ -187,10 +187,9 @@ export default async function FluxoDeCaixaPage({ searchParams }: PageProps<"/flu
           <StatCard label={noMes ? "Entradas no mês" : "Entradas no período"} value={formatBRL(entradas)} tone="positive" />
           <StatCard label={noMes ? "Saídas no mês" : "Saídas no período"} value={formatBRL(saidas)} tone="negative" />
           <StatCard
-            label={noMes ? "Resultado do mês" : "Resultado do período"}
+            label="Entrou menos saiu"
             value={formatBRL(resultado)}
             tone={resultado >= 0 ? "positive" : "negative"}
-            hint="Entrou menos saiu"
             className={periodoPassado ? "" : "col-span-2 lg:col-span-1"}
           />
           {periodoPassado && (
@@ -204,7 +203,7 @@ export default async function FluxoDeCaixaPage({ searchParams }: PageProps<"/flu
         </div>
 
         {!tipo && topCategorias.length > 0 && (
-          <Grupo titulo="Para onde foi o dinheiro">
+          <Grupo titulo="Saídas por categoria">
             <ul className="flex flex-col gap-3">
               {topCategorias.map(([cat, valor]) => (
                 <li key={cat}>

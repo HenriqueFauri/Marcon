@@ -224,7 +224,7 @@ export async function GET(req: Request) {
     aDireita(formatBRL(valor), direita - 70, 9, normal, MUTED);
   }
   y -= 16;
-  texto("Resultado do caixa", MARGEM, 10, negrito);
+  texto("Entrou menos saiu", MARGEM, 10, negrito);
   aDireita(`${resultado < 0 ? "- " : ""}${formatBRL(Math.abs(resultado))}`, direita, 10, negrito, resultado >= 0 ? VERDE : VERMELHO);
 
   // ---- despesas por categoria (compra de estoque fica fora)
@@ -315,7 +315,7 @@ export async function GET(req: Request) {
     ["Comprou de estoque", formatBRL(atual.compras), formatBRL(anterior.compras), atual.compras, anterior.compras],
     ["Entrou no caixa", formatBRL(atual.entradas), formatBRL(anterior.entradas), atual.entradas, anterior.entradas],
     ["Saiu do caixa", formatBRL(atual.saidas), formatBRL(anterior.saidas), atual.saidas, anterior.saidas, false],
-    ["Resultado do caixa", formatBRL(resultado), formatBRL(resultadoAnterior), resultado, resultadoAnterior],
+    ["Entrou menos saiu", formatBRL(resultado), formatBRL(resultadoAnterior), resultado, resultadoAnterior],
   ];
   for (const [rotulo, valor, antes, a, b, subirEhBom] of linhas) {
     garantir(24);

@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 import {
   IconBox,
-  IconChart,
   IconCart,
   IconGift,
   IconHome,
@@ -43,9 +42,8 @@ const NAV: NavItem[] = [
   { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
   { href: "/produtos", label: "Produtos", icon: IconBox },
   { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },
-  // Caixa: abas Extrato (/fluxo-de-caixa), A receber e A pagar
-  { href: "/fluxo-de-caixa", label: "Caixa", icon: IconWallet, tambem: ["/contas-a-receber", "/contas-a-pagar", "/caixa"] },
-  { href: "/relatorios", label: "Relatórios", icon: IconChart },
+  // Caixa: abas Hoje (/caixa), Extrato e Resultado (o antigo Relatórios), mais as listas A receber e A pagar
+  { href: "/caixa", label: "Caixa", icon: IconWallet, tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar", "/relatorios"] },
   { href: "/indique", label: "Indique e ganhe", icon: IconGift },
   { href: "/configuracoes", label: "Configurações", icon: IconSettings },
   // só aparece para admin (ADMIN_EMAILS)
@@ -54,13 +52,13 @@ const NAV: NavItem[] = [
 
 // atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa em destaque (e nada repetido)
 const NAV_MOBILE = ["/", "/vendas", "/produtos", "/clientes"];
-const NAV_DESTAQUE = ["/fluxo-de-caixa", "/vitrine", "/relatorios"];
+const NAV_DESTAQUE = ["/caixa", "/vitrine"];
 
 // no computador o menu se divide em grupos, como na barra lateral do Mac
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
   { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine", "/zap"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
-  { titulo: "Dinheiro", hrefs: ["/fluxo-de-caixa", "/relatorios"] },
+  { titulo: "Dinheiro", hrefs: ["/caixa"] },
   { titulo: null, hrefs: ["/indique", "/configuracoes"] },
 ];
 

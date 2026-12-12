@@ -265,12 +265,6 @@ export const IconMore = (p: P) => (
   </Icon>
 );
 
-export const IconChart = (p: P) => (
-  <Icon {...p}>
-    <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
-  </Icon>
-);
-// coração: favorito (preenchido com fill="currentColor")
 export const IconHeart = (p: P) => (
   <Icon {...p}>
     <path d="M12 20s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20Z" />
