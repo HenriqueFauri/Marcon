@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { CanalVenda, Cliente, FormaPagamento, Venda, VendaItem } from "@/types/domain";
 import { hojeISO } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
+import { ordenarFormas } from "@/lib/ajustes-venda";
 import { EditarVendaForm } from "./editar-venda-form";
 
 export const metadata: Metadata = { title: "Editar venda" };
@@ -12,13 +13,14 @@ export default async function EditarVendaPage({ params }: PageProps<"/vendas/[id
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: vendaData }, { data: itensData }, { data: clientes }, { data: canais }, { data: formas }] =
+  const [{ data: vendaData }, { data: itensData }, { data: clientes }, { data: canais }, { data: formas }, { data: conta }] =
     await Promise.all([
       supabase.from("vendas").select("*").eq("id", id).maybeSingle(),
       supabase.from("venda_itens").select("*").eq("venda_id", id).order("produto_nome"),
       supabase.from("clientes").select("*").order("nome"),
       supabase.from("canais_venda").select("*").order("nome"),
       supabase.from("formas_pagamento").select("*").order("nome"),
+      supabase.auth.getUser(),
     ]);
 
   if (!vendaData) notFound();
@@ -33,7 +35,7 @@ export default async function EditarVendaPage({ params }: PageProps<"/vendas/[id
         itens={(itensData ?? []) as VendaItem[]}
         clientes={(clientes ?? []) as Cliente[]}
         canais={(canais ?? []) as CanalVenda[]}
-        formas={(formas ?? []) as FormaPagamento[]}
+        formas={ordenarFormas((formas ?? []) as FormaPagamento[], conta.user?.user_metadata)}
         hoje={hojeISO()}
       />
     </div>

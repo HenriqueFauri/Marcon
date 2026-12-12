@@ -278,7 +278,7 @@ export function EditorMensagem({
                 <>
                   {previa ? "" : "Com os dados de hoje, o texto fica vazio. "}A conta não tem {lista(semValor)}:{" "}
                   {semValor.length === 1 ? "a linha com esse dado some" : "as linhas com esses dados somem"} do texto. Preencha em{" "}
-                  <Link href="/configuracoes" className="text-brand-text hover:opacity-80">
+                  <Link href="/configuracoes/loja" className="text-brand-text hover:opacity-80">
                     Configurações
                   </Link>
                   {semValor.includes("Link da vitrine") ? " ou ligue a Vitrine" : ""}.

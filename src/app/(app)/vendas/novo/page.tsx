@@ -5,6 +5,7 @@ import { lerTudo } from "@/lib/ler-tudo";
 import { lerCapas } from "@/lib/capas";
 import type { CanalVenda, Cliente, FormaPagamento, ProdutoComEstoque, ProdutoVariacao } from "@/types/domain";
 import { EmptyState, PageHeader, btnPrimary } from "@/components/ui";
+import { canalPadrao, ordenarFormas } from "@/lib/ajustes-venda";
 import { hojeISO } from "@/lib/format";
 import { IconX } from "@/components/icons";
 import { AvisoDeLimite, LimiteAtingido } from "@/components/limite-do-plano";
@@ -213,7 +214,8 @@ export default async function NovaVendaPage({ searchParams }: PageProps<"/vendas
             vendaveis={vendaveis}
             clientes={(clientesData ?? []) as Cliente[]}
             canais={(canaisData ?? []) as CanalVenda[]}
-            formas={(formasData ?? []) as FormaPagamento[]}
+            formas={ordenarFormas((formasData ?? []) as FormaPagamento[], user?.user_metadata)}
+            canalPadraoId={canalPadrao(user?.user_metadata)}
             hoje={hojeISO()}
             produtoInicial={produtoInicial}
             pedido={pedido ?? pedidoRepetido}
