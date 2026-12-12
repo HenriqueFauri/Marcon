@@ -9,7 +9,7 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 function revalidar() {
   revalidatePath("/contas-a-pagar");
-  revalidatePath("/fluxo-de-caixa");
+  revalidatePath("/caixa");
   revalidatePath("/");
 }
 

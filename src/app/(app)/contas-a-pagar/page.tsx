@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { formatBRL, formatData, hojeISO, somarDias } from "@/lib/format";
 import { Grupo } from "@/components/ajustes";
-import { Badge, EmptyState, ErrorMessage, Segmentos, StatCard, btnPrimary } from "@/components/ui";
+import { Badge, EmptyState, ErrorMessage, Segmentos, StatCard, btnPrimary, PageHeader } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
-import { CaixaTopo } from "../caixa/topo";
 import { atualizarConta, criarConta, excluirConta } from "./actions";
 import { ContaModal } from "./conta-modal";
 import { PagarButton } from "./pagar-button";
@@ -68,7 +67,7 @@ export default async function ContasAPagarPage({ searchParams }: PageProps<"/con
   if (error) {
     return (
       <div>
-        <CaixaTopo aba="pagar" action={nova} />
+        <PageHeader title="A pagar" action={nova} back={{ href: "/caixa", label: "Caixa" }} />
         <ErrorMessage>Não foi possível carregar o que você tem a pagar: {error.message}</ErrorMessage>
       </div>
     );
@@ -87,7 +86,7 @@ export default async function ContasAPagarPage({ searchParams }: PageProps<"/con
 
   return (
     <div>
-      <CaixaTopo aba="pagar" action={nova} />
+      <PageHeader title="A pagar" action={nova} back={{ href: "/caixa", label: "Caixa" }} />
 
       <div className="flex flex-col gap-7">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">

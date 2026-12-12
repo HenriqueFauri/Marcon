@@ -1,219 +1,187 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { formatBRL, formatData, hojeISO, intervaloDoMes, mesAtual } from "@/lib/format";
+import type { LancamentoCaixa } from "@/types/domain";
+import { formatBRL, formatData, hojeISO, nomeDoMes } from "@/lib/format";
 import { mensagemDeErro } from "@/lib/action";
-import { paginar, totaisDeVendas, vendasConcluidas } from "@/lib/relatorios";
-import type { LancamentoCaixa, ParcelaComVenda } from "@/types/domain";
+import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
+import { paginar } from "@/lib/relatorios";
+import type { OrdemProdutos } from "@/lib/relatorios-dados";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { SetaLink, linkPendente } from "@/components/seta-link";
-import { Badge, ErrorMessage, StatCard } from "@/components/ui";
+import { IconPlus } from "@/components/icons";
+import { ErrorMessage, FaixaNumeros, PageHeader, Segmentos, btnPrimary } from "@/components/ui";
+import { FormDatas, PeriodoMenu } from "@/components/seletor-periodo";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
-import { CaixaTopo } from "./topo";
+import { Extrato } from "./extrato";
+import { Analise, carregarAnalise } from "./analise";
 
 export const metadata: Metadata = { title: "Caixa" };
 
-const LINHAS = 3;
+// O Caixa é uma página só: um período, o que entrou e saiu, o que receber e pagar e, embaixo,
+// Extrato (lançamentos) ou Análise (o antigo Relatórios). Tudo vem da URL.
 
-const parcelasTexto = (n: number) => `${n} ${n === 1 ? "parcela" : "parcelas"}`;
-const contasTexto = (n: number) => `${n} ${n === 1 ? "conta" : "contas"}`;
+// a lista mostra os mais recentes; os totais vêm do banco (resumo_caixa) e valem para o período todo
+const LIMITE_LISTA = 300;
 
-interface ContaAberta {
-  id: string;
-  descricao: string;
-  valor: number;
-  vencimento: string;
-  fornecedores: { nome: string } | null;
-}
-
-// linha de lista da Hoje: nome, detalhe cinza, valor à direita e a seta
-function Linha({ href, nome, detalhe, valor, selo }: { href: string; nome: string; detalhe: string; valor: ReactNode; selo?: ReactNode }) {
-  return (
-    <li>
-      <Link href={href} className={`flex items-center gap-3 px-4 py-3 transition hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate text-[17px] text-ink">{nome}</span>
-            {selo}
-          </span>
-          <span className="block truncate text-[13px] text-ink-muted">{detalhe}</span>
-        </span>
-        <span className="shrink-0 text-[17px] tabular-nums text-ink">{valor}</span>
-        <SetaLink />
-      </Link>
-    </li>
-  );
-}
-
-export default async function CaixaHojePage() {
-  const supabase = await createClient();
+export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
+  const sp = await searchParams;
+  const texto = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+  let periodo = resolverPeriodo({ mes: texto(sp.mes), meses: texto(sp.meses), todo: texto(sp.todo), de: texto(sp.de), ate: texto(sp.ate) });
+  const aba = sp.aba === "analise" ? "analise" : "extrato";
+  const tipo = sp.tipo === "entrada" || sp.tipo === "saida" ? sp.tipo : undefined;
+  const ordem: OrdemProdutos = sp.ordem === "vendidos" ? "vendidos" : "lucro";
   const hoje = hojeISO();
-  const mes = mesAtual();
-  const { inicio, fimExclusivo } = intervaloDoMes(mes);
+
+  const supabase = await createClient();
+  const titulo = <PageHeader title="Caixa" />;
 
   let dados;
   try {
-    const [saldo, resumo, vendas, parcelas, contas, recentes, hojeLanc] = await Promise.all([
-      // saldo e entradas somados no banco (o PostgREST corta em 1000 linhas)
-      supabase.rpc("saldo_caixa", { p_ate: hoje }),
+    if (periodo.modo === "todo") {
+      const { data: primeiro } = await supabase.from("lancamentos_caixa").select("data").order("data", { ascending: true }).limit(1);
+      periodo = comecarNaPrimeira(periodo, primeiro?.[0]?.data);
+    }
+    const { inicio, fimExclusivo } = periodo;
+
+    const extrato = async () => {
+      let query = supabase
+        .from("lancamentos_caixa")
+        .select("*", { count: "exact" })
+        .gte("data", inicio)
+        .lt("data", fimExclusivo)
+        .order("data", { ascending: false })
+        .order("created_at", { ascending: false })
+        .range(0, LIMITE_LISTA - 1);
+      if (tipo) query = query.eq("tipo", tipo);
+      const { data, error, count } = await query;
+      if (error) throw error;
+      return { lancamentos: (data ?? []) as LancamentoCaixa[], total: count ?? data?.length ?? 0 };
+    };
+
+    const [resumo, categorias, parcelas, contas, lista, analise] = await Promise.all([
+      // entradas e saídas somadas no banco (o PostgREST corta em 1000 linhas)
       supabase.rpc("resumo_caixa", { p_inicio: inicio, p_fim_exclusivo: fimExclusivo }),
-      vendasConcluidas(supabase, inicio, fimExclusivo),
-      paginar<ParcelaComVenda>((de, ate) =>
-        supabase
-          .from("parcelas_com_status")
-          .select("*, vendas(cliente_nome, cliente_id)")
-          .neq("status", "pago")
-          .order("vencimento")
-          .order("id")
-          .range(de, ate),
+      // categorias já usadas, para sugerir no lançamento
+      supabase.from("lancamentos_caixa").select("categoria").order("data", { ascending: false }).limit(300),
+      paginar<{ valor: number; vencimento: string }>((de, ate) =>
+        supabase.from("parcelas").select("valor, vencimento").neq("status", "pago").order("vencimento").order("id").range(de, ate),
       ),
-      supabase
-        .from("contas_a_pagar")
-        .select("id, descricao, valor, vencimento, fornecedores(nome)")
-        .eq("status", "aberta")
-        .order("vencimento")
-        .limit(1000),
-      supabase.from("lancamentos_caixa").select("*").lte("data", hoje).order("data", { ascending: false }).order("created_at", { ascending: false }).limit(30),
-      supabase.from("lancamentos_caixa").select("tipo, valor").eq("data", hoje).eq("afeta_caixa", true),
+      paginar<{ valor: number; vencimento: string }>((de, ate) =>
+        supabase.from("contas_a_pagar").select("valor, vencimento").eq("status", "aberta").order("vencimento").order("id").range(de, ate),
+      ),
+      aba === "extrato" ? extrato() : null,
+      aba === "analise" ? carregarAnalise(supabase, inicio, fimExclusivo, ordem) : null,
     ]);
-    const erro = saldo.error ?? resumo.error ?? contas.error ?? recentes.error ?? hojeLanc.error;
+    const erro = resumo.error ?? categorias.error;
     if (erro) throw erro;
-    dados = { saldo, resumo, vendas, parcelas, contas, recentes, hojeLanc };
+    dados = { resumo: resumo.data as { entradas: number; saidas: number }, categorias: categorias.data ?? [], parcelas, contas, lista, analise };
   } catch (e) {
     return (
       <div>
-        <CaixaTopo aba="hoje" />
+        {titulo}
         <ErrorMessage>Não foi possível carregar o caixa: {mensagemDeErro(e)}</ErrorMessage>
       </div>
     );
   }
 
-  const saldo = Number(dados.saldo.data ?? 0);
-  const entrouNoMes = Number((dados.resumo.data as { entradas: number }).entradas ?? 0);
-  const lucro = totaisDeVendas(dados.vendas).lucro;
-  const movimentoHoje = (dados.hojeLanc.data ?? []).reduce((s, l) => s + (l.tipo === "entrada" ? Number(l.valor) : -Number(l.valor)), 0);
+  const { resumo, parcelas, contas, lista, analise } = dados;
+  const categorias = Array.from(new Set(dados.categorias.map((c) => c.categoria as string)));
+  const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + Number(i.valor), 0);
+  const atrasadas = (l: { vencimento: string }[]) => l.filter((i) => i.vencimento < hoje).length;
+  const contagem = (n: number, um: string, varios: string, atraso: number) =>
+    [n ? `${n} ${n === 1 ? um : varios}` : null, atraso ? `${atraso} em atraso` : null].filter(Boolean).join(", ");
 
-  const parcelas = dados.parcelas;
-  const atrasadas = parcelas.filter((p) => p.status_efetivo === "atrasado");
-  const totalAReceber = parcelas.reduce((s, p) => s + Number(p.valor), 0);
+  // endereço mantendo o período e a aba; troca só o que vier em `extra`
+  const params = { aba: aba === "analise" ? "analise" : undefined, tipo, ordem: ordem === "vendidos" ? "vendidos" : undefined };
+  const href = (extra: Partial<typeof params>) => {
+    const qs = new URLSearchParams(paramsDoPeriodo(periodo));
+    for (const [k, v] of Object.entries({ ...params, ...extra })) if (v) qs.set(k, v);
+    const s = qs.toString();
+    return s ? `/caixa?${s}` : "/caixa";
+  };
 
-  const contas = (dados.contas.data ?? []) as unknown as ContaAberta[];
-  const totalAPagar = contas.reduce((s, c) => s + Number(c.valor), 0);
-
-  const recentes = (dados.recentes.data ?? []) as LancamentoCaixa[];
-  const categorias = Array.from(new Set(recentes.map((l) => l.categoria)));
+  const noMes = periodo.modo === "mes";
+  const linhaConta = (rotulo: string, detalhe: string) => (
+    <>
+      {rotulo}
+      {detalhe && <span className="text-[13px] text-ink-muted"> · {detalhe}</span>}
+    </>
+  );
 
   return (
     <div>
-      <CaixaTopo aba="hoje" action={<LancamentoForm hoje={hoje} categorias={categorias} />} />
+      <PageHeader
+        title="Caixa"
+        action={
+          <LancamentoForm
+            hoje={hoje}
+            categorias={categorias}
+            triggerClassName={btnPrimary}
+            trigger={
+              <>
+                <IconPlus width={16} height={16} /> Lançar
+              </>
+            }
+          />
+        }
+      />
 
       <div className="flex flex-col gap-7">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            label="Saldo em caixa"
-            value={formatBRL(saldo)}
-            tone={saldo >= 0 ? "neutral" : "negative"}
-            hint={movimentoHoje ? `${movimentoHoje > 0 ? "+" : "−"} ${formatBRL(Math.abs(movimentoHoje))} hoje` : "Nada entrou nem saiu hoje"}
-            href="/fluxo-de-caixa"
-          />
-          <StatCard label="Entrou no mês" value={formatBRL(entrouNoMes)} tone="positive" hint="Tudo que caiu no caixa" href="/fluxo-de-caixa" />
-          <StatCard
-            label="Lucro no mês"
-            value={formatBRL(lucro)}
-            tone={lucro >= 0 ? "positive" : "negative"}
-            hint="Vendido menos custo e gastos das vendas"
-            href="/relatorios/fechamento"
-          />
-          <StatCard
-            label="A receber"
-            value={formatBRL(totalAReceber)}
-            tone={atrasadas.length ? "warning" : "neutral"}
-            hint={atrasadas.length ? `${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}` : parcelas.length ? parcelasTexto(parcelas.length) : "Nada a receber"}
-            href="/contas-a-receber"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-2 lg:items-start">
-          <Grupo titulo="A receber" semPadding>
-            {parcelas.length === 0 ? (
-              <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma parcela em aberto. Vendas a prazo aparecem aqui.</p>
-            ) : (
-              <>
-                <ul className="divide-y divide-line">
-                  {parcelas.slice(0, LINHAS).map((p) => {
-                    const atrasada = p.status_efetivo === "atrasado";
-                    return (
-                      <Linha
-                        key={p.id}
-                        href="/contas-a-receber"
-                        nome={p.vendas?.cliente_nome ?? "Cliente avulso"}
-                        detalhe={`Parcela ${p.numero_parcela} · ${atrasada ? "venceu" : "vence"} ${formatData(p.vencimento)}`}
-                        valor={formatBRL(p.valor)}
-                        selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
-                      />
-                    );
-                  })}
-                </ul>
-                <LinhaLink href="/contas-a-receber" rotulo="Ver todas" detalhe={parcelasTexto(parcelas.length)} />
-              </>
-            )}
-          </Grupo>
-
-          <Grupo titulo="A pagar" semPadding>
-            {contas.length === 0 ? (
-              <>
-                <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhuma conta em aberto.</p>
-                <LinhaLink href="/contas-a-pagar" rotulo="Cadastrar uma conta" />
-              </>
-            ) : (
-              <>
-                <ul className="divide-y divide-line">
-                  {contas.slice(0, LINHAS).map((c) => {
-                    const atrasada = c.vencimento < hoje;
-                    return (
-                      <Linha
-                        key={c.id}
-                        href="/contas-a-pagar"
-                        nome={c.descricao}
-                        detalhe={[`${atrasada ? "venceu" : "vence"} ${formatData(c.vencimento)}`, c.fornecedores?.nome].filter(Boolean).join(" · ")}
-                        valor={formatBRL(c.valor)}
-                        selo={atrasada ? <Badge tone="negative">Atrasada</Badge> : undefined}
-                      />
-                    );
-                  })}
-                </ul>
-                <LinhaLink href="/contas-a-pagar" rotulo="Ver todas" detalhe={`${contasTexto(contas.length)} · ${formatBRL(totalAPagar)}`} />
-              </>
-            )}
-          </Grupo>
-        </div>
-
-        <Grupo titulo="Últimos lançamentos" semPadding>
-          {recentes.length === 0 ? (
-            <p className="px-4 py-4 text-[15px] text-ink-muted">Nenhum lançamento ainda. Vendas à vista, parcelas recebidas e compras de estoque entram aqui sozinhas.</p>
-          ) : (
-            <>
-              <ul className="divide-y divide-line">
-                {recentes.slice(0, 5).map((l) => (
-                  <li key={l.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[17px] text-ink">{l.descricao}</span>
-                      <span className="block truncate text-[13px] text-ink-muted">
-                        {l.data === hoje ? "Hoje" : formatData(l.data)} · {l.categoria}
-                      </span>
-                    </span>
-                    <span className={`shrink-0 whitespace-nowrap text-[17px] tabular-nums ${l.tipo === "entrada" ? "text-positive" : "text-ink"}`}>
-                      {l.tipo === "entrada" ? "+ " : "− "}
-                      {formatBRL(l.valor)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <LinhaLink href="/fluxo-de-caixa" rotulo="Ver extrato" />
-            </>
+        <div className="flex flex-col gap-3">
+          <div className="sm:w-72">
+            <PeriodoMenu periodo={periodo} basePath="/caixa" params={params} />
+          </div>
+          {periodo.modo === "intervalo" && <FormDatas basePath="/caixa" de={periodo.de} ate={periodo.ate} params={params} />}
+          {!noMes && (
+            <p className="px-1 text-[13px] text-ink-muted">
+              {periodo.modo === "todo" ? `Desde o primeiro lançamento, ${formatData(periodo.de)}, até hoje` : `De ${formatData(periodo.de)} até ${formatData(periodo.ate)}`}
+            </p>
           )}
+        </div>
+
+        <FaixaNumeros
+          itens={[
+            { label: "Entrou", value: formatBRL(Number(resumo.entradas)), tone: "positive" },
+            { label: "Saiu", value: formatBRL(Number(resumo.saidas)) },
+          ]}
+        />
+
+        <Grupo semPadding>
+          <LinhaLink href="/contas-a-receber" rotulo={linhaConta("A receber", contagem(parcelas.length, "parcela", "parcelas", atrasadas(parcelas)))} detalhe={formatBRL(soma(parcelas))} />
+          <LinhaLink href="/contas-a-pagar" rotulo={linhaConta("A pagar", contagem(contas.length, "conta", "contas", atrasadas(contas)))} detalhe={formatBRL(soma(contas))} />
         </Grupo>
+
+        <div className="flex flex-col gap-3">
+          <Segmentos
+            rotulo="Seções do caixa"
+            className="sm:w-80"
+            itens={[
+              { href: href({ aba: undefined }), label: "Extrato", ativo: aba === "extrato" },
+              { href: href({ aba: "analise" }), label: "Análise", ativo: aba === "analise" },
+            ]}
+          />
+          {aba === "extrato" && (
+            <Segmentos
+              rotulo="Tipo de lançamento"
+              className="sm:w-80"
+              itens={[
+                { href: href({ tipo: undefined }), label: "Tudo", ativo: !tipo },
+                { href: href({ tipo: "entrada" }), label: "Entradas", ativo: tipo === "entrada" },
+                { href: href({ tipo: "saida" }), label: "Saídas", ativo: tipo === "saida" },
+              ]}
+            />
+          )}
+        </div>
+
+        {lista && <Extrato lancamentos={lista.lancamentos} total={lista.total} hoje={hoje} categorias={categorias} />}
+        {analise && (
+          <Analise
+            dados={analise}
+            titulo={periodo.modo === "mes" ? `A conta de ${nomeDoMes(periodo.mes).split(" ")[0].toLowerCase()}` : "A conta do período"}
+            ordem={ordem}
+            hrefOrdem={(o) => href({ ordem: o === "vendidos" ? "vendidos" : undefined })}
+            pdf={periodo.modo === "mes" ? `/relatorios/fechamento/pdf?mes=${periodo.mes}` : null}
+          />
+        )}
       </div>
     </div>
   );
