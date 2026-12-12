@@ -3,7 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { enderecoDoApp } from "@/lib/indicacao-servidor";
 import { hojeISO } from "@/lib/format";
-import { Badge, PageHeader, btnPrimary, btnSecondary } from "@/components/ui";
+import { Badge, PageHeader, btnPrimary, btnSecondary, Card } from "@/components/ui";
+import { Grupo } from "@/components/ajustes";
 import { FotoProduto } from "@/components/foto-produto";
 import { IconBox, IconFoto, IconPalette, IconReceipt, IconSettings } from "@/components/icons";
 import { SetaLink, linkPendente } from "@/components/seta-link";
@@ -33,18 +34,6 @@ interface Aviso {
   href: string;
   icone: typeof IconBox;
   tom: string;
-}
-
-function Cartao({ titulo, extra, children, className = "" }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={`hairline entra-cartao flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] ${className}`}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-ink">{titulo}</h2>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 // Uma tela só: como a loja está indo, o que pede atenção, os pedidos novos e os produtos.
@@ -229,10 +218,10 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
         )}
 
         {vitrine && !semMovimento ? (
-          <Cartao
-            titulo="Do olhar ao pedido"
-            className="lg:col-span-5"
-            extra={
+          <Card
+            title="Do olhar ao pedido"
+            className="entra-cartao flex min-w-0 flex-col lg:col-span-5"
+            action={
               visitas > 0 && (
                 <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">
                   {Math.round((pedidos / visitas) * 100)}% pediram
@@ -252,12 +241,12 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
               ))}
             </ul>
             <p className="mt-3 text-[12px] text-ink-muted">Últimos {DIAS} dias. Suas visitas logado não contam.</p>
-          </Cartao>
+          </Card>
         ) : (
-          <Cartao
-            titulo="Na sua loja"
-            className="lg:col-span-5"
-            extra={
+          <Card
+            title="Na sua loja"
+            className="entra-cartao flex min-w-0 flex-col lg:col-span-5"
+            action={
               <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">
                 {naLoja.length} {naLoja.length === 1 ? "produto" : "produtos"}
               </span>
@@ -279,10 +268,10 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
                 <p className="text-[13px] text-ink-muted">Escolha os produtos na lista abaixo.</p>
               )}
             </div>
-          </Cartao>
+          </Card>
         )}
 
-        <Cartao titulo="Pede atenção" className="lg:col-span-5">
+        <Card title="Pede atenção" className="entra-cartao flex min-w-0 flex-col lg:col-span-5">
           {avisos.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
               <p className="text-[17px] font-semibold tracking-tight text-ink">Tudo em dia</p>
@@ -306,11 +295,11 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
               ))}
             </ul>
           )}
-        </Cartao>
+        </Card>
       </div>
 
       {vitrine && (
-        <section className="hairline mb-3.5 overflow-hidden rounded-3xl bg-surface">
+        <Grupo semPadding className="mb-3.5">
           {pedidosNovos.length === 0 ? (
             <Link href="/vitrine/pedidos" className={`flex items-center gap-3 px-4 py-3.5 transition hover:bg-fill/40 ${linkPendente}`}>
               <IconReceipt width={20} height={20} className="shrink-0 text-ink-muted" />
@@ -333,7 +322,7 @@ export default async function VitrinePage({ searchParams }: PageProps<"/vitrine"
               ))}
             </>
           )}
-        </section>
+        </Grupo>
       )}
 
       {/* a key faz o filtro do aviso valer mesmo já estando nesta tela */}

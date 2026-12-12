@@ -89,7 +89,7 @@ export default async function EditarLojaPage({ searchParams }: PageProps<"/vitri
         whatsapp: formatarTelefone(vitrine.whatsapp),
         ativa: vitrine.ativa,
         entrega: vitrine.entrega,
-        freteFixo: vitrine.frete_fixo === null ? "" : String(vitrine.frete_fixo).replace(".", ","),
+        freteFixo: vitrine.frete_fixo === null ? "" : Number(vitrine.frete_fixo).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         parcelamento: normalizarParcelamento(vitrine.parcelamento),
         mostrarParcelamento: vitrine.mostrar_parcelamento !== false,
       }}

@@ -23,6 +23,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Número de destaque | `StatCard` (a dica quebra em 2 linhas, não corta) | `src/components/ui.tsx` |
 | Filtro que muda a URL | `Segmentos` (controle segmentado que divide a largura) | `src/components/ui.tsx` |
 | Escolha dentro de formulário ou troca de aba sem URL | `Segmentado` | `src/components/ajustes.tsx` |
+| Escolha visual em grade (formato, letra, parcelas) | `Opcao` | `src/components/ajustes.tsx` |
 | Grupo de campos ou lista | `Grupo` (título pequeno em cima, rodapé opcional) | `src/components/ajustes.tsx` |
 | Liga/desliga | `Interruptor` (switch verde do iOS, `bg-positive`) | `src/components/ajustes.tsx` |
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
@@ -139,7 +140,7 @@ Use sempre a palavra da esquerda.
 | Duplicar | Repetir venda |
 | Com anúncio, Sem anúncio | Outros rótulos para o filtro de anúncio |
 | Análises | Insights |
-| Ajustes da loja (na Vitrine) | Configurações da loja |
+| Editar loja (na Vitrine) | Ajustes da loja, Personalizar |
 | Começar grátis | Teste grátis, Cadastre-se |
 
 - Plural por extenso ("1 produto", "2 produtos"), nunca "produto(s)".

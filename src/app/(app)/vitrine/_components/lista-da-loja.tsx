@@ -4,9 +4,11 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { FotoProduto } from "@/components/foto-produto";
 import { BotaoMenu, MenuPopover } from "@/components/menu-popover";
+import { CampoBusca } from "@/components/search-input";
+import { Grupo } from "@/components/ajustes";
 import { SeloEstoque } from "@/components/selo-estoque";
 import { useToast } from "@/components/toaster";
-import { EmptyState, btnPrimary, inputClass } from "@/components/ui";
+import { EmptyState, btnPrimary } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import type { ProdutoComEstoque } from "@/types/domain";
 import { SoInterruptor } from "../campos";
@@ -93,14 +95,7 @@ export function ListaDaLoja({ produtos: iniciais, mostrar }: { produtos: Produto
   return (
     <div id="produtos" className="flex scroll-mt-4 flex-col gap-3">
       <div className="flex gap-2">
-        <input
-          type="search"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar produto na loja"
-          aria-label="Buscar produto na loja"
-          className={`${inputClass} min-w-0 flex-1`}
-        />
+        <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar produto na loja" className="flex-1" />
         <MenuPopover rotulo={atual.rotulo} titulo="Mostrar" alinhar="direita" className="shrink-0">
           {FILTROS.map((f) => (
             <BotaoMenu key={f.valor} onClick={() => setFiltro(f.valor)}>
@@ -123,7 +118,8 @@ export function ListaDaLoja({ produtos: iniciais, mostrar }: { produtos: Produto
           }
         />
       ) : (
-        <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface">
+        <Grupo semPadding>
+        <ul className="divide-y divide-line">
           {visiveis.map((p) => (
             <li key={p.id} className="relative flex items-center gap-3 px-3.5 py-3 transition hover:bg-fill/40 sm:gap-4 sm:px-4">
               <FotoProduto url={p.foto} tamanho="grande" />
@@ -162,6 +158,7 @@ export function ListaDaLoja({ produtos: iniciais, mostrar }: { produtos: Produto
             </li>
           ))}
         </ul>
+        </Grupo>
       )}
     </div>
   );

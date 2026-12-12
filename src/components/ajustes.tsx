@@ -248,3 +248,19 @@ export function ItemEscolha({
     </button>
   );
 }
+
+// Escolha visual em grade (letra, formato do cartão, colunas, parcelas): o botão mostra como fica.
+export function Opcao({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      onClick={onClick}
+      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[14px] text-ink transition active:scale-[0.98] ${
+        ativo ? "border-brand bg-brand/10 font-semibold ring-1 ring-brand" : "border-line hover:bg-fill/60"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}

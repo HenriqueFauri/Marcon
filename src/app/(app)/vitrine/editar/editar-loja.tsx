@@ -26,7 +26,11 @@ import { FONTES_DA_LOJA } from "@/lib/vitrine-fontes";
 import type { Pagina } from "@/lib/vitrine-pagina";
 import { useAction } from "@/components/use-action";
 import { Modal } from "@/components/modal";
-import { Field, PageHeader, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
+import { Opcao } from "@/components/ajustes";
+import { IconTrash } from "@/components/icons";
+import { lerNumero } from "@/lib/numero";
+import { Field, PageHeader, btnIconDanger, btnPrimary, btnSecondary, inputClass } from "@/components/ui";
 import { Grupo, Interruptor, LinhaLink } from "../campos";
 import { EscolhaDeCores } from "../personalizar/escolha-de-cores";
 import { PreviaAoVivo } from "../personalizar/previa-ao-vivo";
@@ -72,21 +76,6 @@ function formulario(campos: Record<string, string | boolean>) {
     if (v !== false) f.set(k, v === true ? "on" : v);
   }
   return f;
-}
-
-function Opcao({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-[14px] text-ink transition active:scale-[0.98] ${
-        ativo ? "border-brand bg-brand/10 font-semibold ring-1 ring-brand" : "border-line hover:bg-fill/60"
-      }`}
-    >
-      {children}
-    </button>
-  );
 }
 
 function Texto({
@@ -146,10 +135,23 @@ export function EditarLoja({
   const [r, setR] = useState(inicial);
   const [previa, setPrevia] = useState(false);
   const [taxas, setTaxas] = useState(false);
+  const [erroDeTaxa, setErroDeTaxa] = useState("");
   const lido = useRef(false);
   const chave = `marcon-loja-rascunho:${inicial.slug}`;
   const mudancas = (Object.keys(r) as (keyof Rascunho)[]).filter((k) => JSON.stringify(r[k]) !== JSON.stringify(salvo[k]));
   const set = <K extends keyof Rascunho>(k: K, v: Rascunho[K]) => setR((atual) => ({ ...atual, [k]: v }));
+
+  const doBanco = JSON.stringify(inicial);
+  const [visto, setVisto] = useState(doBanco);
+  if (visto !== doBanco) {
+    setVisto(doBanco);
+    setSalvo(inicial);
+    setR(
+      Object.fromEntries(
+        (Object.keys(r) as (keyof Rascunho)[]).map((k) => [k, mudancas.includes(k) ? r[k] : inicial[k]]),
+      ) as unknown as Rascunho,
+    );
+  }
 
   // o que ainda não foi publicado fica guardado no aparelho; só volta se a loja não mudou desde então
   useEffect(() => {
@@ -181,13 +183,13 @@ export function EditarLoja({
     const deAparencia = mudancas.filter((k) => !CHAVES_AJUSTES.includes(k) && !CHAVES_PARCELAS.includes(k));
     run(
       async () => {
-        if (deAjustes.length) {
-          const res = await salvarConfiguracao(
-            formulario({ slug: envio.slug, whatsapp: envio.whatsapp, ativa: envio.ativa, entrega: envio.entrega, frete_fixo: envio.freteFixo }),
-          );
-          if (!res.ok) return res;
-          marcar(deAjustes);
-        }
+        const feitas: string[] = [];
+        // se uma parte falha, diz o que já foi ao ar e traz a tela em dia
+        const parou = (erro: string) => {
+          if (!feitas.length) return { ok: false as const, error: erro };
+          router.refresh();
+          return { ok: false as const, error: `${erro} Já publicado: ${feitas.join(" e ")}.` };
+        };
         if (deAparencia.length) {
           const res = await salvarPersonalizacao(
             formulario({
@@ -213,13 +215,29 @@ export function EditarLoja({
               pagina: JSON.stringify(envio.pagina),
             }),
           );
-          if (!res.ok) return res;
+          if (!res.ok) return parou(res.error);
           marcar(deAparencia);
+          feitas.push("aparência");
         }
         if (deParcelas.length) {
           const res = await salvarParcelamento(envio.parcelamento, envio.mostrarParcelamento);
-          if (!res.ok) return res;
+          if (!res.ok) return parou(res.error);
           marcar(deParcelas);
+          feitas.push("parcelamento");
+        }
+        // ajustes por último: é o passo que põe a loja no ar
+        if (deAjustes.length) {
+          const res = await salvarConfiguracao(
+            formulario({
+              slug: envio.slug,
+              whatsapp: envio.whatsapp,
+              ativa: envio.ativa,
+              entrega: envio.entrega,
+              frete_fixo: lerNumero(envio.freteFixo)?.toFixed(2) ?? "",
+            }),
+          );
+          if (!res.ok) return parou(res.error);
+          marcar(deAjustes);
         }
         return { ok: true as const, message: "Loja atualizada." };
       },
@@ -258,9 +276,18 @@ export function EditarLoja({
   const rotuloPublicar = `Publicar ${mudancas.length} ${mudancas.length === 1 ? "mudança" : "mudanças"}`;
 
   function ate(n: number) {
-    const atuais = new Map(r.parcelamento.map((i) => [i.parcelas, i.taxa]));
-    set("parcelamento", Array.from({ length: n }, (_, i) => ({ parcelas: i + 1, taxa: atuais.get(i + 1) ?? 0 })));
+    if (n === maxParcelas) return;
+    const guardadas = new Map([...salvo.parcelamento, ...r.parcelamento].map((i) => [i.parcelas, i.taxa]));
+    const lista = r.parcelamento.filter((i) => i.parcelas <= n);
+    for (let p = (lista.at(-1)?.parcelas ?? 0) + 1; p <= n; p++) lista.push({ parcelas: p, taxa: guardadas.get(p) ?? 0 });
+    set("parcelamento", lista);
+    if (lista.some((i) => !guardadas.has(i.parcelas))) setTaxas(true);
   }
+
+  const publicadas = new Set(salvo.parcelamento.map((i) => i.parcelas));
+  const atuais = new Set(r.parcelamento.map((i) => i.parcelas));
+  const entramSemJuros = r.parcelamento.some((i) => !publicadas.has(i.parcelas) && i.taxa === 0);
+  const perdemTaxa = salvo.parcelamento.some((i) => !atuais.has(i.parcelas) && i.taxa > 0);
 
   const campoDoBotao = (
     <Texto rotulo="Texto do botão" valor={r.bannerBotao} onMudar={(v) => set("bannerBotao", v)} max={BANNER_BOTAO_MAX} exemplo="Ver produtos" />
@@ -300,7 +327,7 @@ export function EditarLoja({
             <button type="button" onClick={() => setPrevia(true)} className={`${btnSecondary} lg:hidden`}>
               Ver prévia
             </button>
-            <button type="button" onClick={publicar} disabled={isPending || mudancas.length === 0} className={`${btnPrimary} disabled:opacity-50`}>
+            <button type="button" onClick={publicar} disabled={isPending || mudancas.length === 0} className={`${btnPrimary} disabled:opacity-50 max-lg:hidden`}>
               {isPending ? "Publicando..." : mudancas.length === 0 ? "Publicado" : rotuloPublicar}
             </button>
           </div>
@@ -445,13 +472,7 @@ export function EditarLoja({
                 </div>
                 {entrega && (
                   <Field label="Frete fixo (opcional)" hint="Vazio = combinar no WhatsApp.">
-                    <input
-                      value={r.freteFixo}
-                      onChange={(e) => set("freteFixo", e.target.value.replace(/[^0-9,]/g, ""))}
-                      inputMode="decimal"
-                      placeholder="A combinar"
-                      className={inputClass}
-                    />
+                    <CampoDinheiro value={r.freteFixo} onChange={(v) => set("freteFixo", v)} placeholder="A combinar" />
                   </Field>
                 )}
               </Grupo>
@@ -466,7 +487,7 @@ export function EditarLoja({
                   ))}
                 </div>
                 {ultima && (
-                  <div className="rounded-2xl bg-fill px-4 py-3">
+                  <div>
                     <p className="text-[13px] text-ink-muted">Um produto de {formatBRL(precoExemplo)} aparece assim</p>
                     <p className="text-[24px] font-bold tracking-tight tabular-nums text-ink">
                       {ultima.parcelas}x de {formatBRL(calcularParcela(precoExemplo, ultima).valorParcela)}
@@ -474,6 +495,8 @@ export function EditarLoja({
                     </p>
                   </div>
                 )}
+                {entramSemJuros && <p className="text-[13px] text-warning">As parcelas novas entram sem juros. Confira as taxas antes de publicar.</p>}
+                {perdemTaxa && <p className="text-[13px] text-warning">Publicar apaga as taxas das parcelas que saíram.</p>}
                 <Interruptor
                   key={`parc-${r.mostrarParcelamento}`}
                   name="mostrar_parcelamento"
@@ -496,15 +519,26 @@ export function EditarLoja({
                           aria-label={`Taxa de ${item.parcelas}x em %`}
                           onBlur={(e) => {
                             const n = Number(e.target.value.replace("%", "").replace(",", ".") || 0);
-                            const taxa = Number.isFinite(n) && n >= 0 && n < 100 ? Math.round(n * 100) / 100 : item.taxa;
+                            const valida = Number.isFinite(n) && n >= 0 && n < 100;
+                            const taxa = valida ? Math.round(n * 100) / 100 : item.taxa;
+                            setErroDeTaxa(valida ? "" : `A taxa de ${item.parcelas}x precisa ficar entre 0% e 99,99%.`);
                             e.target.value = String(taxa).replace(".", ",");
                             set("parcelamento", r.parcelamento.map((i) => (i.parcelas === item.parcelas ? { ...i, taxa } : i)));
                           }}
                           className={`${inputClass} max-w-24 text-right`}
                         />
                         <span className="text-ink-muted">%</span>
+                        <button
+                          type="button"
+                          onClick={() => set("parcelamento", r.parcelamento.filter((i) => i.parcelas !== item.parcelas))}
+                          aria-label={`Remover ${item.parcelas}x`}
+                          className={`${btnIconDanger} ml-auto`}
+                        >
+                          <IconTrash width={16} height={16} />
+                        </button>
                       </label>
                     ))}
+                    {erroDeTaxa && <p className="text-[13px] text-danger">{erroDeTaxa}</p>}
                     <div className="flex gap-4">
                       {maxParcelas < 18 && (
                         <button

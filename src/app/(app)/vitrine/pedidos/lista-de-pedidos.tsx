@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { EmptyState, inputClass } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
+import { CampoBusca } from "@/components/search-input";
+import { Grupo } from "@/components/ajustes";
 import { ItemMenu, MenuPopover } from "@/components/menu-popover";
 import type { PedidoRecebido } from "@/lib/vitrine";
 import { LinhaDoPedido } from "./linha-do-pedido";
@@ -24,14 +26,7 @@ export function ListaDePedidos({ pedidos, filtro, vazio }: { pedidos: PedidoRece
   return (
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
-        <input
-          type="search"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar nome ou código"
-          aria-label="Buscar nome ou código"
-          className={`${inputClass} min-w-0 flex-1`}
-        />
+        <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar nome ou código" className="flex-1" />
         <MenuPopover rotulo={FILTROS.find((f) => f.valor === filtro)?.rotulo} titulo="Mostrar" alinhar="direita" className="shrink-0">
           {FILTROS.map((f) => (
             <ItemMenu key={f.valor} href={`/vitrine/pedidos?status=${f.valor}`} ativo={f.valor === filtro}>
@@ -43,11 +38,11 @@ export function ListaDePedidos({ pedidos, filtro, vazio }: { pedidos: PedidoRece
       {visiveis.length === 0 ? (
         <EmptyState title="Nenhum pedido aqui" description={termo ? `Nada corresponde a “${busca.trim()}”.` : vazio} />
       ) : (
-        <div className="hairline overflow-hidden rounded-3xl bg-surface">
+        <Grupo semPadding>
           {visiveis.map((p) => (
             <LinhaDoPedido key={p.id} pedido={p} />
           ))}
-        </div>
+        </Grupo>
       )}
     </div>
   );
