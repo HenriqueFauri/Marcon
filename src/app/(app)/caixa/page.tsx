@@ -1,23 +1,22 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { LancamentoCaixa } from "@/types/domain";
-import { formatBRL, formatData, hojeISO, nomeDoMes } from "@/lib/format";
+import { formatBRL, formatData, hojeISO, mesValido } from "@/lib/format";
 import { mensagemDeErro } from "@/lib/action";
 import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
 import { paginar } from "@/lib/relatorios";
-import type { OrdemProdutos } from "@/lib/relatorios-dados";
 import { Grupo, LinhaLink } from "@/components/ajustes";
 import { IconPlus } from "@/components/icons";
 import { ErrorMessage, FaixaNumeros, PageHeader, Segmentos, btnPrimary } from "@/components/ui";
 import { FormDatas, PeriodoMenu } from "@/components/seletor-periodo";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
 import { Extrato } from "./extrato";
-import { Analise, carregarAnalise } from "./analise";
 
 export const metadata: Metadata = { title: "Caixa" };
 
-// O Caixa é uma página só: um período, o que entrou e saiu, o que receber e pagar e, embaixo,
-// Extrato (lançamentos) ou Análise (o antigo Relatórios). Tudo vem da URL.
+// O Caixa é só dinheiro: um período, o que entrou e saiu, o que receber e pagar e o extrato.
+// A análise do negócio fica em /relatorios. Tudo vem da URL.
 
 // a lista mostra os mais recentes; os totais vêm do banco (resumo_caixa) e valem para o período todo
 const LIMITE_LISTA = 300;
@@ -25,10 +24,13 @@ const LIMITE_LISTA = 300;
 export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
   const sp = await searchParams;
   const texto = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+  // link antigo da aba Análise
+  if (sp.aba === "analise") {
+    const mes = mesValido(texto(sp.mes));
+    redirect(mes ? `/relatorios?mes=${mes}` : "/relatorios");
+  }
   let periodo = resolverPeriodo({ mes: texto(sp.mes), meses: texto(sp.meses), todo: texto(sp.todo), de: texto(sp.de), ate: texto(sp.ate) });
-  const aba = sp.aba === "analise" ? "analise" : "extrato";
   const tipo = sp.tipo === "entrada" || sp.tipo === "saida" ? sp.tipo : undefined;
-  const ordem: OrdemProdutos = sp.ordem === "vendidos" ? "vendidos" : "lucro";
   const hoje = hojeISO();
 
   const supabase = await createClient();
@@ -57,7 +59,7 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
       return { lancamentos: (data ?? []) as LancamentoCaixa[], total: count ?? data?.length ?? 0 };
     };
 
-    const [resumo, categorias, parcelas, contas, lista, analise] = await Promise.all([
+    const [resumo, categorias, parcelas, contas, lista] = await Promise.all([
       // entradas e saídas somadas no banco (o PostgREST corta em 1000 linhas)
       supabase.rpc("resumo_caixa", { p_inicio: inicio, p_fim_exclusivo: fimExclusivo }),
       // categorias já usadas, para sugerir no lançamento
@@ -68,12 +70,11 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
       paginar<{ valor: number; vencimento: string }>((de, ate) =>
         supabase.from("contas_a_pagar").select("valor, vencimento").eq("status", "aberta").order("vencimento").order("id").range(de, ate),
       ),
-      aba === "extrato" ? extrato() : null,
-      aba === "analise" ? carregarAnalise(supabase, inicio, fimExclusivo, ordem) : null,
+      extrato(),
     ]);
     const erro = resumo.error ?? categorias.error;
     if (erro) throw erro;
-    dados = { resumo: resumo.data as { entradas: number; saidas: number }, categorias: categorias.data ?? [], parcelas, contas, lista, analise };
+    dados = { resumo: resumo.data as { entradas: number; saidas: number }, categorias: categorias.data ?? [], parcelas, contas, lista };
   } catch (e) {
     return (
       <div>
@@ -83,13 +84,13 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
     );
   }
 
-  const { resumo, parcelas, contas, lista, analise } = dados;
+  const { resumo, parcelas, contas, lista } = dados;
   const categorias = Array.from(new Set(dados.categorias.map((c) => c.categoria as string)));
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + Number(i.valor), 0);
   const atrasadas = (l: { vencimento: string }[]) => l.filter((i) => i.vencimento < hoje).length;
 
-  // endereço mantendo o período e a aba; troca só o que vier em `extra`
-  const params = { aba: aba === "analise" ? "analise" : undefined, tipo, ordem: ordem === "vendidos" ? "vendidos" : undefined };
+  // endereço mantendo o período; troca só o que vier em `extra`
+  const params = { tipo };
   const href = (extra: Partial<typeof params>) => {
     const qs = new URLSearchParams(paramsDoPeriodo(periodo));
     for (const [k, v] of Object.entries({ ...params, ...extra })) if (v) qs.set(k, v);
@@ -156,37 +157,16 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
 
         <div className="flex flex-col gap-3">
           <Segmentos
-            rotulo="Seções do caixa"
-            substituir={false}
+            rotulo="Tipo de lançamento"
             className="sm:w-80"
             itens={[
-              { href: href({ aba: undefined }), label: "Extrato", ativo: aba === "extrato" },
-              { href: href({ aba: "analise" }), label: "Análise", ativo: aba === "analise" },
+              { href: href({ tipo: undefined }), label: "Tudo", ativo: !tipo },
+              { href: href({ tipo: "entrada" }), label: "Entradas", ativo: tipo === "entrada" },
+              { href: href({ tipo: "saida" }), label: "Saídas", ativo: tipo === "saida" },
             ]}
           />
-          {aba === "extrato" && (
-            <Segmentos
-              rotulo="Tipo de lançamento"
-              className="sm:w-80"
-              itens={[
-                { href: href({ tipo: undefined }), label: "Tudo", ativo: !tipo },
-                { href: href({ tipo: "entrada" }), label: "Entradas", ativo: tipo === "entrada" },
-                { href: href({ tipo: "saida" }), label: "Saídas", ativo: tipo === "saida" },
-              ]}
-            />
-          )}
+          <Extrato lancamentos={lista.lancamentos} total={lista.total} hoje={hoje} categorias={categorias} />
         </div>
-
-        {lista && <Extrato lancamentos={lista.lancamentos} total={lista.total} hoje={hoje} categorias={categorias} />}
-        {analise && (
-          <Analise
-            dados={analise}
-            titulo={periodo.modo === "mes" ? `A conta de ${nomeDoMes(periodo.mes).split(" ")[0].toLowerCase()}` : "A conta do período"}
-            ordem={ordem}
-            hrefOrdem={(o) => href({ ordem: o === "vendidos" ? "vendidos" : undefined })}
-            pdf={periodo.modo === "mes" ? `/relatorios/fechamento/pdf?mes=${periodo.mes}` : null}
-          />
-        )}
       </div>
     </div>
   );

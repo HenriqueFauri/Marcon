@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deslocarMes, intervaloDoMes, somarDias } from "@/lib/format";
+import { deslocarMes, formatBRL, hojeISO, intervaloDoMes, nomeDoMes, somarDias } from "@/lib/format";
 import { serieEvolucao, totaisDeVendas, vendasConcluidas, type PontoEvolucao, type TotaisVendas } from "@/lib/relatorios";
 import {
   aPagarNoPeriodo,
@@ -51,6 +51,32 @@ async function resumoDoMes(supabase: SupabaseClient, mes: string, comProdutos: b
     dias: serieEvolucao(vendas, inicio, somarDias(fimExclusivo, -1)).pontos,
     maisLucrativos: ordenarProdutos(produtos, "lucro").slice(0, 5),
   };
+}
+
+// Sobrou de um período: a mesma conta, sem o resto do fechamento.
+async function sobrouEntre(supabase: SupabaseClient, inicio: string, fimExclusivo: string) {
+  const [vendas, caixa] = await Promise.all([vendasConcluidas(supabase, inicio, fimExclusivo), caixaDoPeriodo(supabase, inicio, fimExclusivo)]);
+  return { sobrou: totaisDeVendas(vendas).lucro - caixa.despesas, temMovimento: vendas.length > 0 || caixa.saidas > 0 };
+}
+
+export const sobrouDoMes = (supabase: SupabaseClient, mes: string) => {
+  const { inicio, fimExclusivo } = intervaloDoMes(mes);
+  return sobrouEntre(supabase, inicio, fimExclusivo);
+};
+
+// Compara com o mês anterior. No mês em andamento, só o mesmo trecho dele (dias 1 a hoje).
+export async function comparacaoComMesAnterior(supabase: SupabaseClient, mes: string, sobrou: number, hoje: string = hojeISO()) {
+  const anterior = deslocarMes(mes, -1);
+  const { inicio, fimExclusivo } = intervaloDoMes(anterior);
+  const andamento = mes === hoje.slice(0, 7);
+  const trecho = somarDias(inicio, Number(hoje.slice(8, 10)));
+  const antes = await sobrouEntre(supabase, inicio, andamento && trecho < fimExclusivo ? trecho : fimExclusivo);
+  if (!antes.temMovimento) return undefined;
+  const nome = nomeDoMes(anterior).split(" ")[0].toLowerCase() + (andamento ? ` até o dia ${Number(hoje.slice(8, 10))}` : "");
+  // com prejuízo ou base zero a porcentagem engana: mostra o valor de antes
+  if (antes.sobrou <= 0 || sobrou < 0) return `${antes.sobrou < 0 ? "Faltou" : "Sobrou"} ${formatBRL(Math.abs(antes.sobrou))} em ${nome}`;
+  const pct = Math.round(((sobrou - antes.sobrou) / antes.sobrou) * 100);
+  return pct === 0 ? `Igual a ${nome}` : `${Math.abs(pct)}% ${pct > 0 ? "acima" : "abaixo"} de ${nome}`;
 }
 
 export interface ProximoMes {
