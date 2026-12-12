@@ -59,11 +59,6 @@ async function sobrouEntre(supabase: SupabaseClient, inicio: string, fimExclusiv
   return { sobrou: totaisDeVendas(vendas).lucro - caixa.despesas, temMovimento: vendas.length > 0 || caixa.despesas > 0 };
 }
 
-export const sobrouDoMes = (supabase: SupabaseClient, mes: string) => {
-  const { inicio, fimExclusivo } = intervaloDoMes(mes);
-  return sobrouEntre(supabase, inicio, fimExclusivo);
-};
-
 // Compara com o mês anterior. No mês em andamento, só o mesmo trecho dele (dias 1 a hoje).
 export async function comparacaoComMesAnterior(supabase: SupabaseClient, mes: string, sobrou: number, hoje: string = hojeISO()) {
   const anterior = deslocarMes(mes, -1);

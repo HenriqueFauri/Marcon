@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { LancamentoCaixa } from "@/types/domain";
 import { formatBRL, formatData, hojeISO } from "@/lib/format";
 import { mensagemDeErro } from "@/lib/action";
 import { comecarNaPrimeira, paramsDoPeriodo, resolverPeriodo } from "@/lib/periodo";
@@ -11,7 +10,7 @@ import { IconPlus } from "@/components/icons";
 import { ErrorMessage, FaixaNumeros, PageHeader, Segmentos, btnPrimary } from "@/components/ui";
 import { FormDatas, PeriodoMenu } from "@/components/seletor-periodo";
 import { LancamentoForm } from "../fluxo-de-caixa/novo-lancamento-form";
-import { Extrato } from "./extrato";
+import { Extrato, type LancamentoDoExtrato } from "./extrato";
 
 export const metadata: Metadata = { title: "Caixa" };
 
@@ -53,7 +52,8 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
     const extrato = async () => {
       let query = supabase
         .from("lancamentos_caixa")
-        .select("*", { count: "exact" })
+        // a venda vem junto para a linha dizer o que foi vendido e para quem
+        .select("*, vendas(cliente_nome, venda_itens(produto_nome))", { count: "exact" })
         .gte("data", inicio)
         .lt("data", fimExclusivo)
         .order("data", { ascending: false })
@@ -62,7 +62,7 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
       if (tipo) query = query.eq("tipo", tipo);
       const { data, error, count } = await query;
       if (error) throw error;
-      return { lancamentos: (data ?? []) as LancamentoCaixa[], total: count ?? data?.length ?? 0 };
+      return { lancamentos: (data ?? []) as unknown as LancamentoDoExtrato[], total: count ?? data?.length ?? 0 };
     };
 
     const [resumo, categorias, parcelas, contas, lista] = await Promise.all([
@@ -136,9 +136,11 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
         }
       />
 
-      <div className="flex flex-col gap-7">
+      {/* no computador, o resumo fica parado à esquerda e o extrato corre à direita */}
+      <div className="flex flex-col gap-7 xl:grid xl:grid-cols-[360px_minmax(0,1fr)] xl:items-start">
+       <div className="flex flex-col gap-7 xl:sticky xl:top-6">
         <div className="flex flex-col gap-3">
-          <div className="sm:w-72">
+          <div className="sm:w-72 xl:w-full">
             <PeriodoMenu periodo={periodo} basePath="/caixa" params={params} />
           </div>
           {periodo.modo === "intervalo" && <FormDatas basePath="/caixa" de={periodo.de} ate={periodo.ate} params={params} />}
@@ -160,6 +162,7 @@ export default async function CaixaPage({ searchParams }: PageProps<"/caixa">) {
           <LinhaLink href="/contas-a-receber" rotulo={linhaConta("A receber", parcelas.length, "parcela", "parcelas", atrasadas(parcelas))} detalhe={formatBRL(soma(parcelas))} />
           <LinhaLink href="/contas-a-pagar" rotulo={linhaConta("A pagar", contas.length, "conta", "contas", atrasadas(contas))} detalhe={formatBRL(soma(contas))} />
         </Grupo>
+       </div>
 
         <div className="flex flex-col gap-3">
           <Segmentos
