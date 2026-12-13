@@ -64,50 +64,48 @@ export default async function ConfiguracoesPage() {
   const avisos = GRUPOS.length - lerPreferencias(meta).desativados.length;
 
   return (
+    // mesma largura das telas de cada ajuste, para nada esticar no monitor grande
     <div className="mx-auto max-w-4xl">
       <BuscaAjustes>
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-6">
-            <Grupo titulo="Loja" semPadding>
-              <Link href="/configuracoes/loja" className={`flex items-center gap-3 p-4 transition hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
-                <Logo nome={negocio} url={logo?.signedUrl ?? null} className="h-14 w-14 rounded-2xl text-[19px]" />
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate text-[17px] font-semibold text-ink">{negocio}</b>
-                  <span className="block truncate text-[13px] text-ink-muted">
-                    {faltam === 0 ? "Recibo completo" : faltam === 1 ? "Falta 1 dado no recibo" : `Faltam ${faltam} dados no recibo`}
-                  </span>
+        {/* uma coluna só: mesma largura, lida de cima para baixo */}
+        <div className="flex flex-col gap-6">
+          <Grupo titulo="Loja" semPadding>
+            <Link href="/configuracoes/loja" className={`flex items-center gap-3 p-4 transition hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
+              <Logo nome={negocio} url={logo?.signedUrl ?? null} className="h-14 w-14 rounded-2xl text-[19px]" />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-[17px] font-semibold text-ink">{negocio}</b>
+                <span className="block truncate text-[13px] text-ink-muted">
+                  {faltam === 0 ? "Recibo completo" : faltam === 1 ? "Falta 1 dado no recibo" : `Faltam ${faltam} dados no recibo`}
                 </span>
-                <SetaLink />
-              </Link>
-              <div className="border-t border-line">
-                <LinhaLink href={vitrineNoAr ? `/loja/${vitrine.slug}` : "/vitrine"} rotulo="Ver vitrine" />
+              </span>
+              <SetaLink />
+            </Link>
+            <div className="border-t border-line">
+              <LinhaLink href={vitrineNoAr ? `/loja/${vitrine.slug}` : "/vitrine"} rotulo="Ver vitrine" />
+            </div>
+          </Grupo>
+
+          <Grupo titulo="Vendas" semPadding>
+            <LinhaLink href="/configuracoes/pagamentos" rotulo="Formas de pagamento" detalhe={primeiraForma} />
+            <LinhaLink href="/configuracoes/canais" rotulo="Canais de venda" detalhe={canal} />
+            <LinhaLink href="/configuracoes/avisos" rotulo="Avisos" detalhe={avisos === 1 ? "1 ligado" : `${avisos} ligados`} />
+          </Grupo>
+
+          <CartaoConta nome={nome} email={user.email ?? ""} />
+
+          <Grupo titulo="Seus dados" semPadding>
+            <LinhaLink href="/importar" rotulo="Importar" detalhe="Planilha ou PDF" />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
+              <p className="text-[17px] text-ink">Baixar planilhas</p>
+              <div className="flex flex-wrap gap-2">
+                {BAIXAR.map((b) => (
+                  <a key={b.href} href={b.href} target="_blank" rel="noopener noreferrer" className={btnSmallNeutro}>
+                    {b.rotulo}
+                  </a>
+                ))}
               </div>
-            </Grupo>
-
-            <Grupo titulo="Vendas" semPadding>
-              <LinhaLink href="/configuracoes/pagamentos" rotulo="Formas de pagamento" detalhe={primeiraForma} />
-              <LinhaLink href="/configuracoes/canais" rotulo="Canais de venda" detalhe={canal} />
-              <LinhaLink href="/configuracoes/avisos" rotulo="Avisos" detalhe={avisos === 1 ? "1 ligado" : `${avisos} ligados`} />
-            </Grupo>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-6">
-            <CartaoConta nome={nome} email={user.email ?? ""} />
-
-            <Grupo titulo="Seus dados" semPadding>
-              <LinhaLink href="/importar" rotulo="Importar" detalhe="Planilha ou PDF" />
-              <div className="border-t border-line px-4 py-3">
-                <p className="mb-2 text-[17px] text-ink">Baixar planilhas</p>
-                <div className="flex flex-wrap gap-2">
-                  {BAIXAR.map((b) => (
-                    <a key={b.href} href={b.href} target="_blank" rel="noopener noreferrer" className={btnSmallNeutro}>
-                      {b.rotulo}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </Grupo>
-          </div>
+            </div>
+          </Grupo>
         </div>
       </BuscaAjustes>
     </div>
