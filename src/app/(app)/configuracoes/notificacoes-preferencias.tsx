@@ -57,7 +57,7 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
       <input type="hidden" name="dados" value={JSON.stringify({ venda, cobranca })} />
 
       <div className="lg:col-span-7">
-      <Grupo titulo="O que receber" semPadding rodape="Os avisos mudam de frase a cada vez, é surpresa.">
+      <Grupo titulo="O que receber" semPadding rodape="As notificações mudam de frase a cada vez, é surpresa.">
         {GRUPOS.map((g) => (
           <Linha
             key={g.id}
@@ -108,7 +108,7 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
           disabled={isPending || alterado}
           onClick={() => run(() => enviarNotificacaoTeste())}
           className={`${btnSecondary} w-full sm:w-auto`}
-          title={alterado ? "Salve antes de testar" : "Manda um aviso de exemplo para este aparelho"}
+          title={alterado ? "Salve antes de testar" : "Manda uma notificação de exemplo para este aparelho"}
         >
           Enviar um teste
         </button>
