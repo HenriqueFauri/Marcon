@@ -3,27 +3,50 @@
 import { useState } from "react";
 import { Grupo, LinhaLink } from "@/components/ajustes";
 import { Modal } from "@/components/modal";
+import { SetaLink } from "@/components/seta-link";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Logo } from "./cartoes";
 import { PerfilForm } from "./perfil-form";
 
-export function CartaoConta({ nome, email }: { nome: string; email: string }) {
+// loja e conta num bloco só: quem é (loja e email) em cima e os ajustes dos dois embaixo
+export function CartaoConta({
+  nome,
+  email,
+  negocio,
+  logoUrl,
+  recibo,
+  vitrineHref,
+}: {
+  nome: string;
+  email: string;
+  negocio: string;
+  logoUrl: string | null;
+  recibo: string;
+  vitrineHref: string;
+}) {
   const [aberto, setAberto] = useState(false);
 
   return (
-    <Grupo titulo="Conta" semPadding>
-      <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-fill/60">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-on-brand">
-          {(nome || email).slice(0, 1).toUpperCase()}
-        </span>
+    <Grupo semPadding>
+      <div className="flex items-center gap-3 p-4">
+        <Logo nome={negocio} url={logoUrl} className="h-14 w-14 rounded-2xl text-[19px]" />
         <span className="min-w-0 flex-1">
-          <b className="block truncate text-[17px] font-semibold text-ink">{nome || "Seu perfil"}</b>
+          <b className="block truncate text-[17px] font-semibold text-ink">{negocio}</b>
           <span className="block truncate text-[13px] text-ink-muted">{email}</span>
         </span>
-        <span aria-hidden="true" className="text-lg text-ink-faint">›</span>
-      </button>
+      </div>
       <div className="border-t border-line">
-        <LinhaLink href="/redefinir-senha" rotulo="Trocar senha" />
+        <LinhaLink href="/configuracoes/loja" rotulo="Dados da loja" detalhe={recibo} />
+        <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left text-[17px] text-ink transition hover:bg-fill/60 active:bg-fill">
+          <span className="min-w-0 flex-1 truncate">Seu perfil</span>
+          {nome && <span className="max-w-[45%] truncate text-ink-muted">{nome}</span>}
+          <SetaLink />
+        </button>
+        <div className="border-t border-line">
+          <LinhaLink href={vitrineHref} rotulo="Ver vitrine" />
+          <LinhaLink href="/redefinir-senha" rotulo="Trocar senha" />
+        </div>
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
         <span className="text-[17px] text-ink">Aparência</span>
