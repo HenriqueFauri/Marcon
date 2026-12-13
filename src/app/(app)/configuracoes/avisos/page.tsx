@@ -5,7 +5,7 @@ import { lerPreferencias } from "@/lib/notificacoes";
 import { NotificacoesConfig } from "../notificacoes-config";
 import { NotificacoesPreferencias } from "../notificacoes-preferencias";
 
-export const metadata: Metadata = { title: "Avisos" };
+export const metadata: Metadata = { title: "Notificações" };
 
 export default async function AvisosPage() {
   const supabase = await createClient();
@@ -15,7 +15,7 @@ export default async function AvisosPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Avisos" back={{ href: "/configuracoes", label: "Configurações" }} />
+      <PageHeader title="Notificações" back={{ href: "/configuracoes", label: "Configurações" }} />
       <div className="flex flex-col gap-7">
         <NotificacoesConfig />
         <NotificacoesPreferencias atual={lerPreferencias(user?.user_metadata)} />
