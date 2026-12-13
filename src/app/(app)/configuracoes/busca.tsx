@@ -11,8 +11,6 @@ const INDICE = [
   { rotulo: "Formas de pagamento", href: "/configuracoes/pagamentos", termos: "pix cartão dinheiro ordem" },
   { rotulo: "Canais de venda", href: "/configuracoes/canais", termos: "marketplace whatsapp olx instagram padrão" },
   { rotulo: "Avisos no celular", href: "/configuracoes/avisos", termos: "notificações push lembrete resumo" },
-  { rotulo: "Plano e assinatura", href: "/assinatura", termos: "pagar mensal anual cancelar teste" },
-  { rotulo: "Indique e ganhe", href: "/indique", termos: "link saque comissão" },
   { rotulo: "Trocar senha", href: "/redefinir-senha", termos: "conta segurança" },
   { rotulo: "Trazer produtos e vendas", href: "/importar", termos: "importar planilha pdf" },
   { rotulo: "Baixar produtos", href: "/api/exportar/produtos", termos: "exportar csv planilha excel" },

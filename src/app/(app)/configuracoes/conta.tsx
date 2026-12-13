@@ -11,7 +11,7 @@ export function CartaoConta({ nome, email }: { nome: string; email: string }) {
   const [aberto, setAberto] = useState(false);
 
   return (
-    <Grupo semPadding className="min-w-0 lg:col-span-4 [&>div]:h-full">
+    <Grupo titulo="Conta" semPadding>
       <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-fill/60">
         <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-on-brand">
           {(nome || email).slice(0, 1).toUpperCase()}
