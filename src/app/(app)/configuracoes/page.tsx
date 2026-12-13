@@ -78,7 +78,7 @@ export default async function ConfiguracoesPage() {
           <Grupo titulo="Vendas" semPadding>
             <LinhaLink href="/configuracoes/pagamentos" rotulo="Pagamentos" detalhe={primeiraForma} />
             <LinhaLink href="/configuracoes/canais" rotulo="Canais de venda" detalhe={canal} />
-            <LinhaLink href="/configuracoes/avisos" rotulo="Notificações" detalhe={avisos === 1 ? "1 ligado" : `${avisos} ligados`} />
+            <LinhaLink href="/configuracoes/avisos" rotulo="Notificações" detalhe={avisos === 1 ? "1 ligada" : `${avisos} ligadas`} />
           </Grupo>
 
           <Grupo titulo="Seus dados" semPadding>
