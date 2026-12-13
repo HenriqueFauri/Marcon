@@ -64,7 +64,8 @@ export default async function ConfiguracoesPage() {
   const avisos = GRUPOS.length - lerPreferencias(meta).desativados.length;
 
   return (
-    <div>
+    // mesma largura das telas de cada ajuste, para nada esticar no monitor grande
+    <div className="mx-auto max-w-4xl">
       <BuscaAjustes>
         {/* uma coluna só: mesma largura, lida de cima para baixo */}
         <div className="flex flex-col gap-6">
