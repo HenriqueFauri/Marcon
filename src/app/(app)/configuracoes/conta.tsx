@@ -5,7 +5,7 @@ import { Grupo, LinhaLink } from "@/components/ajustes";
 import { Modal } from "@/components/modal";
 import { SetaLink } from "@/components/seta-link";
 import { SignOutButton } from "@/components/sign-out-button";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { IconShield, IconStore, IconUsers } from "@/components/icons";
 import { Logo } from "./cartoes";
 import { PerfilForm } from "./perfil-form";
 
@@ -16,14 +16,12 @@ export function CartaoConta({
   negocio,
   logoUrl,
   recibo,
-  vitrineHref,
 }: {
   nome: string;
   email: string;
   negocio: string;
   logoUrl: string | null;
   recibo: string;
-  vitrineHref: string;
 }) {
   const [aberto, setAberto] = useState(false);
 
@@ -37,21 +35,17 @@ export function CartaoConta({
         </span>
       </div>
       <div className="border-t border-line">
-        <LinhaLink href="/configuracoes/loja" rotulo="Dados da loja" detalhe={recibo} />
+        <LinhaLink href="/configuracoes/loja" icone={<IconStore width={17} height={17} />} tom="bg-brand text-on-brand" rotulo="Dados da loja" detalhe={recibo} />
         <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left text-[17px] text-ink transition hover:bg-fill/60 active:bg-fill">
+          <span aria-hidden="true" className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg bg-fill-strong text-ink">
+            <IconUsers width={17} height={17} />
+          </span>
           <span className="min-w-0 flex-1 truncate">Seu perfil</span>
           {nome && <span className="max-w-[45%] truncate text-ink-muted">{nome}</span>}
           <SetaLink />
         </button>
         <div className="border-t border-line">
-          <LinhaLink href={vitrineHref} rotulo="Ver vitrine" />
-          <LinhaLink href="/redefinir-senha" rotulo="Trocar senha" />
-        </div>
-      </div>
-      <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-        <span className="text-[17px] text-ink">Aparência</span>
-        <div className="w-44">
-          <ThemeToggle />
+          <LinhaLink href="/redefinir-senha" icone={<IconShield width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Trocar senha" />
         </div>
       </div>
       <div className="border-t border-line">
