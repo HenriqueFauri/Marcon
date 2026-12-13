@@ -344,3 +344,11 @@ export const IconBell = (p: P) => (
     <path d="M10.3 21a2 2 0 0 0 3.4 0" />
   </Icon>
 );
+
+export const IconKey = (p: P) => (
+  <Icon {...p}>
+    <circle cx="7.5" cy="15.5" r="4.5" />
+    <path d="M10.7 12.3 20 3" />
+    <path d="m16 7 3 3" />
+  </Icon>
+);
