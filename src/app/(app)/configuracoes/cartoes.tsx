@@ -1,55 +1,14 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { classeDaParte } from "@/components/graficos/cartao";
-import { SetaLink, linkPendente } from "@/components/seta-link";
 import { formatBRL } from "@/lib/format";
 import type { ItemComTotal } from "./dados";
 
-// Cartões do painel de Configurações e das telas dele: o mesmo desenho dos cartões do Início.
+// Peças das telas de Configurações: gráficos, logo e o exemplo de aviso.
 
 export const vendasEmTexto = (n: number) => (n === 1 ? "1 venda" : `${n} vendas`);
 
 export function iniciais(nome: string) {
   const partes = nome.trim().split(/\s+/).slice(0, 2);
   return partes.map((p) => p[0] ?? "").join("").toUpperCase() || "M";
-}
-
-const BASE = "relative min-w-0 rounded-3xl p-[18px]";
-export const classeCartao = (vivo = false) => `${BASE} ${vivo ? "cartao-vivo" : "hairline bg-surface"}`;
-
-export function TituloCartao({ children, extra }: { children: ReactNode; extra?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="text-[15px] font-semibold text-ink">{children}</h2>
-      {extra}
-    </div>
-  );
-}
-
-// cartão inteiro clicável: não pode ter botão nem link dentro
-export function CartaoLink({ href, titulo, extra, vivo, className = "", children }: {
-  href: string;
-  titulo: string;
-  extra?: ReactNode;
-  vivo?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link href={href} className={`${classeCartao(vivo)} flex flex-col gap-3 transition hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 ${linkPendente} ${className}`}>
-      <TituloCartao
-        extra={
-          <span className="flex items-center gap-2">
-            {extra}
-            <SetaLink />
-          </span>
-        }
-      >
-        {titulo}
-      </TituloCartao>
-      {children}
-    </Link>
-  );
 }
 
 export function Logo({ nome, url, className }: { nome: string; url: string | null; className: string }) {
@@ -60,24 +19,6 @@ export function Logo({ nome, url, className }: { nome: string; url: string | nul
     <span aria-hidden="true" className={`flex shrink-0 items-center justify-center bg-ink font-bold text-canvas ${className}`}>
       {iniciais(nome)}
     </span>
-  );
-}
-
-// meio arco, como a margem do Início
-export function Arco({ feito, total }: { feito: number; total: number }) {
-  const fracao = total ? feito / total : 0;
-  return (
-    <div className="relative w-[150px]">
-      <svg viewBox="0 0 120 68" className="block w-full" aria-hidden="true">
-        <path d="M10 62a50 50 0 0 1 100 0" fill="none" className="parte-5-traco" strokeWidth="11" strokeLinecap="round" />
-        {fracao > 0 && (
-          <path d="M10 62a50 50 0 0 1 100 0" fill="none" className="parte-1-traco" strokeWidth="11" strokeLinecap="round" strokeDasharray={`${157 * fracao} 200`} />
-        )}
-      </svg>
-      <p className="-mt-8 text-center text-[28px] font-bold tracking-tight text-ink tabular-nums">
-        {feito} de {total}
-      </p>
-    </div>
   );
 }
 

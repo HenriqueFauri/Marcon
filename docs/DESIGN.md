@@ -51,7 +51,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Erro de formulário | `ErrorMessage` | `src/components/ui.tsx` |
 | Cartão com título | `Card` (ou `Grupo` com `titulo`) | `src/components/ui.tsx`, `src/components/ajustes.tsx` |
 | Números do Início (vendas, vendas por dia, lucro) | `CartaoVendas` (curva macia com Dia, Semana e Mês), `VendasPorDia` (cápsulas dos últimos 14 dias) e `CartaoLucro` (meio arco da margem). Estilo em `.cartao-vivo` e `vivo-*`, só com tokens | `src/app/(app)/painel-periodo.tsx`, `src/app/globals.css` |
-| Painel de Configurações (cartões com o resumo de cada assunto) | `CartaoLink`, `classeCartao`, `Rosca`, `Barras`, `Arco` | `src/app/(app)/configuracoes/cartoes.tsx` |
+| Configurações (listas por assunto, sem resumo em gráfico na entrada) | `Grupo`, `LinhaLink`; gráficos só dentro de cada ajuste (`Rosca`, `Barras`) | `src/app/(app)/configuracoes/page.tsx`, `cartoes.tsx` |
 | Voltar para a lista numa tela de item | `LinkVoltar` (o `PageHeader` já usa) | `src/components/ui.tsx` |
 | Três números lado a lado de um mesmo item | `TresNumeros` (rótulo, valor, dica) | `src/components/ui.tsx` |
 | Marcar um ou mais itens curtos (estado, entrega) | `Chip` dentro de um `flex flex-wrap` (nunca rolagem lateral) | `src/components/ajustes.tsx` |
