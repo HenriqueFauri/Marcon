@@ -33,14 +33,9 @@ export function BuscaAjustes({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <PageHeader
-        title="Configurações"
-        action={
-          <div className="w-[calc(100vw-2rem)] sm:w-64">
-            <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar ajuste" />
-          </div>
-        }
-      />
+      {/* busca embaixo do título, como em Produtos, na mesma largura das listas */}
+      <PageHeader title="Configurações" />
+      <CampoBusca valor={busca} onMudar={setBusca} placeholder="Buscar ajuste" className="mb-6" />
       {!alvo ? (
         children
       ) : achados.length ? (
