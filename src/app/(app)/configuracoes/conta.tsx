@@ -5,7 +5,7 @@ import { Grupo, LinhaLink } from "@/components/ajustes";
 import { Modal } from "@/components/modal";
 import { SetaLink } from "@/components/seta-link";
 import { SignOutButton } from "@/components/sign-out-button";
-import { IconShield, IconStore, IconUsers } from "@/components/icons";
+import { IconKey, IconStore, IconUsers } from "@/components/icons";
 import { Logo } from "./cartoes";
 import { PerfilForm } from "./perfil-form";
 
@@ -45,7 +45,7 @@ export function CartaoConta({
           <SetaLink />
         </button>
         <div className="border-t border-line">
-          <LinhaLink href="/redefinir-senha" icone={<IconShield width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Trocar senha" />
+          <LinhaLink href="/redefinir-senha" icone={<IconKey width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Trocar senha" />
         </div>
       </div>
       <div className="border-t border-line">
