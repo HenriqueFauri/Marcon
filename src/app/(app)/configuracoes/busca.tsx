@@ -20,7 +20,7 @@ const INDICE = [
   { rotulo: "Baixar clientes", href: "/api/exportar/clientes", termos: "exportar csv planilha excel" },
   { rotulo: "Baixar caixa", href: "/api/exportar/caixa", termos: "exportar csv planilha excel" },
   // ficam no cartão da conta: tocar limpa a busca e mostra os cartões
-  { rotulo: "Seu perfil, aparência e sair", href: "", termos: "nome conta tema claro escuro logout" },
+  { rotulo: "Seu perfil e sair", href: "", termos: "nome conta logout" },
 ];
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
