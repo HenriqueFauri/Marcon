@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CanalVenda, Cliente, FormaPagamento } from "@/types/domain";
 import { formatBRL, formatData } from "@/lib/format";
-import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda-rapida";
+import { CANAIS_SUGERIDOS, FORMAS_SUGERIDAS, mascaraDinheiro, somarMeses, sugestoesExtras } from "@/lib/venda";
 import { useAction } from "@/components/use-action";
 import { Field, btnGhost, btnPrimary, inputClass, valorLinha } from "@/components/ui";
 import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
