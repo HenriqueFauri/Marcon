@@ -23,6 +23,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Número de destaque | `StatCard` (a dica quebra em 2 linhas, não corta) | `src/components/ui.tsx` |
 | Filtro que muda a URL | `Segmentos` (controle segmentado que divide a largura) | `src/components/ui.tsx` |
 | Escolha dentro de formulário ou troca de aba sem URL | `Segmentado` | `src/components/ajustes.tsx` |
+| Escolha visual em grade (formato, letra, parcelas) | `Opcao` | `src/components/ajustes.tsx` |
 | Grupo de campos ou lista | `Grupo` (título pequeno em cima, rodapé opcional) | `src/components/ajustes.tsx` |
 | Liga/desliga | `Interruptor` (switch verde do iOS, `bg-positive`) | `src/components/ajustes.tsx` |
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
@@ -136,7 +137,7 @@ Use sempre a palavra da esquerda.
 | Duplicar | Repetir venda |
 | Com anúncio, Sem anúncio | Outros rótulos para o filtro de anúncio |
 | Análises | Insights |
-| Ajustes da loja (na Vitrine) | Configurações da loja |
+| Editar loja (na Vitrine) | Ajustes da loja, Personalizar |
 | Começar grátis | Teste grátis, Cadastre-se |
 
 - Plural por extenso ("1 produto", "2 produtos"), nunca "produto(s)".
@@ -147,7 +148,7 @@ Use sempre a palavra da esquerda.
 - **Filtros e abas:** controle segmentado que divide a largura. Nunca uma fileira de chips com `overflow-x-auto`: corta no celular ("Todo" e "Inativo" cortados foram o motivo desta regra). Rótulos curtos que caibam ("Zerados", não "Sem estoque", com 4 opções).
 - **Tabelas:** só em tela larga. No celular, lista agrupada: nome em `text-[17px]`, detalhe em `text-[13px] text-ink-muted`, valor à direita, `›` no fim. Padrão: lista `sm:hidden` + tabela dentro de `hidden sm:block` (Vendas, Produtos), ou cabeçalho `hidden sm:table-header-group` (Clientes).
 - **Tela grande:** a caixa do app tem `max-w-6xl` e, a partir de `2xl`, `max-w-[100rem]` (1600 px), centralizada; nunca `max-w-none`. Formulário e detalhe mantêm o limite próprio (`max-w-2xl` a `4xl`). Em `2xl`, grades de cartões ganham colunas (`2xl:grid-cols-*`) e tabelas fixam a largura das colunas de número, data, selo e ação (`2xl:w-*` no `th`), deixando a coluna de nome absorver a sobra. Ajuste de tela grande sempre com prefixo `2xl:`, para não mexer em celular nem em 1280 px.
-- **Muitas seções numa área:** no celular, uma tela de entrada com lista agrupada (como o Ajustes) e cada seção com "‹ Voltar"; no computador, abas segmentadas no topo (ver `src/app/(app)/vitrine/abas.tsx`).
+- **Muitas seções numa área:** no celular, uma tela de entrada com lista agrupada (como o Ajustes) e cada seção com "‹ Voltar"; no computador, abas segmentadas no topo (ver `src/app/(app)/zap/abas.tsx`). Antes de criar seções, veja se cabe numa tela só: a Vitrine é uma tela (visitas, pedidos e produtos) mais "Editar loja" com três abas sublinhadas.
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
 - **Selos (`Badge`):** com moderação. Se o mesmo selo aparece em quase todo item, troque por texto discreto na linha de detalhe.

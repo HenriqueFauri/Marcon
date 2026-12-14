@@ -180,8 +180,8 @@ export function SecoesDaPagina({
     destaques: (
       <p className="text-[13px] leading-snug text-ink-muted">
         Marque o destaque em cada item em{" "}
-        <Link href="/vitrine/produtos" className="font-medium text-brand-text">
-          Produtos da vitrine
+        <Link href="/vitrine" className="font-medium text-brand-text">
+          Produtos da loja
         </Link>
         . Sem nenhum marcado, a seção não aparece.
       </p>
