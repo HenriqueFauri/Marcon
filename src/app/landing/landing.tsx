@@ -499,7 +499,7 @@ function TelaVitrine() {
         <ProdutoNaVitrine nome="Fone KZ ZSN Pro com microfone" preco="R$ 89,90" tom="bg-[#e7ddd3] text-[#8a6a4f]" selo="Últimas 2" />
         <ProdutoNaVitrine nome="Carregador turbo 20W" preco="R$ 39,90" tom="bg-[#dbe6f3] text-[#4b6a8d]" />
         <ProdutoNaVitrine nome="Parafusadeira 12V Bivolt" preco="R$ 169,90" tom="bg-[#f3e3c9] text-[#9a6b1f]" />
-        <ProdutoNaVitrine nome="Smartwatch D20" preco="R$ 59,90" tom="bg-[#dcebe2] text-[#3f7556]" />
+        <ProdutoNaVitrine nome="Smartwatch D20" preco="R$ 59,90" tom="bg-[#dcebe2] text-[#3f7556]" selo="Esgotado" />
       </div>
       <div className="hairline flex items-center justify-between gap-3 rounded-2xl bg-surface px-3.5 py-2.5">
         <span>
@@ -814,7 +814,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Cupom de desconto, frete e retirada no local",
           ]}
           flutuante={
-            <Flutuante className="lg:-bottom-36 lg:-left-16">
+            <Flutuante className="lg:-bottom-24 lg:-left-16">
               <div className="hairline glass rounded-[22px] p-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#25d366] text-white">

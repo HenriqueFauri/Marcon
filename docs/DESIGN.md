@@ -14,6 +14,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 - As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`.
 - Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx` ou `.ts`. Exceção com teste: `COR_BARRA` (`theme-toggle.tsx`), que precisa da cor antes do CSS carregar.
 - Foco de campo: `--focus-ring`. Botão principal e botão pequeno de destaque: um padrão só, `.bg-botao` (terracota cheia `--brand`, chapada, texto branco, fio de luz em cima, fio escuro embaixo, sombra curta neutra, canto 9px). Nada de degradê, brilho ou sombra colorida; não criar variação (decisão do dono 11/12); Menu no celular (13/12): barra de vidro embaixo com Início, Vendas, **+** (nova venda) no meio, Produtos e Menu, item atual em `.bg-botao`; o Menu sobe de baixo com o mesmo layout da barra lateral do computador (`app-nav.tsx`).
+- Só na landing (decisão do dono 14/12): `.bg-botao-chapado` (`--botao`, `#bd4f22` no claro e `#c4552a` no escuro), cor cheia, sem fio de luz nem sombra, canto 9px. Não usar dentro do app, que segue com `.bg-botao`.
 
 ## Peças a usar
 
