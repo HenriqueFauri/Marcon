@@ -727,7 +727,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Aviso quando algo está acabando",
           ]}
           flutuante={
-            <Flutuante className="hidden lg:-bottom-18 lg:-right-16 lg:block">
+            <Flutuante className="hidden lg:-bottom-18 lg:-right-4 xl:-right-16 lg:block">
               <div className="hairline overflow-hidden rounded-3xl bg-surface shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <LinhaResumo icone={<IconBox width={15} height={15} />} tom="bg-brand text-on-brand" rotulo="Repor estoque" valor="3 itens" />
               </div>
@@ -755,7 +755,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Frete, motoboy e embalagem descontados do lucro",
           ]}
           flutuante={
-            <Flutuante className="lg:-left-16 lg:-top-16">
+            <Flutuante className="lg:-left-4 xl:-left-16 lg:-top-16">
               <Notificacao titulo="Vendeu! 🎉" corpo={`Fone KZ ZSN Pro +1 · R$ 129,80 · lucro R$ 64,30 · ${p.canal}`} />
             </Flutuante>
           }
@@ -781,7 +781,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "IA que escreve título e descrição a partir do cadastro",
           ]}
           flutuante={
-            <Flutuante className="hidden lg:-bottom-18 lg:-right-16 lg:block">
+            <Flutuante className="hidden lg:-bottom-18 lg:-right-4 xl:-right-16 lg:block">
               <div className="hairline glass flex items-center gap-2.5 rounded-[22px] px-3.5 py-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-tint text-brand-text">
                   <IconSparkles width={18} height={18} />
@@ -814,7 +814,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Cupom de desconto, frete e retirada no local",
           ]}
           flutuante={
-            <Flutuante className="lg:-bottom-24 lg:-left-16">
+            <Flutuante className="lg:-bottom-24 lg:-left-4 xl:-left-16">
               <div className="hairline glass rounded-[22px] p-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#25d366] text-white">
