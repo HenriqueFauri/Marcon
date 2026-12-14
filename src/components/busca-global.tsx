@@ -83,7 +83,7 @@ export function BuscaGlobal({ variante }: { variante: "barra" | "icone" }) {
         >
           <IconSearch width={16} height={16} strokeWidth={2.2} />
           <span className="flex-1 text-left">Buscar</span>
-          <kbd className="rounded-md border border-line px-1.5 text-xs">/</kbd>
+          <kbd className="rounded-md border border-line px-1.5 text-xs max-lg:hidden">/</kbd>
         </button>
       ) : lupaRepetida ? null : (
         <button

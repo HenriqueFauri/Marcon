@@ -293,6 +293,13 @@ span.fonte-elegante {
   }
 }
 
+/* Menu do celular (app-nav.tsx): a folha sobe de baixo, em qualquer largura com barra inferior */
+@media (prefers-reduced-motion: no-preference) {
+  .folha-menu {
+    animation: subir-folha 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
 /* Gráficos de Relatórios: barras crescem e roscas desenham o arco; sem animação para quem pede menos movimento */
 @keyframes graf-crescer {
   from { transform: scaleY(0); }
@@ -568,7 +575,8 @@ span.fonte-elegante {
 }
 /* menu do computador: preenchimento suave dos ícones em dois tons (icones-menu.tsx) */
 .duo { opacity: 0.16; }
-[aria-current="page"] .duo { opacity: 0.3; }
+[aria-current="page"] .duo,
+[data-aceso] .duo { opacity: 0.3; }
 /* a exceção do dono vale para o Início; na landing quem pede menos movimento ganha uma entrada curta */
 @media (prefers-reduced-motion: reduce) {
   .vivo-calmo .vivo-curva { animation-duration: 0.6s; }
