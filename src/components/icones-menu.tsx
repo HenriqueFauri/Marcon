@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
 
-// Ícones do menu do computador em dois tons: o traço em cor cheia e um preenchimento suave
+// Ícones do menu (computador e celular) em dois tons: o traço em cor cheia e um preenchimento suave
 // (classe "duo", opacidade em globals.css) que dá volume sem pesar. Um por rota do menu.
 function Duo({ suave, children, ...props }: SVGProps<SVGSVGElement> & { suave: ReactNode }) {
   return (
@@ -121,6 +121,24 @@ const Admin = (p: P) => (
   <Duo {...p} suave={<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z" />}>
     <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z" />
     <path d="m9 12 2 2 4-4" />
+  </Duo>
+);
+
+// o botão Menu da barra do celular
+export const IconeMenuCelular = (p: P) => (
+  <Duo
+    {...p}
+    suave={
+      <>
+        <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+      </>
+    }
+  >
+    <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
   </Duo>
 );
 
