@@ -18,10 +18,10 @@ function bloco(inicio: string): string {
 const nomes = (b: string) => [...b.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]);
 const valor = (b: string, nome: string) => b.match(new RegExp(String.raw`^\s*${nome}\s*:\s*([^;]+);`, "m"))?.[1].trim();
 
-test("tokens.css tem os 44 nomes no claro e os mesmos no escuro", () => {
+test("tokens.css tem os 42 nomes no claro e os mesmos no escuro", () => {
   const claro = nomes(bloco(":root {"));
   const escuro = nomes(bloco(':root[data-theme="dark"]'));
-  assert.equal(claro.length, 44);
+  assert.equal(claro.length, 42);
   assert.deepEqual([...escuro].sort(), [...claro].sort());
   for (const n of ["--focus-ring", "--brand-gradient", "--brand-gradient-hover"]) assert.ok(claro.includes(n), n);
 });
