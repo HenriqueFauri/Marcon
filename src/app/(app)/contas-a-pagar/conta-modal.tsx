@@ -9,6 +9,7 @@ import { Interruptor } from "@/components/ajustes";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Field, btnGhost, btnPrimary, inputClass } from "@/components/ui";
 import { hojeISO } from "@/lib/format";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 export interface ContaValores {
   descricao: string;
@@ -85,14 +86,7 @@ export function ContaModal({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valor (R$) *">
-              <input
-                name="valor"
-                required
-                inputMode="decimal"
-                defaultValue={valores ? valores.valor.toFixed(2).replace(".", ",") : ""}
-                className={inputClass}
-                placeholder="0,00"
-              />
+              <CampoDinheiro name="valor" required defaultValue={valores ? valores.valor : ""} placeholder="0,00" />
             </Field>
             <Field label="Vencimento *">
               <input

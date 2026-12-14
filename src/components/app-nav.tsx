@@ -154,7 +154,7 @@ function ItemNav({
   const Icone = (lateral && ICONES_MENU[item.href]) || item.icon;
   const classes = lateral
     ? isAtivo
-      ? "bg-brand-fill font-semibold text-on-brand shadow-md shadow-brand/30"
+      ? "bg-botao font-semibold"
       : "font-medium text-ink hover:bg-fill"
     : isAtivo
       ? "bg-brand-tint font-medium text-brand-text"
@@ -164,7 +164,7 @@ function ItemNav({
       href={item.href}
       onClick={onNavigate}
       aria-current={isAtivo ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition ${classes}`}
+      className={`flex items-center gap-3 ${lateral ? "rounded-[9px]" : "rounded-xl"} px-3 py-2 text-[15px] transition ${classes}`}
     >
       <Icone className={lateral || isAtivo ? "" : "text-brand-text"} />
       <span className="flex-1">{item.label}</span>
@@ -361,7 +361,7 @@ export function MobileNav({
         <Link
           href="/vendas/novo"
           aria-label="Nova venda"
-          className="bg-brand-fill fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full text-on-brand shadow-lg shadow-brand/35 transition active:scale-95 lg:hidden"
+          className="bg-botao fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full transition active:scale-95 lg:hidden"
         >
           <IconPlus width={26} height={26} strokeWidth={2.4} />
         </Link>

@@ -8,6 +8,7 @@ import { IconCheck } from "@/components/icons";
 import { Field, btnPrimary, btnSmall, inputClass } from "@/components/ui";
 import { formatBRL, hojeISO } from "@/lib/format";
 import { receberParcela } from "./actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 // "50", "50,5", "50.50" e "1.250,00" viram número; o resto vira NaN
 function lerValor(texto: string) {
@@ -77,15 +78,13 @@ export function ReceberButton({
         >
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valor recebido (R$)">
-              <input
+              <CampoDinheiro
                 value={texto}
-                onChange={(e) => setTexto(e.target.value)}
+                onChange={setTexto}
                 onFocus={(e) => e.target.select()}
-                inputMode="decimal"
                 required
                 autoFocus
                 placeholder="0,00"
-                className={inputClass}
               />
             </Field>
             <Field label="Data">

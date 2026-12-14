@@ -10,6 +10,7 @@ import { IconPlus } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { Grupo, Segmentado, SoInterruptor } from "./campos";
 import { alternarCupom, criarCupom, excluirCupom } from "./actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 export interface CupomDaLista {
   id: string;
@@ -138,7 +139,7 @@ export function Cupons({ cupons, hoje }: { cupons: CupomDaLista[]; hoje: string 
                 </div>
               </div>
               <Field label="Pedido mínimo (opcional)">
-                <input name="minimo" inputMode="decimal" placeholder="Ex: 100,00" className={inputClass} />
+                <CampoDinheiro name="minimo" placeholder="Ex: 100,00" />
               </Field>
               <Field label="Vale até (opcional)">
                 <input name="validade" type="date" min={hoje} className={inputClass} />

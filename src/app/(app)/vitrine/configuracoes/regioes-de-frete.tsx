@@ -7,6 +7,7 @@ import { Field, btnSecondary, inputClass } from "@/components/ui";
 import { rotuloDoFrete } from "@/lib/vitrine";
 import { Grupo } from "../campos";
 import { criarRegiaoDeFrete, excluirRegiaoDeFrete } from "../actions";
+import { CampoDinheiro } from "@/components/campo-dinheiro";
 
 export interface RegiaoDaLista {
   id: string;
@@ -51,7 +52,7 @@ export function RegioesDeFrete({ regioes }: { regioes: RegiaoDaLista[] }) {
             <input name="nome" required maxLength={60} placeholder="Centro" className={inputClass} autoCapitalize="words" />
           </Field>
           <Field label="Frete (R$)">
-            <input name="valor" inputMode="decimal" required placeholder="8,00" className={inputClass} />
+            <CampoDinheiro name="valor" required placeholder="8,00" />
           </Field>
         </div>
         <button type="submit" disabled={isPending} className={`${btnSecondary} w-full py-3 sm:w-auto sm:self-start`}>
