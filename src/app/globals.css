@@ -39,8 +39,6 @@
   --color-tile-positive: var(--tile-positive);
   --color-on-tile-positive: var(--on-tile-positive);
   --color-ring-track: var(--ring-track);
-  --color-tab-active: var(--tab-active);
-  --color-tab-ink: var(--tab-ink);
   --color-panel: var(--panel);
   --color-graf-1: var(--graf-1);
   --color-graf-2: var(--graf-2);
@@ -568,7 +566,8 @@ span.fonte-elegante {
 }
 /* menu do computador: preenchimento suave dos ícones em dois tons (icones-menu.tsx) */
 .duo { opacity: 0.16; }
-[aria-current="page"] .duo { opacity: 0.3; }
+[aria-current="page"] .duo,
+[data-aceso] .duo { opacity: 0.3; }
 /* a exceção do dono vale para o Início; na landing quem pede menos movimento ganha uma entrada curta */
 @media (prefers-reduced-motion: reduce) {
   .vivo-calmo .vivo-curva { animation-duration: 0.6s; }

@@ -2,61 +2,43 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import {
-  IconBox,
-  IconCart,
-  IconChart,
-  IconGift,
-  IconHome,
-  IconMore,
-  IconPlus,
-  IconSettings,
-  IconShield,
-  IconStore,
-  IconTruck,
-  IconUsers,
-  IconWallet,
-  IconWhatsapp,
-  IconX,
-} from "./icons";
+import { useEffect, useRef, useState } from "react";
+import { IconPlus } from "./icons";
 import { Badge } from "./ui";
 import { BuscaGlobal } from "./busca-global";
-import { ICONES_MENU } from "./icones-menu";
+import { IconeMenuCelular, ICONES_MENU } from "./icones-menu";
 import { SignOutButton } from "./sign-out-button";
 import { ThemeToggle } from "./theme-toggle";
 
 interface NavItem {
   href: string;
   label: string;
-  icon: ComponentType<SVGProps<SVGSVGElement>>;
   // outras rotas que acendem o mesmo item (as telas de dentro do Caixa)
   tambem?: string[];
 }
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Início", icon: IconHome },
-  { href: "/vendas", label: "Vendas", icon: IconCart },
-  { href: "/clientes", label: "Clientes", icon: IconUsers },
-  { href: "/vitrine", label: "Vitrine", icon: IconStore },
+  { href: "/", label: "Início" },
+  { href: "/vendas", label: "Vendas" },
+  { href: "/clientes", label: "Clientes" },
+  { href: "/vitrine", label: "Vitrine" },
   // mensagens, áudios, fotos e vídeos e documentos da extensão do WhatsApp Web
-  { href: "/zap", label: "WhatsApp", icon: IconWhatsapp },
-  { href: "/produtos", label: "Produtos", icon: IconBox },
-  { href: "/fornecedores", label: "Fornecedores", icon: IconTruck },
+  { href: "/zap", label: "WhatsApp" },
+  { href: "/produtos", label: "Produtos" },
+  { href: "/fornecedores", label: "Fornecedores" },
   // Caixa: só dinheiro (extrato), mais as listas A receber e A pagar
-  { href: "/caixa", label: "Caixa", icon: IconWallet, tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar"] },
-  { href: "/relatorios", label: "Relatórios", icon: IconChart },
-  { href: "/indique", label: "Indique e ganhe", icon: IconGift },
-  { href: "/configuracoes", label: "Configurações", icon: IconSettings },
+  { href: "/caixa", label: "Caixa", tambem: ["/fluxo-de-caixa", "/contas-a-receber", "/contas-a-pagar"] },
+  { href: "/relatorios", label: "Relatórios" },
+  { href: "/indique", label: "Indique e ganhe" },
+  { href: "/configuracoes", label: "Configurações" },
   // só aparece para admin (ADMIN_EMAILS)
-  { href: "/admin", label: "Administração", icon: IconShield },
+  { href: "/admin", label: "Administração" },
 ];
 
-// atalhos da barra inferior no celular; o resto fica no "Mais", com Caixa e Relatórios em destaque (e nada repetido)
-const NAV_MOBILE = ["/", "/vendas", "/produtos", "/clientes"];
-const NAV_DESTAQUE = ["/caixa", "/relatorios", "/vitrine"];
+// atalhos da barra inferior no celular (o + fica no meio); o menu que sobe de baixo tem a lista toda
+const NAV_MOBILE = ["/", "/vendas", "/produtos"];
 
-// no computador o menu se divide em grupos, como na barra lateral do Mac
+// o menu se divide em grupos, como na barra lateral do Mac (vale no computador e no celular)
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
   { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine", "/zap"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
@@ -84,18 +66,23 @@ function iniciais(nome: string) {
   return (partes.slice(0, 2).map((p) => p.charAt(0)).join("") || "M").toUpperCase();
 }
 
-// a loja no topo do menu: a logo enviada em Configurações, ou as iniciais do nome quando não tem logo
+// a logo enviada em Configurações, ou as iniciais do nome quando não tem logo
+function LogoLoja({ nomeNegocio, logoUrl, className }: { nomeNegocio: string; logoUrl?: string | null; className: string }) {
+  return logoUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element -- URL assinada do Storage, muda a cada hora
+    <img src={logoUrl} alt="" className={`shrink-0 object-cover ring-1 ring-line ${className}`} />
+  ) : (
+    <span aria-hidden="true" className={`flex shrink-0 items-center justify-center bg-ink text-[14px] font-bold tracking-tight text-canvas ${className}`}>
+      {iniciais(nomeNegocio)}
+    </span>
+  );
+}
+
+// a loja no topo do menu
 function Marca({ nomeNegocio, nome, logoUrl }: { nomeNegocio: string; nome: string; logoUrl?: string | null }) {
   return (
     <div className="flex items-center gap-3">
-      {logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- URL assinada do Storage, muda a cada hora
-        <img src={logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-line" />
-      ) : (
-        <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-[14px] font-bold tracking-tight text-canvas">
-          {iniciais(nomeNegocio)}
-        </div>
-      )}
+      <LogoLoja nomeNegocio={nomeNegocio} logoUrl={logoUrl} className="h-10 w-10 rounded-xl" />
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-ink">{nomeNegocio}</p>
         <p className="truncate text-xs text-ink-muted">{nome}</p>
@@ -117,12 +104,11 @@ export interface PlanoNav {
 }
 
 // estado da assinatura sempre à vista: avisa o fim do teste sem invadir as telas de trabalho
-function PlanoLink({ plano, pathname, onNavigate }: { plano: PlanoNav; pathname: string; onNavigate?: () => void }) {
+function PlanoLink({ plano, pathname }: { plano: PlanoNav; pathname: string }) {
   const isAtivo = pathname === "/assinatura";
   return (
     <Link
       href="/assinatura"
-      onClick={onNavigate}
       aria-current={isAtivo ? "page" : undefined}
       className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-[13px] transition ${
         isAtivo ? "border-brand bg-brand-tint" : "border-line hover:bg-fill"
@@ -134,37 +120,19 @@ function PlanoLink({ plano, pathname, onNavigate }: { plano: PlanoNav; pathname:
   );
 }
 
-function ItemNav({
-  item,
-  pathname,
-  onNavigate,
-  contagem,
-  lateral,
-}: {
-  item: NavItem;
-  pathname: string;
-  onNavigate?: () => void;
-  contagem?: number;
-  // menu do computador: texto em cor cheia, página atual em terracota viva e ícones em dois tons
-  lateral?: boolean;
-}) {
+// texto em cor cheia, página atual em terracota viva e ícones em dois tons
+function ItemNav({ item, pathname, contagem, compacto }: { item: NavItem; pathname: string; contagem?: number; compacto?: boolean }) {
   const isAtivo = ativo(pathname, item);
-  const Icone = (lateral && ICONES_MENU[item.href]) || item.icon;
-  const classes = lateral
-    ? isAtivo
-      ? "bg-botao font-semibold"
-      : "font-medium text-ink hover:bg-fill"
-    : isAtivo
-      ? "bg-brand-tint font-medium text-brand-text"
-      : "text-ink-2 hover:bg-fill hover:text-ink";
+  const Icone = ICONES_MENU[item.href];
   return (
     <Link
       href={item.href}
-      onClick={onNavigate}
       aria-current={isAtivo ? "page" : undefined}
-      className={`flex items-center gap-3 ${lateral ? "rounded-[9px]" : "rounded-xl"} px-3 py-2 text-[15px] transition ${classes}`}
+      className={`flex items-center gap-3 rounded-[9px] px-3 ${compacto ? "py-[7px]" : "py-2"} text-[15px] transition ${
+        isAtivo ? "bg-botao font-semibold" : "font-medium text-ink hover:bg-fill"
+      }`}
     >
-      <Icone className={lateral || isAtivo ? "" : "text-brand-text"} />
+      <Icone />
       <span className="flex-1">{item.label}</span>
       {contagem && SELOS[item.href] ? (
         <span
@@ -174,7 +142,7 @@ function ItemNav({
           {contagem > 99 ? "99+" : contagem}
         </span>
       ) : contagem ? (
-        <span className={`text-xs tabular-nums ${lateral && isAtivo ? "text-on-brand" : "text-ink-muted"}`}>{contagem}</span>
+        <span className={`text-xs tabular-nums ${isAtivo ? "text-on-brand" : "text-ink-muted"}`}>{contagem}</span>
       ) : null}
     </Link>
   );
@@ -182,38 +150,34 @@ function ItemNav({
 
 function ListaNav({
   pathname,
-  onNavigate,
   contagens,
   admin,
   whatsapp,
-  sem = [],
-  lateral,
+  compacto,
 }: {
-  lateral?: boolean;
   pathname: string;
-  onNavigate?: () => void;
   contagens?: Contagens;
   admin?: boolean;
   // área WhatsApp: só para quem usa a extensão (admin ou conta que já tem itens)
   whatsapp?: boolean;
-  // itens que já aparecem em outro lugar (no celular: barra de baixo e destaques do Mais)
-  sem?: string[];
+  // no celular os grupos ficam mais juntos, para a lista caber sem rolar
+  compacto?: boolean;
 }) {
   const porHref = new Map(NAV.map((i) => [i.href, i]));
   const grupos = GRUPOS.map((g) => ({
     titulo: g.titulo,
-    hrefs: (g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs).filter((h) => !sem.includes(h) && (whatsapp || h !== "/zap")),
-  })).filter((g) => g.hrefs.length > 0);
+    hrefs: (g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs).filter((h) => whatsapp || h !== "/zap"),
+  }));
   return (
-    <nav className="flex flex-col gap-4" aria-label="Menu principal">
+    <nav className={`flex flex-col ${compacto ? "gap-1.5" : "gap-4"}`} aria-label="Menu principal">
       {grupos.map((g, idx) => (
-        <div key={idx} className="flex flex-col gap-0.5">
+        <div key={idx} className={`flex flex-col ${compacto ? "" : "gap-0.5"}`}>
           {g.titulo && (
-            <p className={lateral ? "px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted" : "px-3 pb-1 text-xs font-semibold text-ink-muted"}>{g.titulo}</p>
+            <p className={`px-3 ${compacto ? "pb-0.5" : "pb-1.5"} text-[11px] font-semibold uppercase tracking-wide text-ink-muted`}>{g.titulo}</p>
           )}
           {g.hrefs.map((h) => {
             const item = porHref.get(h)!;
-            return <ItemNav key={h} item={item} pathname={pathname} onNavigate={onNavigate} contagem={contagemDe(item, contagens)} lateral={lateral} />;
+            return <ItemNav key={h} item={item} pathname={pathname} contagem={contagemDe(item, contagens)} compacto={compacto} />;
           })}
         </div>
       ))}
@@ -248,7 +212,7 @@ export function Sidebar({
         <BuscaGlobal variante="barra" />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} lateral />
+        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} />
       </div>
       <div className="mt-3">
         <PlanoLink plano={plano} pathname={pathname} />
@@ -260,6 +224,62 @@ export function Sidebar({
     </aside>
   );
 }
+
+// barra de baixo do celular: atalhos, o + (nova venda) no meio e o Menu. Aparece na página e
+// de novo dentro do menu aberto, no mesmo lugar, para abrir e fechar com o polegar.
+function BarraCelular({
+  pathname,
+  menuAberto,
+  pedidosNovos,
+  onMenu,
+}: {
+  pathname: string;
+  menuAberto: boolean;
+  pedidosNovos: number;
+  onMenu: () => void;
+}) {
+  const atalhos = NAV_MOBILE.map((h) => NAV.find((i) => i.href === h)!);
+  // Menu aceso: aberto, ou numa tela que só se alcança por ele
+  const menuAceso = menuAberto || !atalhos.some((i) => ativo(pathname, i));
+  const aba = "flex h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold";
+  const atalho = (item: NavItem) => {
+    const isAtivo = !menuAberto && ativo(pathname, item);
+    const Icone = ICONES_MENU[item.href];
+    return (
+      <Link key={item.href} href={item.href} aria-current={isAtivo ? "page" : undefined} className={`${aba} ${isAtivo ? "bg-botao" : "text-ink"}`}>
+        <Icone width={22} height={22} />
+        <span className="max-w-full truncate px-1">{item.label}</span>
+      </Link>
+    );
+  };
+  return (
+    <nav aria-label="Atalhos" className="glass pointer-events-auto grid grid-cols-5 items-center rounded-full p-1.5 shadow-lg shadow-black/15 ring-1 ring-line/60">
+      {atalho(atalhos[0])}
+      {atalho(atalhos[1])}
+      <Link href="/vendas/novo" aria-label="Nova venda" className="bg-botao -my-[3px] flex h-[58px] w-[58px] items-center justify-center justify-self-center rounded-full transition active:scale-95">
+        <IconPlus width={28} height={28} strokeWidth={2.4} />
+      </Link>
+      {atalho(atalhos[2])}
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-expanded={menuAberto}
+        aria-label={pedidosNovos > 0 ? `Menu, ${SELOS["/vitrine"](pedidosNovos)} na vitrine` : "Menu"}
+        data-aceso={menuAceso ? "" : undefined}
+        className={`relative ${aba} ${menuAceso ? "bg-botao" : "text-ink"}`}
+      >
+        <IconeMenuCelular width={22} height={22} />
+        <span className="max-w-full truncate px-1">Menu</span>
+        {pedidosNovos > 0 && !menuAceso && (
+          <span aria-hidden="true" className="absolute left-[calc(50%+6px)] top-1.5 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-surface" />
+        )}
+      </button>
+    </nav>
+  );
+}
+
+// distância da barra até o pé da tela (vale para a barra da página e a de dentro do menu)
+const PE_DA_BARRA = "max(0.875rem,calc(env(safe-area-inset-bottom) - 0.25rem))";
 
 export function MobileNav({
   nomeNegocio,
@@ -293,8 +313,7 @@ export function MobileNav({
 
   // a tela de nova venda ocupa o celular inteiro, sem abas nem cabeçalho
   const emVenda = pathname.startsWith("/vendas/novo");
-  const atalhos = NAV.filter((i) => NAV_MOBILE.includes(i.href));
-  // a Vitrine fica dentro do menu: o ponto no avatar avisa que tem pedido novo lá
+  // a Vitrine fica dentro do menu: o ponto no botão Menu avisa que tem pedido novo lá
   const pedidosNovos = contagens?.["/vitrine"] ?? 0;
   const cabecalho = planoCabecalho ?? plano;
 
@@ -309,126 +328,67 @@ export function MobileNav({
         )}
         <BuscaGlobal variante="icone" />
         <button
+          type="button"
           onClick={() => setAberto(true)}
-          aria-label={pedidosNovos > 0 ? `Abrir menu, ${SELOS["/vitrine"](pedidosNovos)} na vitrine` : "Abrir menu"}
-          className="relative flex h-11 w-11 items-center justify-center rounded-full bg-fill text-[15px] font-semibold text-ink-muted"
+          aria-label="Abrir menu"
+          className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full"
         >
-          {(nome || nomeNegocio).trim().charAt(0).toUpperCase() || "M"}
-          {pedidosNovos > 0 && (
-            <span aria-hidden="true" className="absolute right-0 top-0 h-3 w-3 rounded-full bg-danger ring-2 ring-canvas" />
-          )}
+          <LogoLoja nomeNegocio={nomeNegocio} logoUrl={logoUrl} className="h-11 w-11 rounded-full" />
         </button>
       </header>
 
-      <nav
-        aria-label="Atalhos"
-        className={`glass fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 right-[5.25rem] z-40 ${emVenda ? "hidden" : "grid"} grid-cols-5 items-center rounded-full p-1 shadow-lg shadow-black/15 ring-1 ring-line/60 lg:hidden`}
-      >
-        {atalhos.map((item) => {
-          const isAtivo = ativo(pathname, item);
-          const Icone = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isAtivo ? "page" : undefined}
-              className={`flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-medium ${
-                isAtivo ? "bg-tab-active font-semibold text-brand-text" : "text-tab-ink"
-              }`}
-            >
-              <Icone width={22} height={22} />
-              <span className="max-w-full truncate px-1">{item.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setAberto(true)}
-          aria-label={pedidosNovos > 0 ? `Mais, ${SELOS["/vitrine"](pedidosNovos)} na vitrine` : "Mais"}
-          className="relative flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-medium text-tab-ink"
-        >
-          <IconMore width={22} height={22} />
-          <span className="max-w-full truncate px-1">Mais</span>
-          {pedidosNovos > 0 && (
-            <span aria-hidden="true" className="absolute right-[28%] top-1.5 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-canvas" />
-          )}
-        </button>
-      </nav>
-
       {!emVenda && (
-        <Link
-          href="/vendas/novo"
-          aria-label="Nova venda"
-          className="bg-botao fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full transition active:scale-95 lg:hidden"
-        >
-          <IconPlus width={26} height={26} strokeWidth={2.4} />
-        </Link>
+        <div className="pointer-events-none fixed inset-x-0 z-40 mx-auto max-w-md px-2.5 lg:hidden" style={{ bottom: PE_DA_BARRA }}>
+          <BarraCelular pathname={pathname} menuAberto={false} pedidosNovos={pedidosNovos} onMenu={() => setAberto(true)} />
+        </div>
       )}
 
       <dialog
         ref={ref}
-        onClose={() => setAberto(false)}
-        onClick={(e) => {
+        // a busca abre outra janela dentro desta: só o fechamento desta conta
+        onClose={(e) => {
           if (e.target === ref.current) setAberto(false);
         }}
         aria-label="Menu"
-        className="mb-0 mt-auto max-h-[85dvh] w-full max-w-none rounded-t-[28px] bg-surface p-0 text-ink backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+        className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       >
-        <div className="flex flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="flex items-center justify-between">
-            <Marca nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} />
-            <button
-              onClick={() => setAberto(false)}
-              aria-label="Fechar menu"
-              className="rounded-md p-1 text-ink-muted hover:bg-fill hover:text-ink"
-            >
-              <IconX />
+        <div
+          // tocar fora ou em qualquer link (inclusive nos resultados da busca) fecha o menu
+          onClick={(e) => {
+            if (e.target === e.currentTarget || (e.target as Element).closest("a")) setAberto(false);
+          }}
+          className="mx-auto flex h-full max-w-md flex-col justify-end gap-2 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))]"
+          style={{ paddingBottom: PE_DA_BARRA }}
+        >
+          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-[30px] bg-surface px-3 pb-2.5 shadow-lg shadow-black/15 ring-1 ring-line/60">
+            <button type="button" onClick={() => setAberto(false)} aria-label="Fechar menu" className="flex h-5 shrink-0 items-center justify-center">
+              <span className="h-[5px] w-9 rounded-full bg-fill-strong" />
             </button>
+            <div className="shrink-0 px-2">
+              <Marca nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} />
+            </div>
+            <div className="shrink-0 px-1">
+              <BuscaGlobal variante="barra" />
+            </div>
+            {/* em tela baixa é a lista que rola; busca, plano e tema ficam à vista */}
+            <div className="min-h-32 shrink overflow-y-auto">
+              <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} compacto />
+            </div>
+            <div className="shrink-0">
+              <PlanoLink plano={plano} pathname={pathname} />
+            </div>
+            <div className="flex shrink-0 items-center justify-between gap-3 px-1">
+              <div className="w-48">
+                <ThemeToggle />
+              </div>
+              <SignOutButton className="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm text-ink-muted transition hover:bg-fill hover:text-ink disabled:opacity-50" />
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {NAV_DESTAQUE.map((h) => NAV.find((i) => i.href === h)!).map((item) => {
-              const Icone = item.icon;
-              const isAtivo = ativo(pathname, item);
-              const contagem = contagemDe(item, contagens);
-              const selo = contagem && SELOS[item.href] ? SELOS[item.href](contagem) : null;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setAberto(false)}
-                  aria-current={isAtivo ? "page" : undefined}
-                  aria-label={contagem ? `${item.label}, ${selo ?? contagem}` : undefined}
-                  className={`relative flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[13px] font-medium ${
-                    isAtivo ? "bg-brand-tint text-brand-text" : "bg-fill text-ink"
-                  }`}
-                >
-                  <Icone width={22} height={22} className="text-brand-text" />
-                  <span className="max-w-full truncate">{item.label}</span>
-                  {contagem ? (
-                    <span
-                      aria-hidden="true"
-                      className={`absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
-                        selo ? "bg-danger text-on-danger" : "bg-surface text-ink-muted"
-                      }`}
-                    >
-                      {contagem > 99 ? "99+" : contagem}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
-          <ListaNav
-            pathname={pathname}
-            onNavigate={() => setAberto(false)}
-            contagens={contagens}
-            admin={admin}
-            whatsapp={whatsapp}
-            sem={[...NAV_MOBILE, ...NAV_DESTAQUE]}
-          />
-          <PlanoLink plano={plano} pathname={pathname} onNavigate={() => setAberto(false)} />
-          <ThemeToggle />
-          <SignOutButton />
+          {!emVenda && (
+            <div className="shrink-0">
+              <BarraCelular pathname={pathname} menuAberto pedidosNovos={pedidosNovos} onMenu={() => setAberto(false)} />
+            </div>
+          )}
         </div>
       </dialog>
     </>
