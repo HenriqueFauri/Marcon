@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const botaoPrincipal =
-  "bg-brand-fill inline-flex items-center justify-center whitespace-nowrap rounded-full text-on-brand font-semibold shadow-sm shadow-brand/30 transition active:scale-[0.98]";
+  "bg-botao-chapado inline-flex items-center justify-center whitespace-nowrap rounded-[9px] font-semibold transition active:scale-[0.98]";
 
 // Barra do topo da landing: mesma ideia do Barbieri. Alta o bastante pra tocar com o dedo, navegação em
 // pílulas no computador e, no celular, menu que abre uma lista agrupada com as seções, o tema e os botões.
@@ -114,7 +114,7 @@ export function BarraTopo({ secoes, logo }: { secoes: { id: string; rotulo: stri
             <Link
               href="/login"
               onClick={() => setAberto(false)}
-              className="hairline rounded-full bg-surface px-4 py-3 text-center text-[17px] font-medium text-ink"
+              className="hairline rounded-[9px] bg-surface px-4 py-3 text-center text-[17px] font-medium text-ink"
             >
               Entrar
             </Link>
