@@ -150,7 +150,7 @@ function Seletor({
         onClick={() => escolhida && onAdicionar(escolhida)}
         // o gradiente do botão principal é uma classe fora do Tailwind, então o estado desabilitado escolhe o fundo aqui
         className={`flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-left text-[15px] font-medium transition disabled:cursor-not-allowed ${
-          podeAdicionar ? "bg-brand-fill text-on-brand shadow-sm shadow-brand/30" : "bg-fill text-ink-muted"
+          podeAdicionar ? "bg-botao" : "bg-fill text-ink-muted"
         }`}
       >
         <span className="min-w-0 break-words">

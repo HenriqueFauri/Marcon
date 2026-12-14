@@ -284,12 +284,12 @@ export function AnunciosEditor({
               type="button"
               onClick={copiarTudo}
               disabled={isPending}
-              className={`${btnPrimary} h-[54px] w-full !text-[17px] shadow-lg shadow-brand/30 lg:h-auto lg:w-auto lg:py-3 lg:shadow-sm`}
+              className={`${btnPrimary} h-[54px] w-full !text-[17px] lg:h-auto lg:w-auto lg:py-3`}
             >
               Copiar anúncio
             </button>
           ) : (
-            botaoEscrever(`${btnPrimary} h-[54px] w-full !text-[17px] shadow-lg shadow-brand/30 lg:h-auto lg:w-auto lg:py-3 lg:shadow-sm`)
+            botaoEscrever(`${btnPrimary} h-[54px] w-full !text-[17px] lg:h-auto lg:w-auto lg:py-3`)
           )}
           {alterado && (
             <button type="button" onClick={() => salvar({ titulo, descricao })} disabled={isPending} className={`${btnGhost} py-1.5 lg:py-2.5`}>
