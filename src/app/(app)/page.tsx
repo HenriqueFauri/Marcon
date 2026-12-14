@@ -232,19 +232,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   // leitura que falhou não é conta vazia: sem saber, o Início nunca liga o guia de conta nova
   // (antes, um erro virava zero e quem já vende via "Registre sua primeira venda")
   const contagemIncerta = !!erroProdutos || !!erroVendas || totalVendas == null;
-  const temVenda = contagemIncerta || (totalVendas ?? 0) > 0;
+  const temVenda = !contagemIncerta && (totalVendas ?? 0) > 0;
   // conta antiga não volta a ver o checklist: mais de uma venda, ou a única com mais de 7 dias, vale como visto
   const vendaAntiga = !!ultimaVenda && ultimaVenda.created_at.slice(0, 10) < somarDias(hoje, -7);
   const viuLucro = cookieStore.get("marcon-viu-lucro")?.value === "1" || (totalVendas ?? 0) > 1 || vendaAntiga;
   const passos: Passo[] = [
-    { href: "/produtos/novo", texto: "Cadastrar um produto", feito: produtos.length > 0 },
+    { href: "/produtos/novo", texto: "Cadastrar um produto", feito: produtos.length > 0 || temVenda },
     { href: "/vendas/novo", texto: "Registrar uma venda", feito: temVenda },
     ultimaVendaId
       ? { href: `/vendas/${ultimaVendaId}`, texto: "Ver o lucro da venda", feito: viuLucro, marcaLucro: true }
       : { href: "/vendas/novo", texto: "Ver o lucro da venda", feito: false },
   ];
   // sem venda ainda, o Início mostra um próximo passo só, em vez do painel zerado
-  const proximo = !temVenda && !contagemIncerta ?(produtos.length === 0 ? "produto" : "venda") : null;
+  const proximo = !temVenda && !contagemIncerta ? (produtos.length === 0 ? "produto" : "venda") : null;
   // sem venda mas com caixa, contas ou estoque acabando, o painel continua (o passo vem acima dele)
   const temOutrosDados = aPagar.length > 0 || parcelas.length > 0 || caixaHoje !== 0 || alertasEstoque.length > 0;
   const passoVenda = (
