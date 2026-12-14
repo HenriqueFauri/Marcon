@@ -1,109 +1,89 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { CanalVenda, FormaPagamento } from "@/types/domain";
-import { PageHeader } from "@/components/ui";
-import { ListaSimples } from "./lista-simples";
-import { criarCanal, excluirCanal, criarFormaPagamento, excluirFormaPagamento } from "./actions";
-import { NotificacoesConfig } from "./notificacoes-config";
-import { NotificacoesPreferencias } from "./notificacoes-preferencias";
-import { lerPreferencias } from "@/lib/notificacoes";
-import { PerfilForm } from "./perfil-form";
-import { EmpresaForm } from "./empresa-form";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconBox } from "@/components/icons";
-import { RolarParaAncora } from "@/components/rolar-para-ancora";
+import { IconBell, IconDocumento, IconMegaphone, IconReceipt, IconWallet } from "@/components/icons";
+import { btnSmallNeutro } from "@/components/ui";
+import { lerPreferencias, GRUPOS } from "@/lib/notificacoes";
+import { BuscaAjustes } from "./busca";
+import { CartaoConta } from "./conta";
 
 export const metadata: Metadata = { title: "Configurações" };
 
+const BAIXAR = [
+  { rotulo: "Produtos", href: "/api/exportar/produtos" },
+  { rotulo: "Vendas", href: "/api/exportar/vendas" },
+  { rotulo: "Clientes", href: "/api/exportar/clientes" },
+  { rotulo: "Caixa", href: "/api/exportar/caixa" },
+];
+
 export default async function ConfiguracoesPage() {
   const supabase = await createClient();
-  const [
-    {
-      data: { user },
-    },
-    { data: canais },
-    { data: formas },
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase.from("canais_venda").select("*").order("nome"),
-    supabase.from("formas_pagamento").select("*").order("nome"),
-  ]);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
-  const meta = user?.user_metadata ?? {};
-  const nome = (meta.nome as string | undefined) ?? (meta.full_name as string | undefined) ?? (meta.name as string | undefined) ?? "";
-  const nomeNegocio = (meta.nome_negocio as string | undefined) ?? "";
-  const logoPath = meta.empresa_logo_path as string | undefined;
-  const { data: logoSignedUrl } = logoPath
-    ? await supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600)
-    : { data: null };
+  const meta = user.user_metadata ?? {};
+  const texto = (chave: string) => (meta[chave] as string | undefined) ?? "";
+  const nome = texto("nome") || texto("full_name") || texto("name");
+  const negocio = texto("nome_negocio") || "Sua loja";
+  const logoPath = texto("empresa_logo_path");
+  const { data: logo } = logoPath ? await supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600) : { data: null };
+
+  // o que vai no recibo: quantos dados ainda faltam
+  const faltam = [
+    texto("nome_negocio"),
+    logoPath,
+    texto("empresa_telefone"),
+    texto("empresa_email"),
+    texto("empresa_endereco"),
+    texto("empresa_documento"),
+    texto("empresa_pix"),
+  ].filter((v) => !v).length;
+
+  const avisos = GRUPOS.length - lerPreferencias(meta).desativados.length;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title="Configurações" />
-      <RolarParaAncora />
-
-      <div className="flex flex-col gap-7">
-        <Grupo semPadding rodape="Produtos, vendas e caixa de outro sistema, tudo de uma vez.">
-          <LinhaLink
-            href="/importar"
-            icone={<IconBox className="h-[17px] w-[17px]" />}
-            tom="bg-brand text-on-brand"
-            rotulo="Trazer produtos e vendas"
-            detalhe="Planilha ou PDF"
+    // mesma largura das telas de cada ajuste, para nada esticar no monitor grande
+    <div className="mx-auto max-w-4xl">
+      <BuscaAjustes>
+        {/* uma coluna só: mesma largura, lida de cima para baixo */}
+        <div className="flex flex-col gap-6">
+          <CartaoConta
+            nome={nome}
+            email={user.email ?? ""}
+            negocio={negocio}
+            logoUrl={logo?.signedUrl ?? null}
+            recibo={faltam === 0 ? "Completo" : faltam === 1 ? "Falta 1" : `Faltam ${faltam}`}
           />
-        </Grupo>
 
-        <Grupo titulo="Perfil">
-          <PerfilForm nome={nome} email={user?.email ?? ""} />
-        </Grupo>
+          <Grupo titulo="Vendas" semPadding>
+            <LinhaLink href="/configuracoes/pagamentos" icone={<IconWallet width={17} height={17} />} tom="bg-tile-positive text-on-tile-positive" rotulo="Pagamentos" />
+            <LinhaLink href="/configuracoes/canais" icone={<IconMegaphone width={17} height={17} />} tom="bg-tile-warning text-on-tile-warning" rotulo="Canais de venda" />
+            <LinhaLink href="/configuracoes/avisos" icone={<IconBell width={17} height={17} />} tom="bg-tile-danger text-on-tile-danger" rotulo="Notificações" detalhe={avisos === 1 ? "1 ligada" : `${avisos} ligadas`} />
+          </Grupo>
 
-        {/* âncoras dos passos da Vitrine (logo e formas de pagamento); scroll-mt deixa o título fora do cabeçalho fixo */}
-        <div id="empresa" className="scroll-mt-24">
-          <Grupo titulo="Empresa" rodape="O nome aparece no menu. O resto é opcional e vai no recibo; o PIX vai junto na cobrança pelo WhatsApp.">
-            <EmpresaForm
-              nomeNegocio={nomeNegocio}
-              telefone={(meta.empresa_telefone as string | undefined) ?? ""}
-              email={(meta.empresa_email as string | undefined) ?? ""}
-              endereco={(meta.empresa_endereco as string | undefined) ?? ""}
-              documento={(meta.empresa_documento as string | undefined) ?? ""}
-              pix={(meta.empresa_pix as string | undefined) ?? ""}
-              logoUrl={logoSignedUrl?.signedUrl ?? null}
-            />
+          <Grupo titulo="Seus dados" semPadding>
+            <LinhaLink href="/importar" icone={<IconDocumento width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Importar" detalhe="Planilha ou PDF" />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
+              <p className="flex items-center gap-3 text-[17px] text-ink">
+                <span aria-hidden="true" className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg bg-fill-strong text-ink">
+                  <IconReceipt width={17} height={17} />
+                </span>
+                Baixar planilhas
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {BAIXAR.map((b) => (
+                  <a key={b.href} href={b.href} target="_blank" rel="noopener noreferrer" className={btnSmallNeutro}>
+                    {b.rotulo}
+                  </a>
+                ))}
+              </div>
+            </div>
           </Grupo>
         </div>
-
-        <ListaSimples
-          titulo="Canais de venda"
-          rodape="Onde você vende. Você escolhe o canal na hora de registrar a venda."
-          itens={(canais ?? []) as CanalVenda[]}
-          placeholder="Ex: Facebook Marketplace, OLX..."
-          sugestoes={["Facebook Marketplace", "OLX", "WhatsApp", "Instagram", "Mercado Livre"]}
-          onCriar={criarCanal}
-          onExcluir={excluirCanal}
-        />
-
-        <div id="formas-de-pagamento" className="scroll-mt-24">
-          <ListaSimples
-            titulo="Formas de pagamento"
-            itens={(formas ?? []) as FormaPagamento[]}
-            placeholder="Ex: PIX, Dinheiro, Cartão..."
-            sugestoes={["PIX", "Dinheiro", "Cartão de crédito", "Cartão de débito"]}
-            onCriar={criarFormaPagamento}
-            onExcluir={excluirFormaPagamento}
-          />
-        </div>
-
-        <NotificacoesConfig />
-
-        <NotificacoesPreferencias atual={lerPreferencias(meta)} />
-
-        <Grupo titulo="Dados" semPadding rodape="Planilha pra abrir no Excel ou guardar uma cópia.">
-          <LinhaLink href="/api/exportar/produtos" externo rotulo="Produtos" detalhe="CSV" />
-          <LinhaLink href="/api/exportar/vendas" externo rotulo="Vendas" detalhe="CSV" />
-          <LinhaLink href="/api/exportar/clientes" externo rotulo="Clientes" detalhe="CSV" />
-          <LinhaLink href="/api/exportar/caixa" externo rotulo="Caixa" detalhe="CSV" />
-        </Grupo>
-      </div>
+      </BuscaAjustes>
     </div>
   );
 }

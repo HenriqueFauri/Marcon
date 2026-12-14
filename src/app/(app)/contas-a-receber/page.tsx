@@ -308,7 +308,7 @@ function Rodape({ chavePix }: { chavePix: string }) {
   ) : (
     <>
       Em Receber dá para lançar só uma parte da parcela.{" "}
-      <Link href="/configuracoes" className="font-medium text-brand-text hover:underline">
+      <Link href="/configuracoes/loja" className="font-medium text-brand-text hover:underline">
         Cadastre sua chave PIX
       </Link>{" "}
       pra ela ir junto na cobrança pelo WhatsApp.

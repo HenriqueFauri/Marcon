@@ -204,6 +204,7 @@ export function VendaForm({
   clientes,
   canais,
   formas,
+  canalPadraoId,
   hoje,
   produtoInicial,
   pedido = null,
@@ -214,6 +215,7 @@ export function VendaForm({
   clientes: Cliente[];
   canais: CanalVenda[];
   formas: FormaPagamento[];
+  canalPadraoId?: string | null;
   hoje: string;
   produtoInicial?: string | null;
   pedido?: PedidoParaVenda | null;
@@ -248,7 +250,8 @@ export function VendaForm({
   const formaPedido = doCadastro(formas, pedido?.pagamento);
   const [clienteId, setClienteId] = useState(clientePedido?.id ?? "");
   const [clienteNome, setClienteNome] = useState(clientePedido ? "" : (pedido?.clienteNome ?? ""));
-  const [canalId, setCanalId] = useState(canalPedido?.id ?? "");
+  // sem pedido nem venda repetida, já vem o canal padrão escolhido em Configurações
+  const [canalId, setCanalId] = useState(canalPedido?.id ?? (pedido ? "" : (canais.find((c) => c.id === canalPadraoId)?.id ?? "")));
   const [canalNome, setCanalNome] = useState(nomeCanal && !canalPedido ? nomeCanal : "");
   const [formaId, setFormaId] = useState(formaPedido?.id ?? "");
   const [formaNome, setFormaNome] = useState(formaPedido ? "" : (pedido?.pagamento ?? ""));

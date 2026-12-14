@@ -3,12 +3,14 @@
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { useState } from "react";
 import { useAction } from "@/components/use-action";
-import { Grupo, Interruptor } from "@/components/ajustes";
-import { btnPrimary, btnSecondary } from "@/components/ui";
+import { Chip, Grupo, Interruptor } from "@/components/ajustes";
+import { Card, btnPrimary, btnSecondary } from "@/components/ui";
+import { AvisoExemplo } from "./cartoes";
 import {
   CAMPOS_COBRANCA,
   CAMPOS_VENDA,
   GRUPOS,
+  montarExemplo,
   type CampoCobranca,
   type CampoVenda,
   type Grupo as GrupoAviso,
@@ -43,16 +45,19 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
   const alterado =
     assinatura(desativados, venda, cobranca) !== assinatura(atual.desativados, atual.dados.venda, atual.dados.cobranca);
 
+  const exemplo = montarExemplo({ desativados, dados: { venda, cobranca } }, "venda", 0);
+
   function alternarGrupo(grupo: GrupoAviso) {
     setDesativados((d) => (d.includes(grupo) ? d.filter((g) => g !== grupo) : [...d, grupo]));
   }
 
   return (
-    <form action={(formData) => run(() => salvarPreferenciasNotificacao(formData))} className="flex flex-col gap-7">
+    <form action={(formData) => run(() => salvarPreferenciasNotificacao(formData))} className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
       <input type="hidden" name="desativados" value={JSON.stringify(desativados)} />
       <input type="hidden" name="dados" value={JSON.stringify({ venda, cobranca })} />
 
-      <Grupo titulo="O que receber" semPadding rodape="Os avisos mudam de frase a cada vez, é surpresa.">
+      <div className="lg:col-span-7">
+      <Grupo titulo="O que receber" semPadding rodape="As notificações mudam de frase a cada vez, é surpresa.">
         {GRUPOS.map((g) => (
           <Linha
             key={g.id}
@@ -65,17 +70,21 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
         ))}
       </Grupo>
 
-      <Grupo titulo="Dados no aviso de venda" semPadding rodape="Quanto menos, mais limpo. O essencial é produto, valor e lucro.">
-        {CAMPOS_VENDA.map((c) => (
-          <Linha
-            key={c.id}
-            id={`venda_${c.id}`}
-            titulo={c.rotulo}
-            ligado={venda[c.id]}
-            onMudar={() => setVenda((v) => ({ ...v, [c.id]: !v[c.id] }))}
-          />
-        ))}
-      </Grupo>
+      </div>
+
+      <div className="flex flex-col gap-7 lg:col-span-5">
+      <Card title="Aviso de venda">
+        <div className="flex flex-col gap-3">
+          <AvisoExemplo titulo={exemplo.titulo} corpo={exemplo.corpo} />
+          <div className="flex flex-wrap gap-2">
+            {CAMPOS_VENDA.map((c) => (
+              <Chip key={c.id} ativo={venda[c.id]} onClick={() => setVenda((v) => ({ ...v, [c.id]: !v[c.id] }))}>
+                {c.rotulo}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      </Card>
 
       <Grupo titulo="Dados no lembrete de cobrança" semPadding>
         {CAMPOS_COBRANCA.map((c) => (
@@ -89,7 +98,7 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
         ))}
       </Grupo>
 
-      <div className="-mt-3 flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row">
         {/* o destaque só aparece quando há o que salvar; senão o teste é a ação da vez */}
         <button type="submit" disabled={isPending || !alterado} className={`${alterado ? btnPrimary : btnSecondary} w-full sm:w-auto`}>
           <RotuloAcao pendente={isPending} ocupado="Salvando...">{"Salvar"}</RotuloAcao>
@@ -99,10 +108,11 @@ export function NotificacoesPreferencias({ atual }: { atual: Preferencias }) {
           disabled={isPending || alterado}
           onClick={() => run(() => enviarNotificacaoTeste())}
           className={`${btnSecondary} w-full sm:w-auto`}
-          title={alterado ? "Salve antes de testar" : "Manda um aviso de exemplo para este aparelho"}
+          title={alterado ? "Salve antes de testar" : "Manda uma notificação de exemplo para este aparelho"}
         >
           Enviar um teste
         </button>
+      </div>
       </div>
     </form>
   );
