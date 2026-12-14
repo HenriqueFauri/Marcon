@@ -298,7 +298,12 @@ export function MobileNav({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (aberto && !dialog.open) dialog.showModal();
+    if (aberto && !dialog.open) {
+      dialog.showModal();
+      // o foco fica na folha: sem isto cai na alça, e o Safari contorna o botão mesmo no toque.
+      // No teclado, o primeiro Tab chega na alça com o contorno de sempre.
+      dialog.focus();
+    }
     if (!aberto && dialog.open) dialog.close();
   }, [aberto]);
 
@@ -336,6 +341,7 @@ export function MobileNav({
 
       <dialog
         ref={ref}
+        tabIndex={-1}
         // a busca abre outra janela dentro desta: só o fechamento desta conta
         onClose={(e) => {
           if (e.target === ref.current) setAberto(false);
@@ -345,7 +351,7 @@ export function MobileNav({
         onClick={(e) => {
           if (e.target === e.currentTarget) setAberto(false);
         }}
-        className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+        className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink outline-none backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       >
         <div
           // tocar fora ou em qualquer link (inclusive nos resultados da busca) fecha o menu
