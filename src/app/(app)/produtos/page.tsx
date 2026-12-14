@@ -230,10 +230,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
           <thead className={theadClass}>
             <tr>
               <th className={thClass}>Produto</th>
-              <th className={`${thClass} hidden text-right sm:table-cell`}>Custo</th>
-              <th className={`${thClass} text-right`}>Preço</th>
-              <th className={`${thClass} hidden text-right sm:table-cell`}>Margem</th>
-              <th className={`${thClass} text-right`}>Estoque</th>
+              <th className={`${thClass} hidden text-right sm:table-cell 2xl:w-36`}>Custo</th>
+              <th className={`${thClass} text-right 2xl:w-36`}>Preço</th>
+              <th className={`${thClass} hidden text-right sm:table-cell 2xl:w-36`}>Margem</th>
+              <th className={`${thClass} text-right 2xl:w-40`}>Estoque</th>
             </tr>
           </thead>
           <tbody className={tbodyClass}>

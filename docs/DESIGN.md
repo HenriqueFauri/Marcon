@@ -126,6 +126,7 @@ Use sempre a palavra da esquerda.
 
 - **Filtros e abas:** controle segmentado que divide a largura. Nunca uma fileira de chips com `overflow-x-auto`: corta no celular ("Todo" e "Inativo" cortados foram o motivo desta regra). Rótulos curtos que caibam ("Zerados", não "Sem estoque", com 4 opções).
 - **Tabelas:** só em tela larga. No celular, lista agrupada: nome em `text-[17px]`, detalhe em `text-[13px] text-ink-muted`, valor à direita, `›` no fim. Padrão: lista `sm:hidden` + tabela dentro de `hidden sm:block` (Vendas, Produtos), ou cabeçalho `hidden sm:table-header-group` (Clientes).
+- **Tela grande:** a caixa do app tem `max-w-6xl` e, a partir de `2xl`, `max-w-[100rem]` (1600 px), centralizada; nunca `max-w-none`. Formulário e detalhe mantêm o limite próprio (`max-w-2xl` a `4xl`). Em `2xl`, grades de cartões ganham colunas (`2xl:grid-cols-*`) e tabelas fixam a largura das colunas de número, data, selo e ação (`2xl:w-*` no `th`), deixando a coluna de nome absorver a sobra. Ajuste de tela grande sempre com prefixo `2xl:`, para não mexer em celular nem em 1280 px.
 - **Muitas seções numa área:** no celular, uma tela de entrada com lista agrupada (como o Ajustes) e cada seção com "‹ Voltar"; no computador, abas segmentadas no topo (ver `src/app/(app)/vitrine/abas.tsx`).
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
@@ -148,6 +149,7 @@ Use sempre a palavra da esquerda.
 ## Antes de abrir o PR de uma tela
 
 - [ ] Abriu em 375 px: nada passa da largura, nada importante cortado
+- [ ] Abriu em 1280 px e 1920 px: nada esticado, nada sobrando dos lados em 1920
 - [ ] Sem frase sob o título; explicações no rodapé do grupo
 - [ ] Filtros segmentados, listas no celular, destrutivo no fim
 - [ ] Tema escuro conferido (tokens, nunca cor fixa)

@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <Sidebar nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileNav nomeNegocio={nomeNegocio} nome={nome} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8 2xl:max-w-[100rem] 2xl:px-8">
             <AvisoPlano situacao={situacao} vitrineNoAr={vitrineRow?.ativa === true} />
             {children}
           </main>
