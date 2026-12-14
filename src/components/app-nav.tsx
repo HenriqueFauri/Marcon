@@ -22,8 +22,6 @@ const NAV: NavItem[] = [
   { href: "/vendas", label: "Vendas" },
   { href: "/clientes", label: "Clientes" },
   { href: "/vitrine", label: "Vitrine" },
-  // mensagens, áudios, fotos e vídeos e documentos da extensão do WhatsApp Web
-  { href: "/zap", label: "WhatsApp" },
   { href: "/produtos", label: "Produtos" },
   { href: "/fornecedores", label: "Fornecedores" },
   // Caixa: só dinheiro (extrato), mais as listas A receber e A pagar
@@ -40,7 +38,7 @@ const NAV_MOBILE = ["/", "/vendas", "/produtos"];
 
 // o menu se divide em grupos, como na barra lateral do Mac (vale no computador e no celular)
 const GRUPOS: { titulo: string | null; hrefs: string[] }[] = [
-  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine", "/zap"] },
+  { titulo: "Vender", hrefs: ["/", "/vendas", "/clientes", "/vitrine"] },
   { titulo: "Estoque", hrefs: ["/produtos", "/fornecedores"] },
   { titulo: "Dinheiro", hrefs: ["/caixa", "/relatorios"] },
   { titulo: null, hrefs: ["/indique", "/configuracoes"] },
@@ -152,21 +150,18 @@ function ListaNav({
   pathname,
   contagens,
   admin,
-  whatsapp,
   compacto,
 }: {
   pathname: string;
   contagens?: Contagens;
   admin?: boolean;
-  // área WhatsApp: só para quem usa a extensão (admin ou conta que já tem itens)
-  whatsapp?: boolean;
   // no celular os grupos ficam mais juntos, para a lista caber sem rolar
   compacto?: boolean;
 }) {
   const porHref = new Map(NAV.map((i) => [i.href, i]));
   const grupos = GRUPOS.map((g) => ({
     titulo: g.titulo,
-    hrefs: (g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs).filter((h) => whatsapp || h !== "/zap"),
+    hrefs: g.titulo === null && admin ? [...g.hrefs, "/admin"] : g.hrefs,
   }));
   return (
     <nav className={`flex flex-col ${compacto ? "gap-1.5" : "gap-4"}`} aria-label="Menu principal">
@@ -192,7 +187,6 @@ export function Sidebar({
   contagens,
   plano,
   admin,
-  whatsapp,
 }: {
   nomeNegocio: string;
   nome: string;
@@ -200,7 +194,6 @@ export function Sidebar({
   contagens?: Contagens;
   plano: PlanoNav;
   admin?: boolean;
-  whatsapp?: boolean;
 }) {
   const pathname = usePathname();
   return (
@@ -212,7 +205,7 @@ export function Sidebar({
         <BuscaGlobal variante="barra" />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} />
+        <ListaNav pathname={pathname} contagens={contagens} admin={admin} />
       </div>
       <div className="mt-3">
         <PlanoLink plano={plano} pathname={pathname} />
@@ -289,7 +282,6 @@ export function MobileNav({
   plano,
   planoCabecalho,
   admin,
-  whatsapp,
 }: {
   nomeNegocio: string;
   nome: string;
@@ -298,7 +290,6 @@ export function MobileNav({
   plano: PlanoNav;
   planoCabecalho?: PlanoNav; // o que o cabeçalho mostra; sem ele, o mesmo do menu
   admin?: boolean;
-  whatsapp?: boolean;
 }) {
   const pathname = usePathname();
   const [aberto, setAberto] = useState(false);
@@ -376,7 +367,7 @@ export function MobileNav({
             </div>
             {/* em tela baixa é a lista que rola; busca, plano e tema ficam à vista */}
             <div className="min-h-32 shrink overflow-y-auto">
-              <ListaNav pathname={pathname} contagens={contagens} admin={admin} whatsapp={whatsapp} compacto />
+              <ListaNav pathname={pathname} contagens={contagens} admin={admin} compacto />
             </div>
             <div className="shrink-0">
               <PlanoLink plano={plano} pathname={pathname} />

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 // Contato que aparece nos documentos. Troque aqui se mudar.
 export const CONTATO_EMAIL = "usemarcon@gmail.com";
-export const ATUALIZADO_EM = "12 de dezembro de 2026";
+export const ATUALIZADO_EM = "14 de dezembro de 2026";
 
 export function Documento({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (

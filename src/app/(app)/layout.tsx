@@ -39,8 +39,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const planoCabecalho = situacao.tipo === "pendente" && situacao.contaComo ? rotuloDaSituacao({ ...situacao, tipo: situacao.contaComo }) : plano;
   const contagens = { "/contas-a-receber": parcelasAbertas ?? 0, "/vitrine": pedidosNovos ?? 0 };
   const admin = await adminConfirmado(user);
-  // área WhatsApp aberta para toda conta: o plano limita a quantidade (0088)
-  const whatsapp = true;
 
   const nomeNegocio = (user.user_metadata?.nome_negocio as string | undefined) || "Meu negócio";
   const logoUrl = logoAssinada?.signedUrl ?? null;
@@ -58,9 +56,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <AvisoOffline />
       <div data-clarity-mask="true" className="flex min-h-dvh">
-        <Sidebar nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} admin={admin} whatsapp={whatsapp} />
+        <Sidebar nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} admin={admin} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileNav nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} whatsapp={whatsapp} />
+          <MobileNav nomeNegocio={nomeNegocio} nome={nome} logoUrl={logoUrl} contagens={contagens} plano={plano} planoCabecalho={planoCabecalho} admin={admin} />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8 2xl:max-w-[100rem] 2xl:px-8">
             <AvisoPlano situacao={situacao} vitrineNoAr={vitrineRow?.ativa === true} />
             {children}
