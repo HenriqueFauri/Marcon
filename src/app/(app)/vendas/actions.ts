@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { avisarVenda } from "@/lib/push/eventos";
 import { falha, ok, type ActionResult } from "@/lib/action";
 import { formatBRL, hojeISO } from "@/lib/format";
-import { ehUuid } from "@/lib/venda-rapida";
+import { ehUuid } from "@/lib/venda";
 
 export interface NovaVendaInput {
   itens: { produto_id: string; variacao_id: string | null; quantidade: number; preco_unitario: number }[];
