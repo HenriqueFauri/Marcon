@@ -802,7 +802,7 @@ export function Landing({ publico }: { publico: Publico }) {
 
         <Recurso
           id="vitrine"
-          folga="lg:mb-8"
+          folga="lg:mb-12"
           rotulo="Vitrine · no plano Marcon"
           invertido
           titulo={
@@ -818,7 +818,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Cupom de desconto, frete e retirada no local",
           ]}
           flutuante={
-            <Flutuante className="lg:-bottom-32 lg:-left-4 xl:-left-16">
+            <Flutuante className="lg:-bottom-36 lg:-left-4 xl:-left-16">
               <div className="hairline glass rounded-[22px] p-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#25d366] text-white">
