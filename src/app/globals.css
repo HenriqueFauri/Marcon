@@ -100,6 +100,15 @@ body {
   background: color-mix(in srgb, var(--brand) 90%, black);
 }
 
+/* Botão da landing: cor cheia, sem degradê nem brilho. */
+.bg-botao-chapado {
+  background: var(--botao);
+  color: var(--on-botao);
+}
+.bg-botao-chapado:hover {
+  background: color-mix(in srgb, var(--botao) 90%, black);
+}
+
 /* Barras de vidro (abas do celular, cabeçalho). */
 /* Fio de 0,5px em volta dos cards, como nas telas do canvas. */
 @utility hairline {
@@ -184,7 +193,8 @@ summary,
   animation-delay: -3s;
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* no celular as telas ficam paradas e retas */
+@media (max-width: 1023px), (prefers-reduced-motion: reduce) {
   .flutuar {
     animation: none;
   }
