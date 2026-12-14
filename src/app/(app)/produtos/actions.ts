@@ -328,7 +328,7 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
     const supabase = await createClient();
     const { fornecedorId, fornecedorNome } = await resolverFornecedor(supabase, formData);
 
-    const { error } = await supabase.rpc("registrar_entrada_estoque", {
+    const { data: movimentoId, error } = await supabase.rpc("registrar_entrada_estoque", {
       p_produto_id: produtoId,
       p_variacao_id: variacaoId,
       p_quantidade: quantidade,
@@ -342,7 +342,11 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
 
     revalidarProduto(produtoId);
     revalidatePath("/fluxo-de-caixa");
-    return ok(`Entrada de ${quantidade} unidade(s) registrada.`);
+    return {
+      ok: true,
+      message: quantidade === 1 ? "Entrou 1 unidade." : `Entraram ${quantidade} unidades.`,
+      id: movimentoId as string,
+    };
   } catch (e) {
     return falha(e);
   }
@@ -361,7 +365,7 @@ export async function registrarSaidaEstoque(formData: FormData): Promise<ActionR
     if (!["perda", "uso", "ajuste"].includes(motivo)) return { ok: false, error: "Escolha o motivo da saída." };
 
     const supabase = await createClient();
-    const { error } = await supabase.rpc("registrar_saida_estoque", {
+    const { data: movimentoId, error } = await supabase.rpc("registrar_saida_estoque", {
       p_produto_id: produtoId,
       p_variacao_id: variacaoId,
       p_quantidade: quantidade,
@@ -372,7 +376,7 @@ export async function registrarSaidaEstoque(formData: FormData): Promise<ActionR
     if (error) return falha(error);
 
     revalidarProduto(produtoId);
-    return ok(`Saída de ${quantidade} unidade(s) registrada.`);
+    return { ok: true, message: quantidade === 1 ? "Saiu 1 unidade." : `Saíram ${quantidade} unidades.`, id: movimentoId as string };
   } catch (e) {
     return falha(e);
   }
@@ -389,7 +393,7 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
       return { ok: false, error: "Informe quantas unidades você tem agora (zero ou mais)." };
 
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("ajustar_estoque", {
+    const { data: diferenca, error } = await supabase.rpc("ajustar_estoque", {
       p_produto_id: produtoId,
       p_variacao_id: variacaoId,
       p_novo_estoque: novoEstoque,
@@ -399,10 +403,38 @@ export async function ajustarEstoque(formData: FormData): Promise<ActionResult> 
 
     revalidarProduto(produtoId);
     revalidatePath("/");
-    const diferenca = Number(data ?? 0);
-    return ok(
-      `Estoque ajustado para ${novoEstoque}${diferenca ? ` (${diferenca > 0 ? "+" : "−"}${Math.abs(diferenca)})` : ""}.`,
-    );
+    // a função devolve só a diferença: o movimento é a última contagem deste item, com ela
+    const contagens = supabase
+      .from("movimentos_estoque")
+      .select("id, quantidade")
+      .eq("produto_id", produtoId)
+      .eq("tipo", "ajuste")
+      .like("observacoes", `Ajuste de contagem: de % para ${novoEstoque}%`);
+    const { data: movimento } = await (variacaoId ? contagens.eq("variacao_id", variacaoId) : contagens.is("variacao_id", null))
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return {
+      ok: true,
+      message: novoEstoque === 1 ? "Contagem acertada: 1 unidade." : `Contagem acertada: ${novoEstoque} unidades.`,
+      id: movimento && movimento.quantidade === diferenca ? movimento.id : undefined,
+    };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+// Desfaz a entrada, saída ou contagem que acabou de ser lançada (função desfazer_movimento_estoque, 0090).
+export async function desfazerMovimentoEstoque(dados: { movimentoId: string; produtoId: string }): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("desfazer_movimento_estoque", { p_movimento_id: dados.movimentoId });
+    if (error) return falha(error);
+
+    revalidarProduto(dados.produtoId);
+    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/");
+    return ok("Desfeito.");
   } catch (e) {
     return falha(e);
   }
@@ -523,8 +555,7 @@ export async function excluirFoto(id: string, path: string, produtoId: string): 
     const { error } = await supabase.from("produto_fotos").delete().eq("id", id);
     if (error) return falha(error);
     await supabase.storage.from("produto-fotos").remove([path]);
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok("Foto removida.");
   } catch (e) {
     return falha(e);
@@ -558,8 +589,7 @@ export async function registrarFoto(
     });
     if (error) return falha(error);
 
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok();
   } catch (e) {
     return falha(e);
@@ -597,8 +627,7 @@ export async function reordenarFotos(produtoId: string, ids: string[]): Promise<
     const erro = resultados.find((r) => r.error)?.error;
     if (erro) return falha(erro);
 
-    revalidatePath(`/anuncios/${produtoId}`);
-    revalidatePath("/anuncios");
+    revalidatePath(`/produtos/${produtoId}`);
     return ok();
   } catch (e) {
     return falha(e);

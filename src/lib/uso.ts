@@ -16,6 +16,7 @@ export interface Uso {
     fotosPorItem: number;
     importaHistorico: boolean;
     iaMes: number | null; // escritas com IA por mês
+    anunciosPorProduto: number | null; // versões de anúncio por produto (0089); null = sem limite (admin)
     zapMensagens: number | null; // extensão do WhatsApp (0088); null = sem limite (admin)
     zapAudios: number | null;
     zapArquivos: number | null;
@@ -48,6 +49,7 @@ export async function lerUso(supabase: SupabaseClient): Promise<Uso | null> {
       fotos_por_item: number;
       importa_historico: boolean;
       ia_mes?: number | null;
+      anuncios_por_produto?: number | null;
       zap_mensagens?: number | null;
       zap_audios?: number | null;
       zap_arquivos?: number | null;
@@ -69,6 +71,8 @@ export async function lerUso(supabase: SupabaseClient): Promise<Uso | null> {
       fotosPorItem: d.limites.fotos_por_item,
       importaHistorico: d.limites.importa_historico,
       iaMes: d.limites.ia_mes ?? null,
+      // sem a 0089 o campo não vem: a tela não barra nada, o banco é quem impõe o limite
+      anunciosPorProduto: d.limites.anuncios_por_produto ?? null,
       zapMensagens: d.limites.zap_mensagens ?? null,
       zapAudios: d.limites.zap_audios ?? null,
       zapArquivos: d.limites.zap_arquivos ?? null,

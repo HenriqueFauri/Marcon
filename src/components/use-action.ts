@@ -12,7 +12,7 @@ export function useAction() {
 
   function run(
     fn: () => Promise<ActionResult | void>,
-    opts: { success?: string; onSuccess?: () => void; onError?: (erro: string) => void } = {},
+    opts: { success?: string; onSuccess?: () => void; onError?: (erro: string) => void; desfazer?: (r: ActionResult & { ok: true }) => (() => void) | undefined } = {},
   ) {
     startTransition(async () => {
       try {
@@ -23,7 +23,7 @@ export function useAction() {
           return;
         }
         const mensagem = (resultado && resultado.message) || opts.success;
-        if (mensagem) toast.success(mensagem);
+        if (mensagem) toast.success(mensagem, { desfazer: resultado ? opts.desfazer?.(resultado) : undefined });
         opts.onSuccess?.();
       } catch (e) {
         const erro = mensagemDeErro(e);

@@ -493,7 +493,7 @@ export function ProdutoNaVitrine({ produto, fotos: fotosIniciais, variacoes, loj
       {lojaCores && <PreviaDoProduto produto={produtoDaLoja} loja={lojaCores} aberto={verPrevia} onFechar={() => setVerPrevia(false)} />}
 
       <Grupo titulo="Este produto" semPadding>
-        <LinhaLink href={`/anuncios/${produto.id}`} rotulo="Fotos e anúncios" />
+        <LinhaLink href={`/produtos/${produto.id}?aba=anuncio`} rotulo="Fotos e anúncios" />
         <LinhaLink href={`/produtos/${produto.id}`} rotulo="Cadastro, preço e estoque" />
       </Grupo>
     </div>
