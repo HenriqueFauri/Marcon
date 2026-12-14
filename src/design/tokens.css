@@ -18,6 +18,9 @@
   --brand-text: #a0451f;
   --brand-tint: #f7e0cf;
   --on-brand: #1c0a02;
+  /* botão chapado da landing (decisão do dono) */
+  --botao: #bd4f22;
+  --on-botao: #ffffff;
   --positive: #1f7a4d;
   --positive-tint: #dcefe4;
   --warning: #8a5a10;
@@ -65,6 +68,7 @@
   --ink-2: #d1d1d6;
   --ink-muted: #98989d;
   --ink-faint: #636366;
+  --botao: #c4552a;
   --brand: #d45f30;
   --brand-hover: #e06b39;
   --brand-text: #e8763f;
