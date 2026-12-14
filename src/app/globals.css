@@ -39,6 +39,8 @@
   --color-tile-positive: var(--tile-positive);
   --color-on-tile-positive: var(--on-tile-positive);
   --color-ring-track: var(--ring-track);
+  --color-tab-active: var(--tab-active);
+  --color-tab-ink: var(--tab-ink);
   --color-panel: var(--panel);
   --color-graf-1: var(--graf-1);
   --color-graf-2: var(--graf-2);

@@ -35,6 +35,8 @@
   --tile-positive: #2a7f57;
   --on-tile-positive: #ffffff;
   --ring-track: #dcebdf;
+  --tab-active: #f7e0cf;
+  --tab-ink: #636366;
   --panel: #f5f5f7;
   /* gráficos: ordem fixa, validada contra o cinza-gelo e o grafite (daltonismo e contraste) */
   --graf-1: #d45f30;
@@ -85,6 +87,8 @@
   --tile-positive: #5bb98a;
   --on-tile-positive: #0c1f15;
   --ring-track: #1d3327;
+  --tab-active: rgba(212, 95, 48, 0.16);
+  --tab-ink: #ebebf5;
   --panel: #1c1c1e;
   --graf-1: #dd6a38;
   --graf-2: #3d8fe6;
