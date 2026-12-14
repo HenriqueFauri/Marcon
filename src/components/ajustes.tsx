@@ -22,7 +22,7 @@ export function Grupo({
   semPadding?: boolean;
   // classe da seção inteira (ex.: "lg:hidden" para um grupo só do celular)
   className?: string;
-  // âncora da seção (ex.: o painel do passo no editor de fluxo)
+  // âncora da seção
   id?: string;
 }) {
   return (

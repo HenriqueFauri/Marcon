@@ -1,4 +1,4 @@
-/* Fonte única das cores do UseMarcon. O app importa em globals.css; a extensão recebe no build (extensao/css.mjs). Não duplicar em outro arquivo. */
+/* Fonte única das cores do UseMarcon. O app importa em globals.css. Não duplicar em outro arquivo. */
 
 /* Claro (padrão): branco e cinza-gelo da Apple, terracota como marca. */
 :root {

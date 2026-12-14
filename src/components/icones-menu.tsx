@@ -69,12 +69,6 @@ const Vitrine = (p: P) => (
     <path d="M10 20v-4.5h4V20" />
   </Duo>
 );
-const Whatsapp = (p: P) => (
-  <Duo {...p} suave={<path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3.2 3.1z" />}>
-    <path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3.2 3.1L3.5 20.5Z" />
-    <path d="M9 9.5c.3 2 2.5 4.2 4.5 4.5l1.2-1.1 1.8.9-.4 1.6c-3 .5-7.6-4-7.1-7.1l1.6-.4.9 1.8L9 9.5Z" />
-  </Duo>
-);
 const Produtos = (p: P) => (
   <Duo {...p} suave={<path d="M12 12 3.5 7.5v9L12 21z" />}>
     <path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z" />
@@ -148,7 +142,6 @@ export const ICONES_MENU: Record<string, ComponentType<P>> = {
   "/clientes": Clientes,
   "/anuncios": Anuncios,
   "/vitrine": Vitrine,
-  "/zap": Whatsapp,
   "/produtos": Produtos,
   "/fornecedores": Fornecedores,
   "/caixa": Caixa,

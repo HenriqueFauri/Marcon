@@ -11,9 +11,9 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 
 ## Fonte única de cores
 
-- As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`; a extensão recebe no build (`extensao/css.mjs`).
-- Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx`, `.ts` ou `painel.css`. Exceções com teste: `COR_BARRA` (`theme-toggle.tsx`) e `FUNDO` (`painel-embutido.ts`), que precisam da cor antes do CSS carregar.
-- Foco de campo: `--focus-ring`. Botão principal e botão pequeno de destaque: um padrão só, `.bg-botao` (terracota cheia `--brand`, chapada, texto branco, fio de luz em cima, fio escuro embaixo, sombra curta neutra, canto 9px). Nada de degradê, brilho ou sombra colorida; não criar variação (decisão do dono 11/12); `--brand-gradient` (`.bg-brand-fill`) segue na extensão (`.btn-principal`). Menu no celular (13/12): barra de vidro embaixo com Início, Vendas, **+** (nova venda) no meio, Produtos e Menu, item atual em `.bg-botao`; o Menu sobe de baixo com o mesmo layout da barra lateral do computador (`app-nav.tsx`).
+- As cores vivem só em `src/design/tokens.css` (claro e escuro). O app importa em `globals.css`.
+- Nunca `:root` com cor fora desse arquivo, nunca hex em `.tsx` ou `.ts`. Exceção com teste: `COR_BARRA` (`theme-toggle.tsx`), que precisa da cor antes do CSS carregar.
+- Foco de campo: `--focus-ring`. Botão principal e botão pequeno de destaque: um padrão só, `.bg-botao` (terracota cheia `--brand`, chapada, texto branco, fio de luz em cima, fio escuro embaixo, sombra curta neutra, canto 9px). Nada de degradê, brilho ou sombra colorida; não criar variação (decisão do dono 11/12); Menu no celular (13/12): barra de vidro embaixo com Início, Vendas, **+** (nova venda) no meio, Produtos e Menu, item atual em `.bg-botao`; o Menu sobe de baixo com o mesmo layout da barra lateral do computador (`app-nav.tsx`).
 
 ## Peças a usar
 
@@ -38,7 +38,6 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Carregamento da rota | `loading.tsx` com `EsqueletoLista` ou `EsqueletoDetalhe` | `src/components/esqueleto.tsx` |
 | Explicação de um cartão | prop `rodape` do `Card` (texto embaixo, fora do cartão; nunca `description` com frase) | `src/components/ui.tsx` |
 | Borda fina de cartão | utilitário `hairline` (aceita `sm:`) | `src/app/globals.css` |
-| Ações de um card estreito (painel da extensão) | Linha de botões pequenos embaixo do card, coração no fim; painel de 372px (faixa de 52 + 320 de conteúdo) | `extensao/src/painel.ts` |
 | Campo de texto, número, data, select | `inputClass` (única classe de campo) | `src/components/ui.tsx` |
 | Rótulo e dica de campo | `Field` (`as="div"` quando o bloco tem botões ou mais de um controle) | `src/components/ui.tsx` |
 | Busca que muda a URL | `SearchInput` | `src/components/search-input.tsx` |
@@ -66,7 +65,6 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Cartão com gráfico (Relatórios) | `CartaoGrafico`: assunto pequeno em cima e a conclusão como título ("Seu pico: sexta, das 14h às 16h"), nunca só o nome do gráfico. Partes de um todo com `classeDaParte` (terracota para a maior, "Outros" listrado) | `src/components/graficos/cartao.tsx` |
 | Do vendido até o que sobrou | `CaminhoDoDinheiro`: fitas com a largura do valor, prejuízo em vermelho | `src/components/graficos/caminho-dinheiro.tsx` |
 | Linha de gráfico | Sempre arredondada: `ligarPontos` e, para saldo que muda aos degraus, `suavizarSaldo`. O valor ao tocar é o verdadeiro. Proibido gráfico em degrau | `src/lib/curva.ts` |
-| Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 
 As peças de `ajustes.tsx` nasceram na vitrine (`vitrine/campos.tsx` só reexporta). Peça nova que servir a mais de uma área vai direto para `src/components/`.
 
@@ -104,25 +102,12 @@ Toda tela segue a mesma ordem, de cima para baixo. O que não tiver uso, fica de
 
 - Classe de input própria (copiar ou estender o `inputClass` numa string local).
 - Wrapper de rótulo paralelo ao `Field` (`Campo`, `Rotulo`, `span` com classe de rótulo).
-- Cartão montado na mão (`hairline rounded-3xl bg-surface`) fora de `Card`, `Grupo`, `StatCard`, `EmptyState`, `Table`. Exceção: o quadro de desenho do editor de fluxo.
+- Cartão montado na mão (`hairline rounded-3xl bg-surface`) fora de `Card`, `Grupo`, `StatCard`, `EmptyState`, `Table`.
 - Lista de escolha montada na mão (`hairline rounded-2xl` + botões) fora de `ListaEscolha`.
 - Busca montada na mão (`IconSearch` + input).
 - Caixa cinza (`bg-fill`, `bg-fill/50`) dentro de cartão branco.
 - Modal fora de `src/components/modal.tsx`.
 - Composição de peças do kit numa tela é permitida (ex.: `SelectOuTexto`); estilo novo não.
-
-## Extensão (painel.css)
-
-- Raios: 24 contêiner, 16 agrupador e aviso, 12 controle, 10 miniatura, 10 para botões (`btnBase`), pílula para chips, abas e `btnSmall`.
-- Campos: `.campo` (caixa) ou `.campo-linha` e `.seletor` (dentro do cartão). Todo campo tem foco visível. Nada de classe nova de campo.
-- Largura: aberto 372 (52 + 320), recolhido 52. Proibido `@media` de largura abaixo de 372: ajuste de painel estreito vai em `body.com-trilho`.
-- Foco: borda terracota e anel de 2px no campo; dentro do cartão, só a borda. Mais fino que no app porque o painel tem 320px.
-- Cores só por token; o tema Escuro é conferido no painel embutido aberto e recolhido.
-- **Recuo:** 16px (`--recuo`, definido no `#app`) em título de grupo, rodapé, título da aba e conteúdo de linha. Cartão, busca e segmentado ocupam a largura toda. O rodapé do Vender lê `--app-px` e `--app-pb` do mesmo `#app`.
-- **Altura de linha:** linha sozinha num cartão tem pelo menos 52px (o raio é 24: com 48px ou menos vira pílula). Interruptor e linha de fluxo têm 56px.
-- **Filtros:** mais de 4 opções no painel, grade de 3 colunas com raio 16 e 12 (o `Segmentos` quebrado do app, `.filtros`). Até 4, pílula `.segmentado`.
-- **Estilo e cor:** zero `style` inline no `painel.ts`. A única cor fixa no `painel.css` é o `#fff` do botão do switch (branco nos dois temas, como no iOS).
-- **Cabeçalho de aba:** `cabecaSecao()` (em `cabeca.ts`), com o selo de ambiente. Fluxos e Itens usam o mesmo.
 
 ## Glossário
 
@@ -149,11 +134,10 @@ Use sempre a palavra da esquerda.
 - **Filtros e abas:** controle segmentado que divide a largura. Nunca uma fileira de chips com `overflow-x-auto`: corta no celular ("Todo" e "Inativo" cortados foram o motivo desta regra). Rótulos curtos que caibam ("Zerados", não "Sem estoque", com 4 opções).
 - **Tabelas:** só em tela larga. No celular, lista agrupada: nome em `text-[17px]`, detalhe em `text-[13px] text-ink-muted`, valor à direita, `›` no fim. Padrão: lista `sm:hidden` + tabela dentro de `hidden sm:block` (Vendas, Produtos), ou cabeçalho `hidden sm:table-header-group` (Clientes).
 - **Tela grande:** a caixa do app tem `max-w-6xl` e, a partir de `2xl`, `max-w-[100rem]` (1600 px), centralizada; nunca `max-w-none`. Formulário e detalhe mantêm o limite próprio (`max-w-2xl` a `4xl`). Em `2xl`, grades de cartões ganham colunas (`2xl:grid-cols-*`) e tabelas fixam a largura das colunas de número, data, selo e ação (`2xl:w-*` no `th`), deixando a coluna de nome absorver a sobra. Ajuste de tela grande sempre com prefixo `2xl:`, para não mexer em celular nem em 1280 px.
-- **Muitas seções numa área:** no celular, uma tela de entrada com lista agrupada (como o Ajustes) e cada seção com "‹ Voltar"; no computador, abas segmentadas no topo (ver `src/app/(app)/zap/abas.tsx`). Antes de criar seções, veja se cabe numa tela só: a Vitrine é uma tela (visitas, pedidos e produtos) mais "Editar loja" com três abas sublinhadas.
+- **Muitas seções numa área:** no celular, uma tela de entrada com lista agrupada (como o Ajustes) e cada seção com "‹ Voltar"; no computador, abas segmentadas no topo. Antes de criar seções, veja se cabe numa tela só: a Vitrine é uma tela (visitas, pedidos e produtos) mais "Editar loja" com três abas sublinhadas.
 - **Ações de um item:** atalhos em fileira com ícone em cima do nome (como Contatos do iPhone), uma ação principal em destaque (`btnPrimary`, largura toda no celular). Ação destrutiva (excluir, cancelar) no **fim da tela**, como texto vermelho discreto, nunca ao lado das ações do dia a dia.
 - **Formulários:** campos agrupados por assunto em `Grupo`; botão de salvar com largura toda no celular. Sem caixa cinza dentro de cartão branco (um nível de contêiner só).
 - **Selos (`Badge`):** com moderação. Se o mesmo selo aparece em quase todo item, troque por texto discreto na linha de detalhe.
-- **Painel da extensão:** 320px úteis, perto do celular de 390px. Testar em 320px de conteúdo e com o recolhido de 52px.
 - **Inputs de data:** já corrigidos globalmente para o iPhone em `globals.css`; não dar largura fixa.
 
 ## Tipografia e espaçamento
@@ -179,7 +163,7 @@ Use sempre a palavra da esquerda.
 - [ ] Cada rodapé, ajuda e dica passa no teste do "Pouco texto" (dado, consequência ou gesto)
 - [ ] Só peças do kit (tabela acima); nenhum item da lista "Proibido"
 - [ ] Nenhuma cor fora de `src/design/tokens.css`
-- [ ] Conferido em 375 e 1280 (app) ou 372 e 52 (extensão), claro e escuro
+- [ ] Conferido em 375 e 1280, claro e escuro
 
 ## Carregamento
 
