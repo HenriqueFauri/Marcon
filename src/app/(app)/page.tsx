@@ -102,11 +102,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     {
       data: { user },
     },
-    { data: produtosData },
+    { data: produtosData, error: erroProdutos },
     { data: vendasData },
     { data: parcelasData },
     { data: saldoData },
-    { data: ultimaVendaData, count: totalVendas },
+    { data: ultimaVendaData, count: totalVendas, error: erroVendas },
     { data: pagarData },
     { data: recentesData },
   ] = await Promise.all([
@@ -229,7 +229,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   // logo depois da primeira venda: abrir a venda e ver o lucro (fica feito ao abrir pelo checklist).
   const ultimaVenda = ultimaVendaData?.[0] as { id: string; created_at: string } | undefined;
   const ultimaVendaId = ultimaVenda?.id;
-  const temVenda = (totalVendas ?? 0) > 0;
+  // leitura que falhou não é conta vazia: sem saber, o Início nunca liga o guia de conta nova
+  // (antes, um erro virava zero e quem já vende via "Registre sua primeira venda")
+  const contagemIncerta = !!erroProdutos || !!erroVendas || totalVendas == null;
+  const temVenda = contagemIncerta || (totalVendas ?? 0) > 0;
   // conta antiga não volta a ver o checklist: mais de uma venda, ou a única com mais de 7 dias, vale como visto
   const vendaAntiga = !!ultimaVenda && ultimaVenda.created_at.slice(0, 10) < somarDias(hoje, -7);
   const viuLucro = cookieStore.get("marcon-viu-lucro")?.value === "1" || (totalVendas ?? 0) > 1 || vendaAntiga;
@@ -241,7 +244,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       : { href: "/vendas/novo", texto: "Ver o lucro da venda", feito: false },
   ];
   // sem venda ainda, o Início mostra um próximo passo só, em vez do painel zerado
-  const proximo = !temVenda ? (produtos.length === 0 ? "produto" : "venda") : null;
+  const proximo = !temVenda && !contagemIncerta ?(produtos.length === 0 ? "produto" : "venda") : null;
   // sem venda mas com caixa, contas ou estoque acabando, o painel continua (o passo vem acima dele)
   const temOutrosDados = aPagar.length > 0 || parcelas.length > 0 || caixaHoje !== 0 || alertasEstoque.length > 0;
   const passoVenda = (
@@ -257,7 +260,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     />
     </div>
   );
-  const primeirosPassos = passos.some((p) => !p.feito);
+  const primeirosPassos = !contagemIncerta && passos.some((p) => !p.feito);
 
   return (
     <div className="flex flex-col gap-7">
