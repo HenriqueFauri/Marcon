@@ -270,7 +270,7 @@ function BarraCelular({
       >
         <IconeMenuCelular width={22} height={22} />
         <span className="max-w-full truncate px-1">Menu</span>
-        {pedidosNovos > 0 && !menuAceso && (
+        {pedidosNovos > 0 && !menuAberto && (
           <span aria-hidden="true" className="absolute left-[calc(50%+6px)] top-1.5 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-surface" />
         )}
       </button>
@@ -350,6 +350,10 @@ export function MobileNav({
           if (e.target === ref.current) setAberto(false);
         }}
         aria-label="Menu"
+        // ao lado da folha (tablet, celular deitado) o toque cai no próprio dialog
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setAberto(false);
+        }}
         className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       >
         <div
@@ -360,8 +364,8 @@ export function MobileNav({
           className="mx-auto flex h-full max-w-md flex-col justify-end gap-2 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))]"
           style={{ paddingBottom: PE_DA_BARRA }}
         >
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-[30px] bg-surface px-3 pb-2.5 shadow-lg shadow-black/15 ring-1 ring-line/60">
-            <button type="button" onClick={() => setAberto(false)} aria-label="Fechar menu" className="flex h-5 shrink-0 items-center justify-center">
+          <div className="folha-menu flex min-h-0 flex-col gap-2 overflow-y-auto rounded-[30px] bg-surface px-3 pb-2.5 shadow-lg shadow-black/15 ring-1 ring-line/60">
+            <button type="button" onClick={() => setAberto(false)} aria-label="Fechar menu" className="relative z-10 -mb-6 flex h-11 shrink-0 items-start justify-center pt-2">
               <span className="h-[5px] w-9 rounded-full bg-fill-strong" />
             </button>
             <div className="shrink-0 px-2">

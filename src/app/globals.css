@@ -291,6 +291,13 @@ span.fonte-elegante {
   }
 }
 
+/* Menu do celular (app-nav.tsx): a folha sobe de baixo, em qualquer largura com barra inferior */
+@media (prefers-reduced-motion: no-preference) {
+  .folha-menu {
+    animation: subir-folha 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
 /* Gráficos de Relatórios: barras crescem e roscas desenham o arco; sem animação para quem pede menos movimento */
 @keyframes graf-crescer {
   from { transform: scaleY(0); }
