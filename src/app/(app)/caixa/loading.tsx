@@ -1,5 +1,5 @@
 import { EsqueletoLista } from "@/components/esqueleto";
 
 export default function Loading() {
-  return <EsqueletoLista />;
+  return <EsqueletoLista comBusca={false} />;
 }

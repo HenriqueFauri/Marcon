@@ -29,7 +29,7 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Botões | `btnPrimary` (terracota cheia, canto 10px), `btnSecondary`, `btnGhost` | `src/components/ui.tsx` |
 | Ação dentro de uma linha (Pagar, Receber, Copiar) | `btnSmall` (pílula pequena, some a cor) ou `btnSmallNeutro` (cinza pronto) | `src/components/ui.tsx` |
 | Período (mês, meses, datas) | `SeletorPeriodo` com `tipo="caixa"`, `"relatorio"` ou `"mes"` (único no app) | `src/components/seletor-periodo.tsx` |
-| Quatro números de um mesmo período | `FaixaNumeros` (uma faixa só; o primeiro é o principal; no celular o primeiro ocupa a linha e os outros dividem duas colunas). Em lista com período e filtro, não use grade de `StatCard` | `src/components/ui.tsx` |
+| Quatro números de um mesmo período | `FaixaNumeros` (uma faixa só; com `href`, o número leva à lista dele; o primeiro é o principal; no celular o primeiro ocupa a linha e os outros dividem duas colunas). Em lista com período e filtro, não use grade de `StatCard` | `src/components/ui.tsx` |
 | Período em lista (mês com setas e menu: Este mês, 3, 6, 12 meses, Tudo, Escolher datas) | `PeriodoMenu` (no lugar do `SeletorPeriodo` segmentado quando a tela tem busca e filtro; Vendas) | `src/components/seletor-periodo.tsx` |
 | Filtro ou período que abre por cima (lista suspensa no computador, folha de baixo no celular) | `MenuPopover` com `ItemMenu` (links que mudam a URL) | `src/components/menu-popover.tsx` |
 | Escolher uma opção numa linha de formulário (forma de pagamento, canal) | `SelecaoLinha` (seletor do aparelho no celular, lista no padrão do app no computador). O cartão pai precisa de `[&>div]:overflow-visible` | `src/components/selecao-linha.tsx` |
@@ -61,6 +61,8 @@ Leia antes de criar ou mudar qualquer tela. O padrão foi definido pelo dono em 
 | Trocar entre lista e fotos | `TrocaVista` (só ícones; para opções com texto, `Segmentado`) | `src/app/(app)/produtos/_components/troca-vista.tsx` |
 | Escrever direto na folha (título e descrição do anúncio) | `AutoTextarea` sem fundo, com a classe `campo` do editor. Só onde o texto aparece igual ao resultado; em formulário, `inputClass` | `src/app/(app)/produtos/[id]/anuncio/anuncios-editor.tsx` |
 | Fila de tarefas e produto em cartão de foto | `PedeAtencao` e `GaleriaProdutos` | `src/app/(app)/produtos/_components/lista-produtos.tsx` |
+| Cartão com gráfico (Relatórios) | `CartaoGrafico`: assunto pequeno em cima e a conclusão como título ("Seu pico: sexta, das 14h às 16h"), nunca só o nome do gráfico. Partes de um todo com `classeDaParte` (terracota para a maior, "Outros" listrado) | `src/components/graficos/cartao.tsx` |
+| Do vendido até o que sobrou | `CaminhoDoDinheiro`: fitas com a largura do valor, prejuízo em vermelho | `src/components/graficos/caminho-dinheiro.tsx` |
 | Linha de gráfico | Sempre arredondada: `ligarPontos` e, para saldo que muda aos degraus, `suavizarSaldo`. O valor ao tocar é o verdadeiro. Proibido gráfico em degrau | `src/lib/curva.ts` |
 | Chip da barra de favoritos | ícone com a cor do tipo (a mesma da capa nos Itens), fundo cinza | `extensao/src/barra.ts` |
 

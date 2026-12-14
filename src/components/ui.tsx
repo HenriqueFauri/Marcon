@@ -153,29 +153,44 @@ export function FaixaNumeros({
   itens,
   className = "",
 }: {
-  itens: { label: string; value: ReactNode; tone?: Tom; hint?: ReactNode }[];
+  // com href, o número leva à lista dele
+  itens: { label: string; value: ReactNode; tone?: Tom; hint?: ReactNode; href?: string }[];
   className?: string;
 }) {
   return (
     <div className={`hairline flex flex-wrap rounded-3xl bg-surface sm:grid sm:grid-cols-[1.3fr_1fr_1fr_1fr] ${className}`}>
-      {itens.map((i, n) => (
-        <div
-          key={i.label}
-          className={`min-w-0 px-3.5 sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
-            n === 0 ? "basis-full pb-3 pt-3" : `basis-1/3 border-t border-line py-3 sm:border-t-0 ${n > 1 ? "border-l" : ""}`
-          }`}
-        >
-          <p className="text-[13px] font-medium text-ink-muted">{i.label}</p>
+      {itens.map((i, n) => {
+        const celula = {
+          className: `min-w-0 sm:border-l sm:border-line sm:px-5 sm:py-4 sm:first:border-l-0 ${
+            n === 0 ? "basis-full px-3.5 pb-3 pt-3" : `basis-1/3 px-2.5 border-t border-line py-3 sm:border-t-0 ${n > 1 ? "border-l" : ""}`
+          }`,
+        };
+        const conteudo = (
+          <>
+          <p className="text-[13px] font-medium text-ink-muted">
+            {i.label}
+            {i.href && <span aria-hidden="true"> ›</span>}
+          </p>
           <p
             className={`mt-0.5 truncate font-bold tracking-tight tabular-nums ${TONS[i.tone ?? "neutral"]} ${
-              n === 0 ? "text-[30px]" : "text-[17px] sm:text-[24px]"
+              n === 0 ? "text-[30px]" : "text-[15px] min-[400px]:text-[17px] sm:text-[20px] xl:text-[24px]"
             }`}
           >
             {i.value}
           </p>
           {i.hint && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.hint}</p>}
-        </div>
-      ))}
+          </>
+        );
+        return i.href ? (
+          <Link key={i.label} href={i.href} className={`${celula.className} transition active:bg-fill sm:first:rounded-l-3xl sm:last:rounded-r-3xl sm:hover:bg-fill/50`}>
+            {conteudo}
+          </Link>
+        ) : (
+          <div key={i.label} {...celula}>
+            {conteudo}
+          </div>
+        );
+      })}
     </div>
   );
 }

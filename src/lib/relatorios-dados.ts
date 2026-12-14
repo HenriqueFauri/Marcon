@@ -4,11 +4,7 @@ import {
   diasEntre,
   margem,
   paginar,
-  serieEvolucao,
-  totaisDeVendas,
-  vendasConcluidas,
   type Intervalo,
-  type PeriodoRelatorio,
 } from "@/lib/relatorios";
 
 // Tudo que a página de Relatórios lê do banco. Cada consulta é paginada (o PostgREST corta em
@@ -74,37 +70,6 @@ export type OrdemProdutos = "vendidos" | "lucro" | "margem";
 
 export function ordenarProdutos(lista: ProdutoVendido[], ordem: OrdemProdutos) {
   return [...lista].sort((a, b) => (ordem === "vendidos" ? b.quantidade - a.quantidade : ordem === "lucro" ? b.lucro - a.lucro : b.margem - a.margem));
-}
-
-// ---------------------------------------------------------------------------
-// canais e formas de pagamento
-// ---------------------------------------------------------------------------
-
-export interface GrupoDeVendas {
-  nome: string;
-  vendas: number;
-  receita: number;
-  lucro: number;
-  margem: number;
-}
-
-export function agruparVendas(
-  vendas: { canal: string | null; forma_pagamento: string | null; valor_total: number; custo_total: number }[],
-  campo: "canal" | "forma_pagamento",
-  semNome: string,
-): GrupoDeVendas[] {
-  const mapa = new Map<string, { vendas: number; receita: number; custo: number }>();
-  for (const v of vendas) {
-    const nome = v[campo]?.trim() || semNome;
-    const g = mapa.get(nome) ?? { vendas: 0, receita: 0, custo: 0 };
-    g.vendas += 1;
-    g.receita += v.valor_total;
-    g.custo += v.custo_total;
-    mapa.set(nome, g);
-  }
-  return Array.from(mapa, ([nome, g]) => ({ nome, vendas: g.vendas, receita: g.receita, lucro: g.receita - g.custo, margem: margem(g.receita - g.custo, g.receita) })).sort(
-    (a, b) => b.receita - a.receita,
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -417,52 +382,5 @@ export async function analiseClientes(supabase: SupabaseClient, periodo: Interva
     melhoresDeSempre: [...todos].sort((a, b) => b.total - a.total).slice(0, 10),
     sumidos: todos.filter((c) => c.ultima < limite).sort((a, b) => b.total - a.total),
     diasSumido: DIAS_SUMIDO,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// o relatório inteiro de um período
-// ---------------------------------------------------------------------------
-
-export async function carregarRelatorio(supabase: SupabaseClient, periodo: PeriodoRelatorio) {
-  const hoje = hojeISO();
-  const [vendas, vendasAnteriores, produtos, caixa, caixaAnterior, parado, clientes] = await Promise.all([
-    vendasConcluidas(supabase, periodo.inicio, periodo.fimExclusivo),
-    vendasConcluidas(supabase, periodo.anterior.inicio, periodo.anterior.fimExclusivo),
-    produtosVendidos(supabase, periodo.inicio, periodo.fimExclusivo),
-    caixaDoPeriodo(supabase, periodo.inicio, periodo.fimExclusivo),
-    caixaDoPeriodo(supabase, periodo.anterior.inicio, periodo.anterior.fimExclusivo),
-    dinheiroParado(supabase, hoje),
-    analiseClientes(supabase, periodo, hoje),
-  ]);
-
-  const maisVendidos = ordenarProdutos(produtos, "vendidos").slice(0, 5);
-  const maisLucrativos = ordenarProdutos(produtos, "lucro").slice(0, 5);
-  // margem baixa: vendeu e rendeu pouco (menos de 15%) ou deu prejuízo; os piores primeiro
-  const margemBaixa = produtos
-    .filter((p) => p.receita > 0 && p.margem < 15)
-    .sort((a, b) => a.margem - b.margem)
-    .slice(0, 5);
-
-  const idsComFoto = [...maisVendidos, ...maisLucrativos, ...margemBaixa].map((p) => p.id).filter((id): id is string => !!id);
-  for (const p of parado.maiores) idsComFoto.push(p.id);
-  const capas = await capasDeProdutos(supabase, idsComFoto);
-
-  return {
-    vendas,
-    totais: totaisDeVendas(vendas),
-    totaisAnteriores: totaisDeVendas(vendasAnteriores),
-    serie: serieEvolucao(vendas, periodo.de, periodo.ate),
-    produtos,
-    maisVendidos,
-    maisLucrativos,
-    margemBaixa,
-    canais: agruparVendas(vendas, "canal", "Sem canal"),
-    pagamentos: agruparVendas(vendas, "forma_pagamento", "Não informada"),
-    caixa,
-    caixaAnterior,
-    parado,
-    clientes,
-    capas,
   };
 }

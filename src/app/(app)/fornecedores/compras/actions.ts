@@ -75,7 +75,7 @@ export async function registrarPedidoCompra(dados: DadosPedido): Promise<ActionR
     revalidatePath("/fornecedores/compras");
     revalidatePath("/fornecedores/reposicao");
     revalidatePath("/produtos", "layout");
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     if (aPrazo) {
       revalidatePath("/contas-a-pagar");

@@ -17,13 +17,14 @@ export interface VendaResumo {
   valor_total: number;
   custo_total: number; // custo dos produtos + outros gastos da venda (motoboy, embalagem)
   outros_gastos: number;
+  created_at: string; // quando foi registrada (o dia da venda é data)
 }
 
 export async function vendasConcluidas(supabase: SupabaseClient, inicio: string, fimExclusivo: string | null) {
   const linhas = await paginar<VendaResumo>((de, ate) => {
     let q = supabase
       .from("vendas")
-      .select("id, data, canal, cliente_id, forma_pagamento, valor_total, custo_total, outros_gastos")
+      .select("id, data, canal, cliente_id, forma_pagamento, valor_total, custo_total, outros_gastos, created_at")
       .eq("status", "concluida")
       .gte("data", inicio)
       .order("data")
@@ -264,4 +265,31 @@ export function serieEvolucao(
     p.vendas += 1;
   }
   return { gran, pontos };
+}
+
+// ---------------------------------------------------------------------------
+// Margem por canal de venda e por forma de pagamento (o lucro já desconta os outros gastos)
+// ---------------------------------------------------------------------------
+
+export interface GrupoDeVendas {
+  nome: string;
+  vendas: number;
+  receita: number;
+  lucro: number;
+  margem: number;
+}
+
+export function agruparVendas(vendas: VendaResumo[], campo: "canal" | "forma_pagamento", semNome: string): GrupoDeVendas[] {
+  const mapa = new Map<string, { vendas: number; receita: number; custo: number }>();
+  for (const v of vendas) {
+    const nome = v[campo]?.trim() || semNome;
+    const g = mapa.get(nome) ?? { vendas: 0, receita: 0, custo: 0 };
+    g.vendas += 1;
+    g.receita += v.valor_total;
+    g.custo += v.custo_total;
+    mapa.set(nome, g);
+  }
+  return Array.from(mapa, ([nome, g]) => ({ nome, vendas: g.vendas, receita: g.receita, lucro: g.receita - g.custo, margem: margem(g.receita - g.custo, g.receita) })).sort(
+    (a, b) => b.receita - a.receita,
+  );
 }

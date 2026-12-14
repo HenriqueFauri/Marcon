@@ -178,7 +178,7 @@ export async function criarProduto(formData: FormData): Promise<ActionResult> {
     if (!erroCadastro) {
       const id = String(novoId);
       revalidarProduto(id);
-      if (estoqueInicial > 0 || linhasVariacao.some((v) => v.estoque > 0)) revalidatePath("/fluxo-de-caixa");
+      if (estoqueInicial > 0 || linhasVariacao.some((v) => v.estoque > 0)) revalidatePath("/caixa");
       return { ok: true, message: "Produto cadastrado.", id };
     }
     if (!semFuncao(erroCadastro)) return erroCodigo(erroCadastro) ?? falha(erroCadastro);
@@ -217,7 +217,7 @@ export async function criarProduto(formData: FormData): Promise<ActionResult> {
           error: `Produto criado, mas o estoque inicial não foi registrado: ${rpcError.message}`,
         };
       }
-      revalidatePath("/fluxo-de-caixa");
+      revalidatePath("/caixa");
     }
 
     if (linhasVariacao.length > 0) {
@@ -260,14 +260,14 @@ export async function criarProduto(formData: FormData): Promise<ActionResult> {
         });
         if (rpcError) {
           revalidarProduto(produto.id);
-          revalidatePath("/fluxo-de-caixa");
+          revalidatePath("/caixa");
           return {
             ok: false,
             error: `Produto criado, mas o estoque inicial de "${v.nome}" não foi registrado: ${rpcError.message}`,
           };
         }
       }
-      revalidatePath("/fluxo-de-caixa");
+      revalidatePath("/caixa");
     }
 
     revalidarProduto(produto.id);
@@ -341,7 +341,7 @@ export async function registrarEntradaEstoque(formData: FormData): Promise<Actio
     if (error) return falha(error);
 
     revalidarProduto(produtoId);
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     return {
       ok: true,
       message: quantidade === 1 ? "Entrou 1 unidade." : `Entraram ${quantidade} unidades.`,
@@ -432,7 +432,7 @@ export async function desfazerMovimentoEstoque(dados: { movimentoId: string; pro
     if (error) return falha(error);
 
     revalidarProduto(dados.produtoId);
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/");
     return ok("Desfeito.");
   } catch (e) {
@@ -499,7 +499,7 @@ export async function criarVariacao(formData: FormData): Promise<ActionResult> {
         revalidarProduto(produtoId);
         return { ok: false, error: `Variação criada, mas o estoque inicial não foi registrado: ${rpcError.message}` };
       }
-      revalidatePath("/fluxo-de-caixa");
+      revalidatePath("/caixa");
     }
 
     revalidarProduto(produtoId);
@@ -606,7 +606,7 @@ export async function excluirProduto(produtoId: string, apagarHistorico: boolean
     if (error) return falha(error);
 
     revalidarProduto();
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     return ok("Produto excluído.");
   } catch (e) {
     return falha(e);

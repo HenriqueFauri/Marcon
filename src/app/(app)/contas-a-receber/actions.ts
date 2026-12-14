@@ -52,7 +52,7 @@ export async function receberParcela(parcelaId: string, valor: number, data?: st
     }
 
     revalidatePath("/contas-a-receber");
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/clientes");
     revalidatePath("/");
     return ok(
@@ -79,7 +79,7 @@ export async function desfazerRecebimento(parcelaId: string): Promise<ActionResu
     if (parcela) revalidatePath(`/vendas/${parcela.venda_id}`);
 
     revalidatePath("/contas-a-receber");
-    revalidatePath("/fluxo-de-caixa");
+    revalidatePath("/caixa");
     revalidatePath("/clientes");
     revalidatePath("/");
     return { ok: true, message: "Recebimento desfeito.", id: volta };

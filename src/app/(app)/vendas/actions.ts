@@ -33,7 +33,7 @@ const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 function revalidarVendas() {
   revalidatePath("/vendas");
   revalidatePath("/produtos");
-  revalidatePath("/fluxo-de-caixa");
+  revalidatePath("/caixa");
   revalidatePath("/contas-a-receber");
   revalidatePath("/clientes");
   revalidatePath("/");

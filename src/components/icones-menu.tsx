@@ -133,7 +133,7 @@ export const ICONES_MENU: Record<string, ComponentType<P>> = {
   "/zap": Whatsapp,
   "/produtos": Produtos,
   "/fornecedores": Fornecedores,
-  "/fluxo-de-caixa": Caixa,
+  "/caixa": Caixa,
   "/relatorios": Relatorios,
   "/indique": Indique,
   "/configuracoes": Configuracoes,
