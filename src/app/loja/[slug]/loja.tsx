@@ -1088,12 +1088,16 @@ function FotoAmpliada({ url, alt, onFechar }: { url: string | null; alt: string;
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (url && !d.open) d.showModal();
+    if (url && !d.open) {
+      d.showModal();
+      d.focus(); // sem contorno no X ao abrir pelo toque; no teclado, o Tab chega nele
+    }
     if (!url && d.open) d.close();
   }, [url]);
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       // o React propaga close e click pela árvore: sem parar aqui, fecharia também a janela do produto
       onClose={(e) => {
         e.stopPropagation();
@@ -1103,7 +1107,7 @@ function FotoAmpliada({ url, alt, onFechar }: { url: string | null; alt: string;
         e.stopPropagation();
         onFechar();
       }}
-      className="m-0 h-dvh max-h-none w-screen max-w-none bg-black p-0 backdrop:bg-black"
+      className="m-0 h-dvh max-h-none w-screen max-w-none bg-black p-0 outline-none backdrop:bg-black"
     >
       {url && (
         <>

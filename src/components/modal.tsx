@@ -37,6 +37,9 @@ export function Modal({
       // mostra o dialog sem ser modal. Tira o atributo (sem disparar o fechar) e abre como modal.
       if (dialog.open) dialog.removeAttribute("open");
       dialog.showModal();
+      // o foco fica na janela, não no X: o Safari contorna o botão mesmo no toque. Se o
+      // navegador levou o foco para um campo, ele fica lá; no teclado, o Tab chega no X.
+      if (!document.activeElement?.matches("input, textarea, select")) dialog.focus();
     }
     if (!open && dialog.open) dialog.close();
   }, [open]);
@@ -51,6 +54,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       // o React propaga o close de um dialog aninhado (ex.: confirmar exclusão dentro do editar)
       // até o dialog de fora; só fecha quando quem fechou foi este
       onCancel={(e) => {
@@ -69,7 +73,7 @@ export function Modal({
       onClick={(e) => {
         if (e.target === ref.current) tentarFechar();
       }}
-      className={`m-auto max-h-[92dvh] w-[calc(100%-2rem)] ${largura} overflow-y-auto rounded-[28px] bg-surface p-0 text-ink shadow-2xl shadow-black/30 backdrop:bg-black/40 backdrop:backdrop-blur-sm ${
+      className={`m-auto max-h-[92dvh] w-[calc(100%-2rem)] ${largura} overflow-y-auto rounded-[28px] bg-surface p-0 text-ink outline-none shadow-2xl shadow-black/30 backdrop:bg-black/40 backdrop:backdrop-blur-sm ${
         folha
           ? "folha max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
           : ""
