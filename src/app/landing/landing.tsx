@@ -1,20 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { BarraTopo } from "./barra-topo";
 import {
   IconBox,
   IconCheck,
-  IconPencil,
-  IconPlus,
-  IconReceipt,
-  IconCart,
-  IconMegaphone,
-  IconMinus,
   IconSparkles,
-  IconWallet,
   IconWhatsapp,
 } from "@/components/icons";
+import { SeloEstoque } from "@/components/selo-estoque";
 import { formatBRL } from "@/lib/format";
 import { ANUAL_POR_MES, DIAS_DE_TESTE, MESES_GRATIS_ANUAL, PLANO_GRATIS, PLANOS } from "@/lib/planos";
 
@@ -153,7 +147,10 @@ function Icone({ tamanho, brilho = false }: { tamanho: number; brilho?: boolean 
 function Cena({ giro, className = "", children }: { giro: number; className?: string; children: ReactNode }) {
   return (
     <div aria-hidden="true" className={`flutuar pointer-events-none relative select-none ${className}`}>
-      <div style={{ transform: `rotate(${giro}deg)` }}>{children}</div>
+      {/* inclinada só no computador: no celular o giro cortava a tela */}
+      <div className="lg:rotate-(--giro)" style={{ "--giro": `${giro}deg` } as CSSProperties}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -182,11 +179,12 @@ function Notificacao({ titulo, corpo, quando = "agora" }: { titulo: string; corp
   );
 }
 
+// No computador o aviso flutua por cima da tela; no celular fica embaixo dela, sem cobrir nada.
 function Flutuante({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
     <div
       aria-hidden="true"
-      className={`flutuar flutuar-atrasado pointer-events-none relative z-10 -mt-3 w-[min(290px,92%)] select-none sm:absolute sm:mt-0 ${className}`}
+      className={`flutuar flutuar-atrasado pointer-events-none relative mt-3.5 w-full select-none lg:absolute lg:z-10 lg:mt-0 lg:w-[290px] ${className}`}
     >
       {children}
     </div>
@@ -196,25 +194,6 @@ function Flutuante({ className = "", children }: { className?: string; children:
 // ---------------------------------------------------------------------------
 // Pedaços das telas, iguais aos do app
 // ---------------------------------------------------------------------------
-
-function Cabecalho({ titulo, sub }: { titulo: string; sub?: string }) {
-  return (
-    <div className="px-1.5 pt-1.5">
-      <p className="text-[24px] font-bold leading-tight tracking-tight text-ink">{titulo}</p>
-      {sub && <p className="mt-0.5 text-[13px] text-ink-muted">{sub}</p>}
-    </div>
-  );
-}
-
-function Stat({ rotulo, valor, tom = "text-ink", dica }: { rotulo: string; valor: string; tom?: string; dica?: string }) {
-  return (
-    <div className="hairline rounded-3xl bg-surface p-4">
-      <p className="text-[12px] font-medium text-ink-muted">{rotulo}</p>
-      <p className={`mt-1 truncate text-[20px] font-bold tracking-tight tabular-nums ${tom}`}>{valor}</p>
-      {dica && <p className="mt-0.5 truncate text-[12px] text-ink-muted">{dica}</p>}
-    </div>
-  );
-}
 
 function Cartao({ titulo, acao, children }: { titulo?: ReactNode; acao?: ReactNode; children: ReactNode }) {
   return (
@@ -238,11 +217,7 @@ function PainelVendas() {
     <div className="cartao-vivo vivo-calmo flex flex-col rounded-3xl p-[18px]">
       <div className="relative z-10 flex items-center justify-between gap-2">
         <p className="text-[13px] text-vivo-muted">Vendas</p>
-        <div className="vivo-abas grid grid-cols-3 rounded-full p-[3px] text-center text-[12px]">
-          <span className="px-3 py-1 font-medium text-vivo-muted">Dia</span>
-          <span className="vivo-aba-ativa rounded-full px-3 py-1 font-semibold shadow-sm">Semana</span>
-          <span className="px-3 py-1 font-medium text-vivo-muted">Mês</span>
-        </div>
+        <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">7 dias</span>
       </div>
       <div className="relative -mx-[18px] mt-3 h-[130px]">
         <div className="vivo-grade" aria-hidden="true" />
@@ -258,18 +233,9 @@ function PainelVendas() {
         <p className="text-[13px] text-vivo-ink">Vendas em 7 dias</p>
         <p className="text-[36px] font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink">R$ 1.240,00</p>
         <p className="mt-1 text-[12px] text-vivo-muted">
-          11 vendas, lucro de <span className="font-semibold text-positive">R$ 506,20</span>
+          11 vendas, ticket médio R$ 112,73
         </p>
       </div>
-    </div>
-  );
-}
-
-function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <div>
-      <p className="mb-1.5 px-4 text-[12px] uppercase text-ink-muted">{titulo}</p>
-      <div className="hairline overflow-hidden rounded-3xl bg-surface">{children}</div>
     </div>
   );
 }
@@ -289,59 +255,66 @@ function LinhaResumo({ icone, tom, rotulo, valor, badge }: { icone: ReactNode; t
   );
 }
 
-function LinhaVenda({ cliente, sub, valor }: { cliente: string; sub: string; valor: string }) {
+// quadro da foto quando o produto não tem uma, como no app
+function SemFoto({ grande = false, tom = "bg-brand-tint text-brand-text" }: { grande?: boolean; tom?: string }) {
   return (
-    <div className="flex items-center gap-3 border-t border-line px-4 py-2.5 text-[15px] text-ink first:border-t-0">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{cliente}</span>
-        <span className="truncate text-[13px] text-ink-muted">{sub}</span>
-      </span>
-      <span className="font-semibold tabular-nums">{valor}</span>
+    <span className={`flex shrink-0 items-center justify-center ${grande ? "size-14 rounded-2xl" : "size-11 rounded-xl"} ${tom}`}>
+      <IconBox width={grande ? 28 : 22} height={grande ? 28 : 22} strokeWidth={1.9} />
+    </span>
+  );
+}
+
+function ItemCarrinho({ nome, preco }: { nome: string; preco: string }) {
+  return (
+    <div className="flex flex-col gap-2 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <SemFoto />
+        <p className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{nome}</p>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-[110px] rounded-xl border border-line bg-fill px-3 py-1.5 text-[15px] font-semibold tabular-nums text-ink">R$ {preco}</span>
+        <span className="flex items-center gap-5 rounded-full bg-canvas px-3.5 py-1 text-[15px] font-semibold text-ink">
+          <span>−</span>1<span>+</span>
+        </span>
+      </div>
     </div>
   );
 }
 
-function ItemCarrinho({ nome, rotulo, preco, qtd }: { nome: string; rotulo?: string; preco: string; qtd: number }) {
+function ProdutoNaLista({ nome, preco, lucro, estoque }: { nome: string; preco: string; lucro: string; estoque: number }) {
   return (
     <div className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-tint text-brand-text">
-        <IconBox width={20} height={20} strokeWidth={1.9} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] text-ink">{nome}</p>
-        {rotulo && (
-          <p className="mt-0.5 inline-block rounded-full bg-fill px-2 py-0.5 text-[11px] font-medium text-ink-2">{rotulo}</p>
-        )}
-        <div className="mt-1.5 flex w-[7.5rem] items-center gap-1.5 rounded-xl border border-line bg-fill px-2.5 py-1 text-ink-muted">
-          <span className="text-[13px]">R$</span>
-          <span className="flex-1 text-[13px] font-semibold tabular-nums text-ink">{preco}</span>
-          <IconPencil width={12} height={12} className="text-ink-faint" />
-        </div>
+      <SemFoto grande />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <p className="text-[15px] font-medium leading-snug text-ink">{nome}</p>
+        <SeloEstoque produto={{ estoque_total: estoque, alerta_estoque_baixo: 2, unidade_medida: "un" }} />
       </div>
-      <div className="flex items-center rounded-full bg-canvas text-ink">
-        <span className="flex h-[30px] w-[30px] items-center justify-center text-lg">−</span>
-        <span className="w-5 text-center text-[15px] font-semibold tabular-nums">{qtd}</span>
-        <span className="flex h-[30px] w-[30px] items-center justify-center text-lg">+</span>
+      <div className="shrink-0 text-right tabular-nums">
+        <p className="text-[15px] font-semibold text-ink">{preco}</p>
+        <p className="text-[13px] text-positive">{lucro}</p>
       </div>
     </div>
   );
 }
 
-function Foto({ tom, capa = false }: { tom: string; capa?: boolean }) {
+function LinhaDoCampo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <div className={`relative flex aspect-square items-center justify-center rounded-xl ${tom}`}>
-        <IconBox width={26} height={26} strokeWidth={1.6} />
-        {capa && (
-          <span className="absolute left-1 top-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-            Capa
-          </span>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-1">
-        <span className="rounded-full bg-fill py-1 text-center text-[10px] font-semibold text-ink">Copiar</span>
-        <span className="rounded-full bg-fill py-1 text-center text-[10px] font-semibold text-ink">Baixar</span>
-      </div>
+    <div className="flex justify-between gap-3 border-t border-line py-2.5 text-[15px] first:border-t-0">
+      <span className="text-ink">{rotulo}</span>
+      <span className="text-ink-muted">{valor} ›</span>
+    </div>
+  );
+}
+
+function UltimaVenda({ titulo, detalhe, total }: { titulo: string; detalhe: string; total: string }) {
+  return (
+    <div className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
+      <SemFoto />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold leading-snug text-ink">{titulo}</span>
+        <span className="block text-[12px] text-ink-muted">{detalhe}</span>
+      </span>
+      <span className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink">{total}</span>
     </div>
   );
 }
@@ -377,32 +350,35 @@ function ItemImportado({ nome, custo, venda, estoque }: { nome: string; custo: s
 // Telas
 // ---------------------------------------------------------------------------
 
-function TelaProduto() {
+function TelaProdutos() {
   return (
     <Tela>
-      <Cabecalho titulo="Fone KZ ZSN Pro" sub="Fones · KZ" />
-      <div className="grid grid-cols-4 gap-1.5">
-        {[
-          { rotulo: "Entrada", icone: <IconPlus width={15} height={15} /> },
-          { rotulo: "Saída", icone: <IconMinus width={15} height={15} /> },
-          { rotulo: "Ajustar", icone: <IconPencil width={14} height={14} /> },
-          { rotulo: "Anúncios", icone: <IconMegaphone width={14} height={14} /> },
-        ].map((a) => (
-          <span key={a.rotulo} className="hairline flex flex-col items-center gap-1 rounded-2xl bg-surface py-2.5 text-[10px] font-medium text-ink-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-tint text-brand-text">{a.icone}</span>
-            {a.rotulo}
-          </span>
-        ))}
+      <div className="flex items-center justify-between px-1.5 pt-1">
+        <p className="text-[26px] font-bold tracking-tight text-ink">Produtos</p>
+        <span className="bg-botao-chapado rounded-[9px] px-3 py-1.5 text-[13px] font-semibold">+ Novo</span>
       </div>
-      <span className="bg-brand-fill flex items-center justify-center gap-1.5 rounded-full py-2.5 text-[14px] font-semibold text-on-brand">
-        <IconCart width={15} height={15} /> Vender
-      </span>
-      <div className="grid grid-cols-2 gap-2.5">
-        <Stat rotulo="Custo médio" valor="R$ 47,50" dica="Fornecedor: Importa SP" />
-        <Stat rotulo="Preço de venda" valor="R$ 89,90" dica="47,2% de margem" />
-        <Stat rotulo="Em estoque" valor="6 un." tom="text-positive" dica="Alerta com 2 ou menos" />
-        <Stat rotulo="Vendidos" valor="18" dica="R$ 763,20 de lucro" />
+      <div className="cartao-vivo vivo-calmo rounded-3xl p-4">
+        <p className="text-[13px] text-vivo-muted">Se vender tudo que tem</p>
+        <p className="text-[36px] font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink">R$ 6.420,00</p>
+        <p className="text-[13px] text-vivo-muted">86 unidades de 24 produtos</p>
+        <div className="relative z-10 mt-4 flex h-3 gap-[3px]">
+          <i className="block w-[56%] rounded-full bg-ink/25" />
+          <i className="block flex-1 rounded-full bg-positive" />
+        </div>
+        <div className="relative z-10 mt-2.5 flex justify-between gap-3 text-[13px] tabular-nums text-vivo-muted">
+          <p>
+            Você pagou<b className="block text-[17px] font-semibold text-vivo-ink">R$ 3.590,00</b>
+          </p>
+          <p className="text-right">
+            Seu lucro<b className="block text-[17px] font-semibold text-positive">R$ 2.830,00</b>
+          </p>
+        </div>
       </div>
+      <Cartao>
+        <ProdutoNaLista nome="Fone KZ ZSN Pro" preco="R$ 89,90" lucro="+R$ 42,40" estoque={6} />
+        <ProdutoNaLista nome="Carregador turbo 20W" preco="R$ 39,90" lucro="+R$ 21,90" estoque={2} />
+        <ProdutoNaLista nome="Smartwatch D20" preco="R$ 59,90" lucro="+R$ 38,40" estoque={0} />
+      </Cartao>
     </Tela>
   );
 }
@@ -410,24 +386,29 @@ function TelaProduto() {
 function TelaNovaVenda() {
   return (
     <Tela>
-      <div className="flex flex-col items-center gap-0.5 pb-1 pt-2">
+      <div className="flex flex-col items-center gap-0.5 pt-1">
         <span className="text-[13px] text-ink-muted">Total · 2 itens</span>
-        <span className="text-[38px] font-bold leading-[1.05] tracking-tight tabular-nums text-ink">R$ 129,80</span>
-        <span className="mt-1 rounded-full bg-positive-tint px-3 py-1 text-[12px] font-semibold text-positive">
-          Lucro de R$ 64,30
-        </span>
+        <span className="text-[40px] font-bold leading-[1.05] tracking-tight tabular-nums text-ink">R$ 129,80</span>
+        <span className="mt-1 rounded-full bg-positive-tint px-3 py-1 text-[13px] font-semibold text-positive">Lucro de R$ 64,30</span>
       </div>
-      <Cartao titulo="Carrinho (2)">
-        <ItemCarrinho nome="Fone KZ ZSN Pro" rotulo="Preto" preco="89,90" qtd={1} />
-        <ItemCarrinho nome="Carregador turbo 20W" preco="39,90" qtd={1} />
-        <div className="mt-1 flex items-center gap-3 border-t border-line pt-2.5 text-[15px] text-brand-text">
-          <span className="flex w-10 justify-center">
-            <IconPlus width={18} height={18} strokeWidth={2.2} />
-          </span>
-          Adicionar produto
-        </div>
+      <p className="-mb-1.5 px-4 text-[12px] uppercase text-ink-muted">Carrinho · 2 itens</p>
+      <Cartao>
+        <ItemCarrinho nome="Fone KZ ZSN Pro" preco="89,90" />
+        <ItemCarrinho nome="Carregador turbo 20W" preco="39,90" />
       </Cartao>
-      <span className="bg-brand-fill flex h-[48px] items-center justify-center rounded-full text-[16px] font-semibold text-on-brand shadow-lg shadow-brand/30">
+      <p className="-mb-1.5 px-4 text-[12px] uppercase text-ink-muted">Cliente e pagamento</p>
+      <div className="hairline rounded-3xl bg-surface px-4 py-1">
+        <LinhaDoCampo rotulo="Cliente" valor="Rafael Costa" />
+        <div className="grid grid-cols-2 rounded-[10px] bg-fill p-0.5 text-center text-[13px] text-ink">
+          <span className="rounded-lg bg-surface py-1.5 font-semibold shadow-sm">À vista</span>
+          <span className="py-1.5">A prazo ou parcelado</span>
+        </div>
+        <div className="mt-1.5">
+          <LinhaDoCampo rotulo="Forma de pagamento" valor="Pix" />
+          <LinhaDoCampo rotulo="Canal de venda" valor="Marketplace" />
+        </div>
+      </div>
+      <span className="bg-botao-chapado flex h-12 items-center justify-center rounded-[9px] text-[15px] font-semibold">
         Registrar venda · R$ 129,80
       </span>
     </Tela>
@@ -437,33 +418,39 @@ function TelaNovaVenda() {
 function TelaAnuncios() {
   return (
     <Tela>
-      <Cartao titulo="Fotos" acao={<span className="rounded-full bg-fill px-3 py-1 text-[12px] font-semibold text-ink">Baixar todas</span>}>
+      <div className="flex items-center justify-between px-1.5 pt-1">
+        <p className="text-[22px] font-bold tracking-tight text-ink">Fone KZ ZSN Pro</p>
+        <span className="rounded-[9px] bg-fill px-3 py-1.5 text-[13px] font-semibold text-ink">Editar</span>
+      </div>
+      <Cartao titulo="Anúncio para Marketplace" acao={<span className="text-[13px] text-ink-muted">3 fotos</span>}>
         <div className="grid grid-cols-3 gap-2">
-          <Foto tom="bg-brand-tint text-brand-text" capa />
-          <Foto tom="bg-info-tint text-info" />
-          <Foto tom="bg-warning-tint text-warning" />
-        </div>
-      </Cartao>
-      <Cartao titulo="Anúncio">
-        <div className="rounded-2xl border border-line p-3">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-ink-2">
-              Título <span className="font-normal text-ink-muted">(36/120)</span>
+          {["bg-brand-tint text-brand-text", "bg-info-tint text-info", "bg-warning-tint text-warning"].map((tom, i) => (
+            <span key={tom} className={`relative flex aspect-square items-center justify-center rounded-2xl ${tom}`}>
+              <IconBox width={30} height={30} strokeWidth={1.6} />
+              <span className="absolute right-1.5 top-1.5 flex size-[21px] items-center justify-center rounded-full bg-brand text-[11px] font-bold text-on-brand">
+                {i + 1}
+              </span>
             </span>
-            <span className="rounded-full bg-fill px-2.5 py-0.5 text-[11px] font-semibold text-ink">Copiar título</span>
-          </div>
-          <p className="rounded-xl bg-fill px-3 py-2 text-[13px] text-ink">Fone KZ ZSN Pro Preto com Microfone</p>
-          <div className="mb-1 mt-2.5 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-ink-2">Descrição</span>
-            <span className="rounded-full bg-fill px-2.5 py-0.5 text-[11px] font-semibold text-ink">Copiar descrição</span>
-          </div>
-          <p className="rounded-xl bg-fill px-3 py-2 text-[12px] leading-snug text-ink-2">
-            Fone in ear KZ ZSN Pro com cabo removível e microfone.
-            <br />• Driver híbrido
-            <br />• Conector P2
-          </p>
+          ))}
         </div>
+        <p className="mt-3.5 text-[21px] font-semibold leading-tight tracking-tight text-ink">Fone KZ ZSN Pro Preto com Microfone</p>
+        <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-ink">R$ 89,90</p>
+        <p className="mt-2.5 text-[15px] leading-snug text-ink-2">
+          Novo, na caixa. Som limpo, microfone para chamadas e estojo de carga.
+          <br />
+          <br />
+          Retirada ou entrega na cidade. Chama no chat.
+        </p>
       </Cartao>
+      <div className="hairline flex flex-col gap-2.5 rounded-3xl bg-surface p-4">
+        <div className="flex justify-between gap-2 text-[13px] text-ink-muted">
+          <span className="font-semibold text-positive">✓ Título</span>
+          <span>Descrição</span>
+          <span>Preço</span>
+          <span>Fotos</span>
+        </div>
+        <span className="bg-botao-chapado flex justify-center rounded-[9px] py-3 text-[15px] font-semibold">Copiar descrição</span>
+      </div>
     </Tela>
   );
 }
@@ -489,11 +476,11 @@ function TelaVitrine() {
   return (
     <Tela>
       <div className="-mx-3.5 -mt-3.5 overflow-hidden rounded-t-[34px]">
-        <p className="bg-brand-fill px-4 pb-1.5 pt-3 text-center text-[11px] font-medium text-on-brand">
+        <p className="bg-botao-chapado px-4 pb-1.5 pt-3 text-center text-[11px] font-medium">
           Frete grátis acima de R$ 150
         </p>
         <div className="flex items-center gap-2.5 border-b border-line bg-surface px-4 py-3">
-          <span className="bg-brand-fill flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold text-on-brand">
+          <span className="bg-botao-chapado flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold">
             L
           </span>
           <span className="min-w-0">
@@ -504,22 +491,22 @@ function TelaVitrine() {
       </div>
       <div className="rounded-xl bg-fill px-3 py-2 text-[12px] text-ink-muted">Buscar produto</div>
       <div className="flex gap-1.5 text-[11px] font-medium">
-        <span className="bg-brand-fill rounded-full px-3 py-1 text-on-brand">Todos</span>
+        <span className="bg-botao-chapado rounded-full px-3 py-1">Todos</span>
         <span className="rounded-full bg-fill px-3 py-1 text-ink-2">Fones</span>
         <span className="rounded-full bg-fill px-3 py-1 text-ink-2">Carregadores</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <ProdutoNaVitrine nome="Fone KZ ZSN Pro com microfone" preco="R$ 89,90" tom="bg-[#e7ddd3] text-[#8a6a4f]" selo="Últimas 2" />
-        <ProdutoNaVitrine nome="Carregador turbo 20W USB-C" preco="R$ 39,90" tom="bg-[#dbe6f3] text-[#4b6a8d]" />
+        <ProdutoNaVitrine nome="Carregador turbo 20W" preco="R$ 39,90" tom="bg-[#dbe6f3] text-[#4b6a8d]" />
         <ProdutoNaVitrine nome="Parafusadeira 12V Bivolt" preco="R$ 169,90" tom="bg-[#f3e3c9] text-[#9a6b1f]" />
-        <ProdutoNaVitrine nome="Smartwatch D20" preco="R$ 59,90" tom="bg-[#dcebe2] text-[#3f7556]" />
+        <ProdutoNaVitrine nome="Smartwatch D20" preco="R$ 59,90" tom="bg-[#dcebe2] text-[#3f7556]" selo="Esgotado" />
       </div>
       <div className="hairline flex items-center justify-between gap-3 rounded-2xl bg-surface px-3.5 py-2.5">
         <span>
           <span className="block text-[13px] font-semibold tabular-nums text-ink">R$ 129,80</span>
           <span className="block text-[11px] text-ink-muted">2 itens no pedido</span>
         </span>
-        <span className="bg-brand-fill rounded-full px-3.5 py-1.5 text-[12px] font-semibold text-on-brand">Ver pedido</span>
+        <span className="bg-botao-chapado rounded-full px-3.5 py-1.5 text-[12px] font-semibold">Ver pedido</span>
       </div>
     </Tela>
   );
@@ -544,7 +531,7 @@ function TelaImportar() {
           <ItemImportado nome="Carrinho controle remoto 4x4" custo="62,00" venda="119,90" estoque="7" />
           <ItemImportado nome="Relógio smartwatch D20" custo="21,50" venda="59,90" estoque="12" />
         </div>
-        <span className="bg-brand-fill mt-3 inline-flex rounded-full px-4 py-2 text-[14px] font-semibold text-on-brand shadow-sm shadow-brand/30">
+        <span className="bg-botao-chapado mt-3 inline-flex rounded-[9px] px-4 py-2 text-[14px] font-semibold">
           Importar 48 produtos
         </span>
       </Cartao>
@@ -555,20 +542,47 @@ function TelaImportar() {
 function TelaInicio() {
   return (
     <Tela>
-      <div className="px-1.5 pt-1.5">
-        <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">Sexta-feira, 2 de outubro</p>
-        <p className="text-[26px] font-bold leading-[1.15] tracking-tight text-ink">Boa tarde, Lucas</p>
-      </div>
-      <Grupo titulo="Resumo">
-        <LinhaResumo icone={<IconReceipt width={15} height={15} />} tom="bg-tile-warning text-on-tile-warning" rotulo="A receber" valor="R$ 180,00" />
-        <LinhaResumo icone={<IconBox width={15} height={15} />} tom="bg-brand text-on-brand" rotulo="Repor estoque" valor="3 itens" />
-        <LinhaResumo icone={<IconWallet width={15} height={15} />} tom="bg-tile-positive text-on-tile-positive" rotulo="Saldo em caixa" valor="R$ 2.318,40" />
-      </Grupo>
-      <Grupo titulo="Vendas de hoje">
-        <LinhaVenda cliente="Rafael Costa" sub="Pix · 14:32" valor="R$ 129,80" />
-        <LinhaVenda cliente="Venda avulsa" sub="Dinheiro · 11:05" valor="R$ 169,90" />
-        <LinhaVenda cliente="Bruna Alves" sub="Pix · 09:48" valor="R$ 59,90" />
-      </Grupo>
+      <Cartao titulo="Lucro" acao={<span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">Mês</span>}>
+        <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3.5">
+          <div className="relative">
+            <svg viewBox="0 0 120 68" fill="none" strokeWidth="11" strokeLinecap="round" className="block w-full">
+              <path d="M10 62a50 50 0 01100 0" stroke="var(--fill)" />
+              <path d="M10 62a50 50 0 01100 0" stroke="var(--positive)" pathLength={100} strokeDasharray="45 100" />
+            </svg>
+            <div className="absolute inset-x-0 bottom-0 text-center leading-none">
+              <b className="text-[21px] text-ink">45%</b>
+              <p className="mt-0.5 text-[11px] text-ink-muted">de margem</p>
+            </div>
+          </div>
+          <div>
+            <p className="text-[22px] font-bold tracking-tight tabular-nums text-positive">R$ 1.890,00</p>
+            <div className="my-2 flex h-2 gap-[3px]">
+              <i className="block w-[55%] rounded-full bg-fill" />
+              <i className="block flex-1 rounded-full bg-positive" />
+            </div>
+            <p className="text-[12px] text-ink-muted">Custo R$ 2.290,00</p>
+          </div>
+        </div>
+      </Cartao>
+      <Cartao titulo="Precisa de atenção">
+        <div className="flex flex-col gap-1.5">
+          {[
+            { n: 3, texto: "produtos acabando" },
+            { n: 2, texto: "vencem esta semana", valor: "R$ 180,00" },
+          ].map((a) => (
+            <div key={a.texto} className="flex items-center gap-2.5 rounded-xl bg-fill px-3 py-2.5 text-[14px] font-semibold text-ink">
+              <span className="flex min-w-6 items-center justify-center rounded-lg bg-brand text-[13px] text-on-brand">{a.n}</span>
+              <span className="min-w-0 flex-1">{a.texto}</span>
+              {a.valor && <span className="whitespace-nowrap tabular-nums text-ink-2">{a.valor}</span>}
+              <span className="text-ink-muted">›</span>
+            </div>
+          ))}
+        </div>
+      </Cartao>
+      <Cartao titulo="Últimas vendas" acao={<span className="text-[13px] font-semibold text-brand-text">Ver todas</span>}>
+        <UltimaVenda titulo="Fone KZ ZSN Pro e mais 1" detalhe="Rafael Costa, hoje, 14:32" total="R$ 129,80" />
+        <UltimaVenda titulo="Parafusadeira 12V Bivolt" detalhe="Venda avulsa, hoje, 11:05" total="R$ 169,90" />
+      </Cartao>
     </Tela>
   );
 }
@@ -588,6 +602,7 @@ function Recurso({
   invertido = false,
   fundo = "bg-surface",
   flutuante,
+  folga = "",
   children,
 }: {
   id: string;
@@ -598,12 +613,14 @@ function Recurso({
   invertido?: boolean;
   fundo?: string;
   flutuante?: ReactNode;
+  /** margem abaixo da tela, pro cartão flutuante que passa do pé dela */
+  folga?: string;
   children: ReactNode;
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-titulo`} className={`scroll-mt-11 overflow-hidden px-5 py-20 sm:py-28 ${fundo}`}>
       <div className="mx-auto grid max-w-[1024px] items-center gap-14 lg:grid-cols-2 lg:gap-20">
-        <div className={invertido ? "lg:order-2" : ""}>
+        <div className={`min-w-0 ${invertido ? "lg:order-2" : ""}`}>
           <p className="text-[17px] font-semibold text-brand-text">{rotulo}</p>
           <h2 id={`${id}-titulo`} className="mt-2 text-[34px] font-bold leading-[1.06] tracking-[-0.035em] sm:text-5xl">
             {titulo}
@@ -620,7 +637,7 @@ function Recurso({
             ))}
           </ul>
         </div>
-        <div className={`relative mx-auto w-full max-w-[380px] ${invertido ? "lg:order-1" : ""}`}>
+        <div className={`relative mx-auto w-full min-w-0 max-w-[380px] ${invertido ? "lg:order-1" : ""} ${folga}`}>
           <Cena giro={invertido ? -2.5 : 2.5}>{children}</Cena>
           {flutuante}
         </div>
@@ -668,7 +685,7 @@ export function Landing({ publico }: { publico: Publico }) {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
             <Link
               href="/login?modo=signup"
-              className="bg-brand-fill inline-flex items-center rounded-full px-6 py-3 text-[17px] font-semibold text-on-brand shadow-sm shadow-brand/30 transition active:scale-[0.98]"
+              className="bg-botao-chapado inline-flex items-center rounded-[9px] px-6 py-3 text-[17px] font-semibold transition active:scale-[0.98]"
             >
               Começar grátis
             </Link>
@@ -684,7 +701,7 @@ export function Landing({ publico }: { publico: Publico }) {
                 <PainelVendas />
               </Tela>
             </Cena>
-            <div className="-mt-3 flex flex-col gap-2 px-2 sm:-mt-10 sm:-mr-24 sm:ml-24">
+            <div className="mt-3.5 flex flex-col gap-2 lg:-mt-3 lg:-mr-24 lg:ml-24 lg:px-2">
               <Cena giro={1.5} className="flutuar-atrasado">
                 <div className="flex flex-col gap-2">
                   <Notificacao titulo="Caiu mais uma! 💸" corpo={`Fone KZ ZSN Pro +1 · R$ 129,80 · lucro R$ 64,30 · ${p.canal}`} />
@@ -713,14 +730,14 @@ export function Landing({ publico }: { publico: Publico }) {
             "Aviso quando algo está acabando",
           ]}
           flutuante={
-            <Flutuante className="ml-auto sm:-bottom-6 sm:-right-16 sm:ml-0">
+            <Flutuante className="hidden lg:-bottom-18 lg:-right-4 xl:-right-16 lg:block">
               <div className="hairline overflow-hidden rounded-3xl bg-surface shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <LinhaResumo icone={<IconBox width={15} height={15} />} tom="bg-brand text-on-brand" rotulo="Repor estoque" valor="3 itens" />
               </div>
             </Flutuante>
           }
         >
-          <TelaProduto />
+          <TelaProdutos />
         </Recurso>
 
         <Recurso
@@ -741,7 +758,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Frete, motoboy e embalagem descontados do lucro",
           ]}
           flutuante={
-            <Flutuante className="mr-auto sm:-left-16 sm:-top-16">
+            <Flutuante className="lg:-left-4 xl:-left-16 lg:-top-16">
               <Notificacao titulo="Vendeu! 🎉" corpo={`Fone KZ ZSN Pro +1 · R$ 129,80 · lucro R$ 64,30 · ${p.canal}`} />
             </Flutuante>
           }
@@ -767,7 +784,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "IA que escreve título e descrição a partir do cadastro",
           ]}
           flutuante={
-            <Flutuante className="ml-auto sm:-bottom-6 sm:-right-16 sm:ml-0">
+            <Flutuante className="hidden lg:-bottom-18 lg:-right-4 xl:-right-16 lg:block">
               <div className="hairline glass flex items-center gap-2.5 rounded-[22px] px-3.5 py-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-tint text-brand-text">
                   <IconSparkles width={18} height={18} />
@@ -785,6 +802,7 @@ export function Landing({ publico }: { publico: Publico }) {
 
         <Recurso
           id="vitrine"
+          folga="lg:mb-12"
           rotulo="Vitrine · no plano Marcon"
           invertido
           titulo={
@@ -800,7 +818,7 @@ export function Landing({ publico }: { publico: Publico }) {
             "Cupom de desconto, frete e retirada no local",
           ]}
           flutuante={
-            <Flutuante className="mr-auto sm:-left-16 sm:-bottom-6">
+            <Flutuante className="lg:-bottom-36 lg:-left-4 xl:-left-16">
               <div className="hairline glass rounded-[22px] p-3 text-left shadow-[0_24px_40px_-18px_rgba(0,0,0,0.35)]">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#25d366] text-white">
@@ -930,14 +948,14 @@ export function Landing({ publico }: { publico: Publico }) {
                 <PlanoItens itens={PLANO_GRATIS.inclui} />
                 <Link
                   href="/login?modo=signup"
-                  className="mt-8 inline-flex items-center justify-center rounded-full bg-fill px-6 py-3 text-[17px] font-medium text-ink transition hover:bg-fill-strong active:scale-[0.98]"
+                  className="mt-8 inline-flex items-center justify-center rounded-[9px] bg-fill px-6 py-3 text-[17px] font-medium text-ink transition hover:bg-fill-strong active:scale-[0.98]"
                 >
                   Começar grátis
                 </Link>
               </div>
 
               <div className="relative order-1 flex flex-col rounded-3xl border border-brand bg-surface p-6 shadow-[0_30px_60px_-30px_rgba(212,95,48,0.45)] sm:order-none sm:p-8">
-                <span className="absolute -top-3 left-6 rounded-full bg-brand-fill px-3 py-1 text-[12px] font-semibold text-on-brand sm:left-8">
+                <span className="absolute -top-3 left-6 rounded-full bg-botao-chapado px-3 py-1 text-[12px] font-semibold sm:left-8">
                   {DIAS_DE_TESTE} dias grátis
                 </span>
                 <h3 className="text-[19px] font-semibold tracking-tight">{PLANOS.marcon.nome}</h3>
@@ -956,7 +974,7 @@ export function Landing({ publico }: { publico: Publico }) {
                 <PlanoItens itens={PLANOS.marcon.inclui} />
                 <Link
                   href="/login?modo=signup"
-                  className="bg-brand-fill mt-6 inline-flex items-center justify-center rounded-full px-6 py-3 text-[17px] font-semibold text-on-brand shadow-sm shadow-brand/30 transition active:scale-[0.98]"
+                  className="bg-botao-chapado mt-6 inline-flex items-center justify-center rounded-[9px] px-6 py-3 text-[17px] font-semibold transition active:scale-[0.98]"
                 >
                   Começar teste grátis
                 </Link>
@@ -999,7 +1017,7 @@ export function Landing({ publico }: { publico: Publico }) {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
             <Link
               href="/login?modo=signup"
-              className="bg-brand-fill inline-flex items-center rounded-full px-6 py-3 text-[17px] font-semibold text-on-brand shadow-sm shadow-brand/30 transition active:scale-[0.98]"
+              className="bg-botao-chapado inline-flex items-center rounded-[9px] px-6 py-3 text-[17px] font-semibold transition active:scale-[0.98]"
             >
               Começar grátis
             </Link>
