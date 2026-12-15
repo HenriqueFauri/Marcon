@@ -1,43 +1,65 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminConfirmado, ehAdmin } from "@/lib/admin";
-import { rotuloDaSituacao, situacaoDaAssinatura } from "@/lib/assinatura";
-import { formatBRL, formatData, formatDataCurta } from "@/lib/format";
+import { adminConfirmado } from "@/lib/admin";
+import { dataISONoFuso, formatBRL, formatDataCurta, hojeISO, somarDias } from "@/lib/format";
 import { ANUAL_POR_MES, PLANOS } from "@/lib/planos";
-import { rotuloDoMotivo } from "@/lib/cortesia";
+import { rotuloDeComoConheceu, type MarcasDoLink } from "@/lib/origem";
+import { X0, X1, curvaMacia } from "@/lib/curva";
+import { ErrorMessage, PageHeader } from "@/components/ui";
+import { Grupo } from "@/components/ajustes";
+import { SetaLink, linkPendente } from "@/components/seta-link";
+import { IconAlert, IconDocumento, IconMegaphone, IconWallet } from "@/components/icons";
+import { carregarContas, saquesPendentes, type LinhaConta } from "./carregar";
+import { DIAS_PARADA } from "./paradas";
+import { AbasAdmin, Cartao, LinhaBarra, Pilula } from "./pecas";
 import { MotivosDeCancelamento } from "./motivos-de-cancelamento";
-import { OrigemDosCadastros, type LinhaDeOrigem } from "./origem-dos-cadastros";
-import { Badge, EmptyState, ErrorMessage, PageHeader, Segmentos, StatCard, Table, btnSecondary, tbodyClass, tdClass, thClass, theadClass } from "@/components/ui";
-import { SearchInput } from "@/components/search-input";
-import { bloqueada, contaGerenciavel, diasAtivos, etapaDoFunil, type FunilConta, type ResumoConta } from "./dados";
-import { AcoesRapidas } from "./gerenciar-conta";
-import { ContasParadas, contaParada } from "./contas-paradas";
-import { RolarParaAncora } from "@/components/rolar-para-ancora";
-
-const vendas = (n: number) => `${n} ${n === 1 ? "venda" : "vendas"}`;
+import { OrigemDosCadastros, type GrupoDeOrigem } from "./origem-dos-cadastros";
 
 export const metadata: Metadata = { title: "Administração" };
 
-// o Supabase devolve as contas em páginas; junta todas
-async function todasAsContas(admin: NonNullable<ReturnType<typeof createAdminClient>>) {
-  const contas: User[] = [];
-  for (let page = 1; ; page++) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) throw error;
-    contas.push(...data.users);
-    if (data.users.length < 1000) return contas;
+interface LinhaDeOrigem extends MarcasDoLink {
+  owner_id: string;
+  como_conheceu: string | null;
+}
+
+// o link marcado vale mais que o código de indicação: "instagram · bio"
+function rotuloDoLink(o: LinhaDeOrigem | undefined) {
+  const marcas = [o?.utm_source, o?.utm_medium, o?.utm_campaign].filter(Boolean).join(" · ");
+  return marcas || (o?.ref ? "Link de indicação" : null);
+}
+
+function agrupar(contas: LinhaConta[], chave: (c: LinhaConta) => string | null): GrupoDeOrigem[] {
+  const grupos = new Map<string, GrupoDeOrigem>();
+  for (const c of contas) {
+    const nome = chave(c);
+    if (!nome) continue;
+    const g = grupos.get(nome) ?? { nome, total: 0, venderam: 0, pagantes: 0 };
+    g.total += 1;
+    if (c.funil?.etapa === 2) g.venderam += 1;
+    if (c.grupo === "pagantes") g.pagantes += 1;
+    grupos.set(nome, g);
   }
+  return [...grupos.values()].sort((a, b) => b.total - a.total);
 }
 
-function criadaNaUltimaSemana(u: User) {
-  return new Date(u.created_at).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000;
+function Fazer({ href, icone, tom, texto, valor }: { href: string; icone: ReactNode; tom: string; texto: string; valor?: string }) {
+  return (
+    <Link href={href} className={`flex items-center gap-3 border-t border-line px-4 py-3 transition first:border-t-0 hover:bg-fill/60 active:bg-fill ${linkPendente}`}>
+      <span aria-hidden="true" className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg ${tom}`}>
+        {icone}
+      </span>
+      <span className="min-w-0 flex-1 text-[17px] leading-snug text-ink">{texto}</span>
+      {valor && <span className="shrink-0 text-[15px] tabular-nums text-ink-muted">{valor}</span>}
+      <SetaLink />
+    </Link>
+  );
 }
 
-export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
+export default async function AdminPage() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -48,295 +70,225 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const admin = createAdminClient();
   if (!admin) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <div>
         <PageHeader title="Administração" />
         <ErrorMessage>Defina SUPABASE_SERVICE_ROLE_KEY no servidor para ver as contas.</ErrorMessage>
       </div>
     );
   }
 
-  const sp = await searchParams;
-  const busca = (typeof sp.q === "string" ? sp.q : "").trim().toLowerCase();
-  const grupo = ["pagantes", "cortesia", "teste"].includes(String(sp.situacao)) ? String(sp.situacao) : "todas";
-
-  const [contas, { data: assinaturas }, { data: resumos, error: erroResumo }, { data: funis, error: erroFunil }, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
-    todasAsContas(admin),
-    admin.from("assinaturas").select("owner_id, plano, ciclo, status, proximo_vencimento, cortesia_ate, cortesia_em, cortesia_motivo"),
-    admin.rpc("admin_resumo_por_conta"),
-    admin.rpc("admin_funil_por_conta"),
+  const [{ linhas, erroResumo, erroFunil }, saques, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
+    carregarContas(admin),
+    saquesPendentes(admin),
     admin.from("cancelamento_motivos").select("id, owner_id, motivo, comentario, ciclo, criado_em").order("criado_em", { ascending: false }).limit(20),
     admin.from("cadastro_origem").select("owner_id, utm_source, utm_medium, utm_campaign, ref, como_conheceu").order("criado_em", { ascending: false }),
   ]);
-  const funilPorConta = new Map(((funis ?? []) as FunilConta[]).map((f) => [f.owner_id, f]));
-  const assinaturaPorConta = new Map((assinaturas ?? []).map((a) => [a.owner_id as string, a]));
-  const resumoPorConta = new Map(((resumos ?? []) as ResumoConta[]).map((r) => [r.owner_id, r]));
 
-  const linhas = contas
-    .map((u) => {
-      const situacao = situacaoDaAssinatura(assinaturaPorConta.get(u.id) ?? null, u.created_at);
-      const negocio = (u.user_metadata?.nome_negocio as string | undefined) || null;
-      const nome = (u.user_metadata?.nome as string | undefined) ?? (u.user_metadata?.full_name as string | undefined) ?? null;
-      const titulo = negocio ?? nome ?? u.email ?? "Sem nome";
-      const eAdmin = ehAdmin(u);
-      return {
-        u,
-        situacao,
-        rotulo: rotuloDaSituacao(situacao),
-        resumo: resumoPorConta.get(u.id),
-        // sem a função (erro ou migration 0069 não aplicada) não inventa "Sem produto"
-        funil: erroFunil ? null : etapaDoFunil(u, funilPorConta.get(u.id)),
-        dias: Number(funilPorConta.get(u.id)?.dias_ativos ?? 0),
-        titulo,
-        negocio,
-        nome,
-        eAdmin,
-        motivo: situacao.tipo === "cortesia" ? rotuloDoMotivo(assinaturaPorConta.get(u.id)?.cortesia_motivo) : null,
-        // a lista marca o admin pelo primeiro fator; as ações no servidor conferem os dois
-        gerenciavel: contaGerenciavel(u, {
-          titulo,
-          situacao,
-          motivo: assinaturaPorConta.get(u.id)?.cortesia_motivo,
-          admin: eAdmin,
-        }),
-      };
-    })
-    .sort((a, b) => b.u.created_at.localeCompare(a.u.created_at));
+  const hoje = hojeISO();
+  const criadaEm = linhas.map((l) => dataISONoFuso(new Date(l.u.created_at)));
+  // contas acumuladas, um ponto a cada 5 dias nos últimos 30
+  const marcos = [30, 25, 20, 15, 10, 5, 0].map((d) => somarDias(hoje, -d));
+  const curva = curvaMacia(marcos.map((m) => criadaEm.filter((c) => c <= m).length));
+  const novas = criadaEm.filter((c) => c > somarDias(hoje, -7)).length;
 
-  // pagantes = assinatura ativa ou atrasada; cortesia = plano dado pelo admin; teste = os 14 dias.
-  // Quem está no grátis aparece em "Todas" e na busca (4 filtros é o que cabe no celular).
-  const doGrupo = (tipo: string) => (tipo === "ativa" || tipo === "atrasada" ? "pagantes" : tipo === "cortesia" ? "cortesia" : tipo === "teste" ? "teste" : "outras");
-  const filtradas = linhas
-    .filter((l) => grupo === "todas" || doGrupo(l.situacao.tipo) === grupo)
-    .filter((l) => !busca || [l.u.email, l.negocio, l.nome].some((t) => t?.toLowerCase().includes(busca)));
-  const hrefDoFiltro = (g: string) => {
-    const p = new URLSearchParams();
-    if (g !== "todas") p.set("situacao", g);
-    if (busca) p.set("q", busca);
-    const qs = p.toString();
-    return qs ? `/admin?${qs}` : "/admin";
-  };
-
-  const listaPagantes = linhas.filter((l) => l.situacao.tipo === "ativa" || l.situacao.tipo === "atrasada");
-  const pagantes = listaPagantes.length;
+  const de = (g: LinhaConta["grupo"]) => linhas.filter((l) => l.grupo === g);
+  const pagantes = de("pagantes");
   // anual entra pelo equivalente mensal (R$ 149 / 12), para o número continuar sendo "por mês"
-  const receitaMensal = listaPagantes.reduce((s, l) => s + (l.situacao.ciclo === "anual" ? ANUAL_POR_MES : PLANOS.marcon.valor), 0);
+  const receitaMensal = pagantes.reduce((s, l) => s + (l.situacao.ciclo === "anual" ? ANUAL_POR_MES : PLANOS.marcon.valor), 0);
+  const partes = [
+    { rotulo: "Pagantes", filtro: "pagantes", qtd: pagantes.length, classe: "parte-1" },
+    { rotulo: "Cortesia", filtro: "cortesia", qtd: de("cortesia").length, classe: "parte-3" },
+    { rotulo: "Teste", filtro: "teste", qtd: de("teste").length, classe: "parte-2" },
+    { rotulo: "Grátis", filtro: "gratis", qtd: de("gratis").length, classe: "parte-4" },
+  ];
+
   const vendidoNoMes = linhas.reduce((s, l) => s + Number(l.resumo?.valor_mes ?? 0), 0);
+  const maisVenderam = linhas
+    .map((l) => ({ id: l.u.id, titulo: l.titulo, valor: Number(l.resumo?.valor_mes ?? 0) }))
+    .filter((l) => l.valor > 0)
+    .sort((a, b) => b.valor - a.valor)
+    .slice(0, 4);
 
   // funil: produto e venda contam quem chegou pelo menos até ali; a conta admin fica fora da base
   const base = linhas.filter((l) => !l.eAdmin);
-  const funil = {
-    semProduto: base.filter((l) => l.funil?.etapa === 0).length,
-    comProduto: base.filter((l) => (l.funil?.etapa ?? 0) >= 1).length,
-    comVenda: base.filter((l) => l.funil?.etapa === 2).length,
-    voltaram: base.filter((l) => l.dias >= 3).length,
-  };
+  const funil = [
+    { rotulo: "Cadastro", qtd: base.length, classe: "bg-brand" },
+    { rotulo: "1º produto", qtd: base.filter((l) => (l.funil?.etapa ?? 0) >= 1).length, classe: "bg-brand" },
+    { rotulo: "1ª venda", qtd: base.filter((l) => l.funil?.etapa === 2).length, classe: "bg-positive" },
+    { rotulo: "3 dias ativos ou mais", qtd: base.filter((l) => l.dias >= 3).length, classe: "bg-brand" },
+  ];
+
   const origemPorConta = new Map(((origens ?? []) as LinhaDeOrigem[]).map((o) => [o.owner_id, o]));
-  const contasComOrigem = base.map((l) => ({
-    origem: origemPorConta.get(l.u.id),
-    vendeu: l.funil?.etapa === 2,
-    pagante: l.situacao.tipo === "ativa" || l.situacao.tipo === "atrasada",
-  }));
-  const paradas = base
-    .filter((l) => !bloqueada(l.u))
-    .map((l) =>
-      contaParada({
-        id: l.u.id,
-        titulo: l.titulo,
-        situacao: l.rotulo.texto,
-        criadaEm: l.u.created_at,
-        ultimoLogin: l.u.last_sign_in_at,
-        ultimaVenda: l.resumo?.ultima_venda,
-      }),
-    )
-    .filter((c) => c !== null);
-  // abrir ou fechar a lista inteira mantém a busca e o filtro da tabela
-  const todasParadas = sp.paradas === "todas";
-  const hrefParadas = (() => {
-    const p = new URLSearchParams();
-    if (grupo !== "todas") p.set("situacao", grupo);
-    if (busca) p.set("q", busca);
-    if (!todasParadas) p.set("paradas", "todas");
-    const qs = p.toString();
-    return qs ? `/admin?${qs}` : "/admin";
-  })();
-  const pct = (n: number) => `${base.length ? Math.round((n / base.length) * 100) : 0}%`;
+  const porLink = agrupar(base, (c) => rotuloDoLink(origemPorConta.get(c.u.id)));
+  const porResposta = agrupar(base, (c) => {
+    const como = origemPorConta.get(c.u.id)?.como_conheceu;
+    return como ? rotuloDeComoConheceu(como) : null;
+  });
+
+  // o que pede ação, do mais urgente ao que pode esperar
+  const atrasadas = linhas.filter((l) => l.situacao.tipo === "atrasada");
+  const testesAcabando = linhas.filter((l) => !l.eAdmin && !l.bloqueada && l.situacao.tipo === "teste" && l.situacao.diasRestantes <= 4).slice(0, 3);
+  const paradas = linhas.filter((l) => l.diasParada !== null).length;
+  const temOQueFazer = saques.qtd > 0 || atrasadas.length > 0 || testesAcabando.length > 0 || paradas > 0;
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <RolarParaAncora />
-      <PageHeader
-        title="Administração"
-        action={
-          <Link href="/admin/indicacoes" className={btnSecondary}>
-            Indicações
-          </Link>
-        }
-      />
+    <div>
+      <PageHeader title="Administração" />
+      <AbasAdmin atual="visao" saques={saques.qtd} />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Contas" value={linhas.length} hint={`${linhas.filter((l) => criadaNaUltimaSemana(l.u)).length} nos últimos 7 dias`} />
-        <StatCard label="Pagantes" value={pagantes} tone="positive" hint={`${formatBRL(receitaMensal)} por mês`} />
-        <StatCard
-          label="Em teste"
-          value={linhas.filter((l) => l.situacao.tipo === "teste").length}
-          hint={`${linhas.filter((l) => l.situacao.tipo === "cortesia").length} cortesia, ${linhas.filter((l) => l.situacao.tipo === "gratis").length} no grátis`}
-        />
-        <StatCard label="Vendido pelas contas" value={formatBRL(vendidoNoMes)} hint="neste mês, todas somadas" />
-      </div>
-
-      {erroResumo && (
-        <div className="mb-4">
-          <ErrorMessage>Não consegui ler os números das contas. Rode a migration 0048_admin_seguro.sql.</ErrorMessage>
+      {(erroResumo || erroFunil) && (
+        <div className="mb-4 flex flex-col gap-2">
+          {erroResumo && <ErrorMessage>Não consegui ler os números das contas. Rode a migration 0048_admin_seguro.sql.</ErrorMessage>}
+          {erroFunil && <ErrorMessage>Não consegui ler o funil das contas. Rode a migration 0069_admin_funil_por_conta.sql.</ErrorMessage>}
         </div>
       )}
 
-      {/* funil: até onde as contas chegaram */}
-      <h2 className="mb-2 px-4 text-[13px] uppercase text-ink-muted">Funil</h2>
-      {erroFunil ? (
-        <div className="mb-6">
-          <ErrorMessage>Não consegui ler o funil das contas. Rode a migration 0069_admin_funil_por_conta.sql.</ErrorMessage>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <div className="flex flex-col gap-4 max-lg:contents lg:col-span-7 lg:self-stretch">
+          <section className="cartao-vivo entra-cartao flex min-h-[340px] min-w-0 flex-1 flex-col rounded-3xl p-[18px]">
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <h2 className="text-[13px] text-vivo-muted">Contas</h2>
+              <span className="vivo-abas rounded-full px-3 py-1 text-[12px] font-medium text-vivo-muted">30 dias</span>
+            </div>
+            <div className="relative -mx-[18px] mt-4 h-[170px] lg:h-[240px]">
+              <div className="vivo-grade" aria-hidden="true" />
+              {curva && (
+                <svg viewBox="0 0 300 140" preserveAspectRatio="none" className="vivo-curva absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="contas-sob" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" className="vivo-sob-1" />
+                      <stop offset="1" className="vivo-sob-2" />
+                    </linearGradient>
+                  </defs>
+                  <path d={`${curva.d} L${X1} 140 L${X0} 140z`} fill="url(#contas-sob)" />
+                  <path d={curva.d} className="vivo-fio" />
+                </svg>
+              )}
+              {curva && (
+                <span
+                  className="vivo-ponto vivo-ponto-fim"
+                  style={{ left: `${(curva.ultimo.x / 3).toFixed(2)}%`, top: `${(curva.ultimo.y / 1.4).toFixed(2)}%` }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="absolute bottom-0 left-[14px] text-[11px] text-vivo-muted">{formatDataCurta(marcos[0])}</span>
+              <span className="absolute bottom-0 right-[14px] text-[11px] font-semibold text-brand-text">hoje</span>
+            </div>
+            <div className="relative z-10 mt-auto pb-6 pt-3 text-center">
+              <p className="text-[15px] text-vivo-ink">Contas cadastradas</p>
+              <p className="text-[52px] font-bold leading-[1.1] tracking-tighter tabular-nums text-vivo-ink">{linhas.length}</p>
+              <p className="mt-1 text-[13px] text-vivo-muted">{novas} nos últimos 7 dias</p>
+            </div>
+          </section>
         </div>
-      ) : (
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Só cadastro" value={funil.semProduto} hint={`${pct(funil.semProduto)} das contas, sem produto`} />
-          <StatCard label="Com 1º produto" value={funil.comProduto} hint={`${pct(funil.comProduto)} das contas`} />
-          <StatCard label="Com 1ª venda" value={funil.comVenda} tone="positive" hint={`${pct(funil.comVenda)} das contas`} />
-          <StatCard label="3 dias ativos ou mais" value={funil.voltaram} hint={`${pct(funil.voltaram)} das contas`} />
-        </div>
-      )}
 
-      <OrigemDosCadastros contas={contasComOrigem} falhou={!!erroOrigens} semFunil={!!erroFunil} />
+        {/* no celular o que pede ação vem primeiro */}
+        <div className="flex min-w-0 flex-col gap-4 max-lg:contents lg:col-span-5">
+          {temOQueFazer && (
+            <Grupo titulo="Para fazer" semPadding className="max-lg:-order-1">
+              {saques.qtd > 0 && (
+                <Fazer
+                  href="/admin/indicacoes"
+                  icone={<IconWallet width={16} height={16} />}
+                  tom="bg-brand-tint text-brand-text"
+                  texto={saques.qtd === 1 ? "1 saque para pagar" : `${saques.qtd} saques para pagar`}
+                  valor={formatBRL(saques.valor)}
+                />
+              )}
+              {atrasadas.map((l) => (
+                <Fazer
+                  key={l.u.id}
+                  href={`/admin/contas/${l.u.id}`}
+                  icone={<IconAlert width={16} height={16} />}
+                  tom="bg-warning-tint text-warning"
+                  texto={`${l.titulo} atrasou o pagamento`}
+                />
+              ))}
+              {testesAcabando.map((l) => (
+                <Fazer
+                  key={l.u.id}
+                  href={`/admin/contas/${l.u.id}`}
+                  icone={<IconDocumento width={16} height={16} />}
+                  tom="bg-info-tint text-info"
+                  texto={`Teste de ${l.titulo} acaba`}
+                  valor={l.situacao.diasRestantes === 1 ? "hoje" : `em ${l.situacao.diasRestantes} dias`}
+                />
+              ))}
+              {paradas > 0 && (
+                <Fazer
+                  href="/admin/contas?filtro=paradas"
+                  icone={<IconMegaphone width={16} height={16} />}
+                  tom="bg-fill text-ink-2"
+                  texto={`${paradas === 1 ? "1 conta parada" : `${paradas} contas paradas`} há ${DIAS_PARADA} dias ou mais`}
+                />
+              )}
+            </Grupo>
+          )}
 
-      {/* sem os números das contas a última venda some e todo mundo pareceria parado */}
-      {!erroResumo && <ContasParadas contas={paradas} todas={todasParadas} hrefAlternar={hrefParadas} />}
-
-      <Segmentos
-        rotulo="Filtrar contas"
-        className="mb-3"
-        itens={[
-          { href: hrefDoFiltro("todas"), label: "Todas", ativo: grupo === "todas" },
-          { href: hrefDoFiltro("pagantes"), label: "Pagantes", ativo: grupo === "pagantes" },
-          { href: hrefDoFiltro("cortesia"), label: "Cortesia", ativo: grupo === "cortesia" },
-          { href: hrefDoFiltro("teste"), label: "Teste", ativo: grupo === "teste" },
-        ]}
-      />
-      <div className="mb-4 sm:max-w-sm">
-        <SearchInput placeholder="Buscar por e-mail ou negócio" />
-      </div>
-
-      {filtradas.length === 0 ? (
-        <EmptyState title="Nenhuma conta encontrada" />
-      ) : (
-        <>
-          {/* celular: lista agrupada, cada conta abre o detalhe */}
-          <ul className="hairline divide-y divide-line overflow-hidden rounded-3xl bg-surface sm:hidden">
-            {filtradas.map(({ u, rotulo, resumo, titulo, gerenciavel, funil: etapa }) => (
-              <li key={u.id} className="flex items-center pr-2">
-                <Link
-                  href={`/admin/contas/${u.id}`}
-                  className={`flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 transition active:bg-fill ${bloqueada(u) ? "opacity-60" : ""}`}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[17px] text-ink">
-                      {titulo}
-                      {u.id === user!.id && <span className="text-ink-muted"> (você)</span>}
-                    </span>
-                    <span className="block truncate text-[13px] text-ink-muted">
-                      {[
-                        bloqueada(u) ? "Bloqueada" : rotulo.texto,
-                        // quem ainda não vendeu mostra onde parou no funil
-                        etapa && etapa.etapa < 2 ? etapa.texto : `${vendas(resumo?.vendas_mes ?? 0)} no mês`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-[17px] tabular-nums text-ink">{formatBRL(Number(resumo?.valor_mes ?? 0))}</span>
-                    <span className="block text-[13px] tabular-nums text-ink-muted">no mês</span>
-                  </span>
-                </Link>
-                <AcoesRapidas conta={gerenciavel} />
-              </li>
-            ))}
-          </ul>
-
-          {/* computador: tabela */}
-          <div className="hidden sm:block">
-            <Table>
-              <thead className={theadClass}>
-                <tr>
-                  <th className={thClass}>Conta</th>
-                  <th className={thClass}>Plano</th>
-                  <th className={thClass}>Funil</th>
-                  <th className={`${thClass} text-right`}>Produtos</th>
-                  <th className={`${thClass} whitespace-nowrap text-right`}>No mês</th>
-                  <th className={`${thClass} whitespace-nowrap text-right`}>Lucro</th>
-                  <th className={`${thClass} whitespace-nowrap text-right`}>Total</th>
-                  <th className={`${thClass} whitespace-nowrap`}>Acesso</th>
-                  <th className={`${thClass} w-12`}>
-                    <span className="sr-only">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className={tbodyClass}>
-                {filtradas.map(({ u, rotulo, resumo, titulo, eAdmin, motivo, gerenciavel, funil: etapa, dias }) => (
-                  <tr key={u.id} className={bloqueada(u) ? "opacity-60" : ""}>
-                    <td className={tdClass}>
-                      <Link href={`/admin/contas/${u.id}`} className="flex flex-wrap items-center gap-2 font-medium text-ink hover:underline">
-                        {titulo}
-                        {eAdmin && <Badge tone="info">Admin</Badge>}
-                        {u.id === user!.id && <Badge>Você</Badge>}
-                        {bloqueada(u) && <Badge tone="negative">Bloqueada</Badge>}
-                        {!u.email_confirmed_at && <Badge tone="warning">E-mail não confirmado</Badge>}
-                      </Link>
-                      <p className="text-[13px] text-ink-muted">
-                        {u.email} · desde {formatData(u.created_at.slice(0, 10))}
-                      </p>
-                    </td>
-                    <td className={tdClass}>
-                      <Badge tone={rotulo.tom}>{rotulo.texto}</Badge>
-                      {motivo && <span className="mt-0.5 block text-[13px] text-ink-muted">{motivo}</span>}
-                    </td>
-                    <td className={tdClass}>
-                      {etapa ? (
-                        <>
-                          <Badge tone={etapa.tom}>{etapa.texto}</Badge>
-                          <span className="mt-0.5 block text-[13px] text-ink-muted">{diasAtivos(dias)}</span>
-                        </>
-                      ) : (
-                        <span className="text-ink-muted">?</span>
-                      )}
-                    </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>{resumo?.produtos ?? 0}</td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      {formatBRL(Number(resumo?.valor_mes ?? 0))}
-                      <span className="block text-[13px] text-ink-muted">
-                        {vendas(resumo?.vendas_mes ?? 0)}{resumo?.ultima_venda ? `, última ${formatDataCurta(resumo.ultima_venda)}` : ""}
-                      </span>
-                    </td>
-                    <td className={`${tdClass} text-right tabular-nums ${Number(resumo?.lucro_mes ?? 0) < 0 ? "text-danger" : "text-positive"}`}>
-                      {formatBRL(Number(resumo?.lucro_mes ?? 0))}
-                    </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>{formatBRL(Number(resumo?.valor_total ?? 0))}</td>
-                    <td className={`${tdClass} whitespace-nowrap text-ink-2`}>
-                      {u.last_sign_in_at ? formatDataCurta(u.last_sign_in_at.slice(0, 10)) : "Nunca"}
-                    </td>
-                    <td className={`${tdClass} py-1 pr-2`}>
-                      <AcoesRapidas conta={gerenciavel} />
-                    </td>
-                  </tr>
+          <Cartao titulo="Assinaturas">
+            <p className="flex items-baseline gap-2">
+              <span className="text-[34px] font-bold tracking-tight tabular-nums text-positive">{formatBRL(receitaMensal)}</span>
+              <span className="text-[13px] text-ink-muted">por mês</span>
+            </p>
+            <div className="mt-3 flex h-2.5 gap-[3px]" aria-hidden="true">
+              {partes
+                .filter((p) => p.qtd > 0)
+                .map((p) => (
+                  <i key={p.filtro} className={`vivo-barra-h block rounded-full ${p.classe}`} style={{ flex: p.qtd }} />
                 ))}
-              </tbody>
-            </Table>
-          </div>
-        </>
-      )}
+            </div>
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
+              {partes.map((p) => (
+                <li key={p.filtro}>
+                  <Link href={`/admin/contas?filtro=${p.filtro}`} className="flex items-center gap-2 py-0.5">
+                    <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${p.classe}`} />
+                    <span className="flex-1 text-ink">{p.rotulo}</span>
+                    <span className="tabular-nums text-ink-muted">{p.qtd}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Cartao>
+        </div>
 
-      <MotivosDeCancelamento
-        falhou={!!erroCancelamentos}
-        respostas={(cancelamentos ?? []).map((c) => ({ ...c, conta: linhas.find((l) => l.u.id === c.owner_id)?.titulo ?? "Conta removida" }))}
-      />
+        {!erroFunil && (
+          <Cartao titulo="Funil" className="lg:col-span-6 lg:self-stretch">
+            <ul className="flex flex-col gap-3">
+              {funil.map((f) => {
+                const fracao = base.length ? f.qtd / base.length : 0;
+                return <LinhaBarra key={f.rotulo} rotulo={f.rotulo} valor={`${f.qtd} · ${Math.round(fracao * 100)}%`} fracao={fracao} classe={f.classe} />;
+              })}
+            </ul>
+          </Cartao>
+        )}
+
+        {erroOrigens ? (
+          <div className="lg:col-span-6">
+            <ErrorMessage>Não consegui ler a origem dos cadastros. Rode a migration 0072_origem_do_cadastro.sql.</ErrorMessage>
+          </div>
+        ) : (
+          (porLink.length > 0 || porResposta.length > 0) && (
+            <OrigemDosCadastros link={porLink} resposta={porResposta} semFunil={!!erroFunil} className="lg:col-span-6 lg:self-stretch" />
+          )
+        )}
+
+        <Cartao titulo="Vendido pelas contas" lado={<Pilula>Este mês</Pilula>} className="lg:col-span-6">
+          <p className="text-[34px] font-bold tracking-tight tabular-nums text-ink">{formatBRL(vendidoNoMes)}</p>
+          {maisVenderam.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-3">
+              {maisVenderam.map((l, i) => (
+                <LinhaBarra key={l.id} rotulo={l.titulo} valor={formatBRL(l.valor)} fracao={l.valor / maisVenderam[0].valor} classe={i === 0 ? "bg-brand" : "bg-line-strong"} />
+              ))}
+            </ul>
+          )}
+        </Cartao>
+
+        <MotivosDeCancelamento
+          className="min-w-0 lg:col-span-6"
+          falhou={!!erroCancelamentos}
+          respostas={(cancelamentos ?? []).map((c) => ({ ...c, conta: linhas.find((l) => l.u.id === c.owner_id)?.titulo ?? "Conta removida" }))}
+        />
+      </div>
     </div>
   );
 }

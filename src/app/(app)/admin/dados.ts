@@ -59,6 +59,7 @@ export function contaGerenciavel(
     situacao: Situacao;
     motivo: string | null | undefined;
     admin: boolean; // admin do Marcon: não pode ser bloqueado
+    resumo?: ResumoConta | null;
   },
 ): ContaGerenciavel {
   const s = o.situacao;
@@ -76,5 +77,11 @@ export function contaGerenciavel(
     },
     podeBloquear: !o.admin,
     bloqueada: bloqueada(u),
+    numeros: {
+      vendidoNoMes: Number(o.resumo?.valor_mes ?? 0),
+      lucroNoMes: Number(o.resumo?.lucro_mes ?? 0),
+      vendasNoMes: o.resumo?.vendas_mes ?? 0,
+      diasDeConta: Math.max(0, Math.floor((Date.now() - new Date(u.created_at).getTime()) / DIA_MS)),
+    },
   };
 }
