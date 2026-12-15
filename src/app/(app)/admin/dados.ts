@@ -35,8 +35,6 @@ export function etapaDoFunil(u: Pick<User, "created_at">, f: FunilConta | undefi
   return { etapa: 0, tom: "neutral" as const, texto: "Sem produto" };
 }
 
-export const diasAtivos = (n: number) => `${n} ${n === 1 ? "dia ativo" : "dias ativos"}`;
-
 // detalhe de uma conta, só leitura (função admin_conta_detalhe, migration 0048)
 export interface DetalheConta {
   resumo: ResumoConta | null;
@@ -59,6 +57,7 @@ export function contaGerenciavel(
     situacao: Situacao;
     motivo: string | null | undefined;
     admin: boolean; // admin do Marcon: não pode ser bloqueado
+    resumo?: ResumoConta | null;
   },
 ): ContaGerenciavel {
   const s = o.situacao;
@@ -76,5 +75,11 @@ export function contaGerenciavel(
     },
     podeBloquear: !o.admin,
     bloqueada: bloqueada(u),
+    numeros: {
+      vendidoNoMes: Number(o.resumo?.valor_mes ?? 0),
+      lucroNoMes: Number(o.resumo?.lucro_mes ?? 0),
+      vendasNoMes: o.resumo?.vendas_mes ?? 0,
+      diasDeConta: Math.max(0, Math.floor((Date.now() - new Date(u.created_at).getTime()) / DIA_MS)),
+    },
   };
 }

@@ -1,12 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Segmentado } from "@/components/ajustes";
 import { formatBRL, formatDataCurta } from "@/lib/format";
 import type { DetalheConta } from "../../dados";
+import { classeAba } from "../../pecas";
 
 type Aba = "mais" | "vendas" | "produtos";
 const NA_TELA = 8;
+const ABAS: { valor: Aba; rotulo: string }[] = [
+  { valor: "mais", rotulo: "Mais vendidos" },
+  { valor: "vendas", rotulo: "Vendas" },
+  { valor: "produtos", rotulo: "Produtos" },
+];
 
 // Vendas e produtos de uma conta, no fim da página: uma lista por vez, curta, com "Mostrar todos".
 export function VendasDaConta({ detalhe }: { detalhe: Pick<DetalheConta, "mais_vendidos" | "ultimas_vendas" | "produtos" | "estoque"> }) {
@@ -19,19 +24,23 @@ export function VendasDaConta({ detalhe }: { detalhe: Pick<DetalheConta, "mais_v
 
   return (
     <section className="flex flex-col gap-3">
-      <Segmentado
-        rotulo="O que mostrar"
-        valor={aba}
-        opcoes={[
-          { valor: "mais", label: "Mais vendidos" },
-          { valor: "vendas", label: "Vendas" },
-          { valor: "produtos", label: "Produtos" },
-        ]}
-        onMudar={(v) => {
-          setAba(v);
-          setTudo(false);
-        }}
-      />
+      <div role="tablist" aria-label="O que mostrar" className="flex gap-6 border-b border-line">
+        {ABAS.map((a) => (
+          <button
+            key={a.valor}
+            type="button"
+            role="tab"
+            aria-selected={aba === a.valor}
+            onClick={() => {
+              setAba(a.valor);
+              setTudo(false);
+            }}
+            className={classeAba(aba === a.valor)}
+          >
+            {a.rotulo}
+          </button>
+        ))}
+      </div>
 
       <div className="hairline overflow-hidden rounded-3xl bg-surface">
         {total === 0 ? (
