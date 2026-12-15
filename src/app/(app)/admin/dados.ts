@@ -35,8 +35,6 @@ export function etapaDoFunil(u: Pick<User, "created_at">, f: FunilConta | undefi
   return { etapa: 0, tom: "neutral" as const, texto: "Sem produto" };
 }
 
-export const diasAtivos = (n: number) => `${n} ${n === 1 ? "dia ativo" : "dias ativos"}`;
-
 // detalhe de uma conta, só leitura (função admin_conta_detalhe, migration 0048)
 export interface DetalheConta {
   resumo: ResumoConta | null;

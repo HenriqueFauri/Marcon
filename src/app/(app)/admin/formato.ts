@@ -1,5 +1,6 @@
 // número grande sem centavos, onde três ficam lado a lado no celular
-export const brlSemCentavos = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+export const brlSemCentavos = (v: number) =>
+  (Math.round(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
 export function iniciais(nome: string) {
   return (

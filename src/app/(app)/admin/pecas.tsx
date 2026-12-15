@@ -4,6 +4,9 @@ import { iniciais } from "./formato";
 
 // Peças que se repetem nas telas do admin.
 
+export const classeAba = (ativa: boolean) =>
+  `-mb-px flex items-center gap-1.5 border-b-2 pb-2.5 text-[15px] ${ativa ? "border-brand font-semibold text-ink" : "border-transparent text-ink-muted hover:text-ink"}`;
+
 export function AbasAdmin({ atual, saques }: { atual: "visao" | "contas" | "indicacoes"; saques: number }) {
   const abas = [
     { valor: "visao", href: "/admin", rotulo: "Visão geral" },
@@ -17,7 +20,7 @@ export function AbasAdmin({ atual, saques }: { atual: "visao" | "contas" | "indi
           key={a.valor}
           href={a.href}
           aria-current={atual === a.valor ? "page" : undefined}
-          className={`-mb-px flex items-center gap-1.5 border-b-2 pb-2.5 text-[15px] ${atual === a.valor ? "border-brand font-semibold text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+          className={classeAba(atual === a.valor)}
         >
           {a.rotulo}
           {a.valor === "indicacoes" && saques > 0 && (
@@ -38,19 +41,6 @@ export function Avatar({ nome, grande = false }: { nome: string; grande?: boolea
     >
       {iniciais(nome)}
     </span>
-  );
-}
-
-// cartão com título pequeno e, à direita, o período ou uma troca
-export function Cartao({ titulo, lado, children, className = "" }: { titulo: string; lado?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={`hairline flex min-w-0 flex-col rounded-3xl bg-surface p-[18px] ${className}`}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-ink">{titulo}</h2>
-        {lado}
-      </div>
-      {children}
-    </section>
   );
 }
 

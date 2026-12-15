@@ -9,13 +9,13 @@ import { dataISONoFuso, formatBRL, formatDataCurta, hojeISO, somarDias } from "@
 import { ANUAL_POR_MES, PLANOS } from "@/lib/planos";
 import { rotuloDeComoConheceu, type MarcasDoLink } from "@/lib/origem";
 import { X0, X1, curvaMacia } from "@/lib/curva";
-import { ErrorMessage, PageHeader } from "@/components/ui";
+import { Card, ErrorMessage, PageHeader } from "@/components/ui";
 import { Grupo } from "@/components/ajustes";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { IconAlert, IconDocumento, IconMegaphone, IconWallet } from "@/components/icons";
 import { carregarContas, saquesPendentes, type LinhaConta } from "./carregar";
 import { DIAS_PARADA } from "./paradas";
-import { AbasAdmin, Cartao, LinhaBarra, Pilula } from "./pecas";
+import { AbasAdmin, LinhaBarra, Pilula } from "./pecas";
 import { MotivosDeCancelamento } from "./motivos-de-cancelamento";
 import { OrigemDosCadastros, type GrupoDeOrigem } from "./origem-dos-cadastros";
 
@@ -127,7 +127,10 @@ export default async function AdminPage() {
 
   // o que pede ação, do mais urgente ao que pode esperar
   const atrasadas = linhas.filter((l) => l.situacao.tipo === "atrasada");
-  const testesAcabando = linhas.filter((l) => !l.eAdmin && !l.bloqueada && l.situacao.tipo === "teste" && l.situacao.diasRestantes <= 4).slice(0, 3);
+  const testesAcabando = linhas
+    .filter((l) => !l.eAdmin && !l.bloqueada && l.situacao.tipo === "teste" && l.situacao.diasRestantes <= 4)
+    .sort((a, b) => (a.situacao.tipo === "teste" && b.situacao.tipo === "teste" ? a.situacao.diasRestantes - b.situacao.diasRestantes : 0))
+    .slice(0, 3);
   const paradas = linhas.filter((l) => l.diasParada !== null).length;
   const temOQueFazer = saques.qtd > 0 || atrasadas.length > 0 || testesAcabando.length > 0 || paradas > 0;
 
@@ -136,10 +139,11 @@ export default async function AdminPage() {
       <PageHeader title="Administração" />
       <AbasAdmin atual="visao" saques={saques.qtd} />
 
-      {(erroResumo || erroFunil) && (
+      {(erroResumo || erroFunil || saques.erro) && (
         <div className="mb-4 flex flex-col gap-2">
           {erroResumo && <ErrorMessage>Não consegui ler os números das contas. Rode a migration 0048_admin_seguro.sql.</ErrorMessage>}
           {erroFunil && <ErrorMessage>Não consegui ler o funil das contas. Rode a migration 0069_admin_funil_por_conta.sql.</ErrorMessage>}
+          {saques.erro && <ErrorMessage>Não consegui ler os saques. Rode a migration 0023_indicacoes.sql.</ErrorMessage>}
         </div>
       )}
 
@@ -225,7 +229,7 @@ export default async function AdminPage() {
             </Grupo>
           )}
 
-          <Cartao titulo="Assinaturas">
+          <Card title="Assinaturas">
             <p className="flex items-baseline gap-2">
               <span className="text-[34px] font-bold tracking-tight tabular-nums text-positive">{formatBRL(receitaMensal)}</span>
               <span className="text-[13px] text-ink-muted">por mês</span>
@@ -248,18 +252,18 @@ export default async function AdminPage() {
                 </li>
               ))}
             </ul>
-          </Cartao>
+          </Card>
         </div>
 
         {!erroFunil && (
-          <Cartao titulo="Funil" className="lg:col-span-6 lg:self-stretch">
+          <Card title="Funil" className="lg:col-span-6 lg:self-stretch">
             <ul className="flex flex-col gap-3">
               {funil.map((f) => {
                 const fracao = base.length ? f.qtd / base.length : 0;
                 return <LinhaBarra key={f.rotulo} rotulo={f.rotulo} valor={`${f.qtd} · ${Math.round(fracao * 100)}%`} fracao={fracao} classe={f.classe} />;
               })}
             </ul>
-          </Cartao>
+          </Card>
         )}
 
         {erroOrigens ? (
@@ -272,7 +276,7 @@ export default async function AdminPage() {
           )
         )}
 
-        <Cartao titulo="Vendido pelas contas" lado={<Pilula>Este mês</Pilula>} className="lg:col-span-6">
+        <Card title="Vendido pelas contas" action={<Pilula>Este mês</Pilula>} className="lg:col-span-6">
           <p className="text-[34px] font-bold tracking-tight tabular-nums text-ink">{formatBRL(vendidoNoMes)}</p>
           {maisVenderam.length > 0 && (
             <ul className="mt-3 flex flex-col gap-3">
@@ -281,7 +285,7 @@ export default async function AdminPage() {
               ))}
             </ul>
           )}
-        </Cartao>
+        </Card>
 
         <MotivosDeCancelamento
           className="min-w-0 lg:col-span-6"

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatBRL, formatDataCurta } from "@/lib/format";
 import type { DetalheConta } from "../../dados";
+import { classeAba } from "../../pecas";
 
 type Aba = "mais" | "vendas" | "produtos";
 const NA_TELA = 8;
@@ -34,7 +35,7 @@ export function VendasDaConta({ detalhe }: { detalhe: Pick<DetalheConta, "mais_v
               setAba(a.valor);
               setTudo(false);
             }}
-            className={`-mb-px border-b-2 pb-2.5 text-[15px] ${aba === a.valor ? "border-brand font-semibold text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+            className={classeAba(aba === a.valor)}
           >
             {a.rotulo}
           </button>

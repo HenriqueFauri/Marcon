@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Segmentado } from "@/components/ajustes";
-import { Cartao, LinhaBarra } from "./pecas";
+import { Card } from "@/components/ui";
+import { LinhaBarra } from "./pecas";
 
 export interface GrupoDeOrigem {
   nome: string;
@@ -18,10 +19,10 @@ export function OrigemDosCadastros({ link, resposta, semFunil, className }: { li
   const maior = Math.max(1, ...linhas.map((l) => l.total));
 
   return (
-    <Cartao
-      titulo="De onde vêm"
+    <Card
+      title="De onde vêm"
       className={className}
-      lado={
+      action={
         <div className="w-[170px]">
           <Segmentado
             rotulo="Origem por"
@@ -53,6 +54,6 @@ export function OrigemDosCadastros({ link, resposta, semFunil, className }: { li
       )}
       {/* quem entra pelo Google vai direto ao Início e não vê a pergunta */}
       {aba === "resposta" && <p className="mt-3 text-[12px] text-ink-muted">Cadastro pelo Google não vê a pergunta.</p>}
-    </Cartao>
+    </Card>
   );
 }

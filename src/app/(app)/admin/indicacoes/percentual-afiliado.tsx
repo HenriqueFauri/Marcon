@@ -35,7 +35,7 @@ export function LinhaAfiliado({
   const [aberto, setAberto] = useState(false);
   const [valor, setValor] = useState("");
 
-  const digitado = valor.trim() === "" ? null : Number(valor.replace(",", "."));
+  const digitado = valor.trim() === "" ? null : Number(valor.replace("%", "").replace(",", "."));
   const pct = atual ?? COMISSAO_PERCENTUAL;
 
   return (
@@ -77,13 +77,13 @@ export function LinhaAfiliado({
         >
           <Grupo semPadding rodape={`Vazio é o padrão de ${COMISSAO_PERCENTUAL}%. Máximo ${COMISSAO_MAXIMA}%.`}>
             <div className="px-4">
-              <LinhaCampo rotulo="Percentual">
+              <LinhaCampo rotulo="Percentual (%)">
                 <input
                   type="text"
                   inputMode="decimal"
                   value={valor}
                   onChange={(e) => setValor(e.target.value)}
-                  placeholder={`${COMISSAO_PERCENTUAL}%`}
+                  placeholder={String(COMISSAO_PERCENTUAL)}
                   aria-label="Percentual de comissão"
                   className={valorLinha}
                 />

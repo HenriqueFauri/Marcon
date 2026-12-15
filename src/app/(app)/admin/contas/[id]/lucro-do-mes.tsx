@@ -1,19 +1,21 @@
 import { formatBRL } from "@/lib/format";
-import { Cartao, Pilula } from "../../pecas";
+import { Card } from "@/components/ui";
+import { Pilula } from "../../pecas";
 
 // Lucro do mês de uma conta: o arco é a margem, a barra divide o vendido em custo e lucro.
 export function LucroDoMes({ vendido, lucro, vendas }: { vendido: number; lucro: number; vendas: number }) {
   const margem = vendido > 0 ? Math.min(Math.max(lucro / vendido, 0), 1) : 0;
-  const pct = Math.round(margem * 100);
+  const arco = Math.round(margem * 100);
+  const pct = vendido > 0 ? Math.round((lucro / vendido) * 100) : 0;
 
   return (
-    <Cartao titulo="Lucro" lado={<Pilula>Este mês</Pilula>} className="entra-cartao">
+    <Card title="Lucro" action={<Pilula>Este mês</Pilula>} className="entra-cartao">
       <div className="grid items-center gap-4 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-7">
         <div className="relative mx-auto w-[200px]">
           <svg viewBox="0 0 200 112" className="block w-full overflow-visible" aria-hidden="true">
             <path d="M14 104 A86 86 0 0 1 186 104" className="vivo-riscos" />
             <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco-fundo" />
-            {pct > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${pct} 100` }} />}
+            {arco > 0 && <path d="M28 104 A72 72 0 0 1 172 104" pathLength={100} className="vivo-arco" style={{ strokeDasharray: `${arco} 100` }} />}
           </svg>
           <p className="absolute inset-x-0 bottom-0 text-center">
             <b className="block text-[30px] leading-none tracking-tight text-ink">{pct}%</b>
@@ -36,6 +38,6 @@ export function LucroDoMes({ vendido, lucro, vendas }: { vendido: number; lucro:
           </p>
         </div>
       </div>
-    </Cartao>
+    </Card>
   );
 }

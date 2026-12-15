@@ -33,8 +33,8 @@ async function todasAsContas(admin: Admin) {
 
 // saques esperando o PIX: o número da aba Indicações
 export async function saquesPendentes(admin: Admin) {
-  const { data } = await admin.from("saques").select("valor").eq("status", "pedido");
-  return { qtd: data?.length ?? 0, valor: (data ?? []).reduce((s, x) => s + Number(x.valor), 0) };
+  const { data, error } = await admin.from("saques").select("valor").eq("status", "pedido");
+  return { erro: !!error, qtd: data?.length ?? 0, valor: (data ?? []).reduce((s, x) => s + Number(x.valor), 0) };
 }
 
 // as contas já cruzadas com assinatura, números do mês e funil; a mais nova primeiro
