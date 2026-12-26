@@ -25,7 +25,8 @@ interface LinhaCobranca {
 
 // "atrasada" sozinha não prova pagamento: a primeira cobrança pode vencer sem nunca ter sido paga.
 // proximo_vencimento só nasce de pagamento confirmado (webhook do Asaas). A linha guarda só o estado de hoje:
-// quem pagou, deixou o período acabar e voltou a pendente, ou depois ganhou cortesia, deixa de contar.
+// quem pagou, deixou o período acabar e voltou a pendente deixa de contar em Assinou; quem ganhou cortesia
+// depois de gerar a cobrança ou de pagar deixa de contar nas duas etapas.
 export function passosDaAssinatura(a: LinhaCobranca | undefined) {
   const jaPagou = !!a && (a.status === "ativa" || !!a.proximo_vencimento);
   return { jaPagou, foiAssinar: jaPagou || !!a?.asaas_subscription_id };
