@@ -127,6 +127,18 @@ test("traço em faixa, negativo e modelo", () => {
   assert.equal(r.descricao, `${BASE}\n• Medida 20 a 30 cm\n• Suporta de -5 a 40 °C\n• Fone WH-1000XM5`);
 });
 
+test("traço que separa modelo e memória não vira faixa", () => {
+  assert.equal(limpar(BASE, produto(), "iPhone 13 - 128GB").titulo, "iPhone 13, 128GB");
+  assert.equal(limpar(BASE, produto(), "Galaxy A15 – 128 GB azul").titulo, "Galaxy A15, 128 GB azul");
+  assert.equal(limpar(BASE, produto({ nome: "Tênis Corre 3 - 41" }), "Tênis por R$ 90").titulo, "Tênis Corre 3, 41");
+});
+
+test("original só cai quando é promessa sobre o produto", () => {
+  const ok = `${BASE}\n• Mantém o sabor original do café\n• Compatível com cartucho original HP`;
+  assert.equal(limpar(ok).descricao, ok);
+  assert.equal(limpar(`${BASE} É original e novo.`).descricao, BASE);
+});
+
 test("negação não vira promessa, e promessa negada na ficha não libera", () => {
   const e = produto({}, { dica: "vendo sem garantia" });
   assert.equal(limpar(`${BASE} Tem garantia de 1 ano.`, e).descricao, BASE);

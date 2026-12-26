@@ -181,10 +181,10 @@ const PROIBIDOS = [
   /(?<!\d)9\d{4}\s?[.–—-]\s?\d{4}(?!\d)/g,
   /\([1-9]\d\)\s?[2-5]\d{3}[\s.–—-]?\d{4}(?!\d)/g,
   /(?<!\d)[1-9]\d\s(?!(?:19|20)\d\d-(?:19|20)\d\d)[2-5]\d{3}-\d{4}(?!\d)/g,
-  /\b(?:whats(?:app)?|zap|ligue|contato|chame)\b[^\n\d]{0,20}\d[\d\s().-]{6,20}\d/gi,
+  /\b(?:whats(?:app)?|zap|ligue|contato|chame|fale)\b[^\n\d]{0,20}\d[\d\s().-]{6,20}\d/gi,
   /R\$\s?\d[\d.,]{0,15}/gi,
   /\b\d{1,9}(?:,\d{2})?\s?reais\b/gi,
-  /\b(?:por|só|apenas|custa|a partir de)\s\d{1,3}(?:\.\d{3}){0,2},\d{2}(?!\d)(?!\s?(?:m|cm|mm|kg|g|l|ml|w|v|a|pol|polegadas|x)\b)/gi,
+  /\b(?:por|só|apenas|custa|a partir de)\s\d{1,3}(?:\.\d{3}){0,2},\d{2}(?!\d)(?!\s?(?:m|cm|mm|kg|g|l|ml|w|v|a|metros?|pol|polegadas|x)\b)/gi,
   /\d,\d{2}\s(?:à vista|no cart[ãa]o|no dinheiro)/gi,
   /\bno pix\b|\bchave pix\s?[:é]|\bpix\s?:|\b(?:pag|aceit|transfer|deposit)\p{L}{0,8}\b[^.\n]{0,30}\bpix\b/giu,
   /\bpagamento antecipado\b|\bpag\p{L}{1,6} (?:antes|adiantado)\b/giu,
@@ -197,7 +197,8 @@ const PROMESSAS = [
   /\bNF(?:-?e)?\b/g,
   /\b(?:frete|entrega|envio) (?:gr[áa]tis|gratuit[oa])/gi,
   /\blacrad[oa]s?\b/gi,
-  /\borigina(?:l|is)\b/gi,
+  // "sabor original" e "compatível com cartucho original HP" não são promessa sobre o produto
+  /(?<!\p{L})(?:produtos?|pe[çc]as?|100%|é|são) origina(?:l|is)(?!\p{L})|(?<!\p{L})origina(?:l|is)(?=\s?(?:[.!\n]|$))/giu,
 ];
 
 // "sem garantia" e "não tem nota fiscal" não são promessa
@@ -227,7 +228,9 @@ const semMarcacao = (texto: string) =>
 
 const semTraco = (texto: string) =>
   texto
-    .replace(/(\d) ?[–—] ?(?=\d)|(\d) - (?=\d)/g, (_, a, b) => `${a ?? b} a `) // faixa: 28 a 35
+    .replace(/(\d)[–—](?=\d)/g, "$1 a ") // faixa: 28 a 35
+    // com espaço dos dois lados só é faixa depois destas palavras; em "iPhone 13 - 128GB" o traço separa
+    .replace(/((?<!\p{L})(?:tamanhos?|medidas?|numera[çc][ãa]o|infantil|adulto|entre|d[eo]) \d{1,5}) [-–—] (?=\d)/giu, "$1 a ")
     .replace(/(?<![^\s(])[–—](?=\d)/g, "-") // número negativo
     .replace(/(\p{L})[–—](?=\d)|(\d)[–—](?=\p{L})/gu, (_, a, b) => `${a ?? b}-`) // modelo: WH-1000
     .replace(/ ?[–—] ?| - /g, ", ")
@@ -263,7 +266,7 @@ export function limparSaida(saida: TextoAnuncio, e: EntradaIA): TextoAnuncio {
   const cru = semMarcacao(String(saida.titulo ?? "").slice(0, TETO_TITULO)).replace(/\s?\n\s?/g, " ");
   let titulo = semTraco(cru).replace(/[,.;:!\s]{1,20}$/, "");
   // cortar um pedaço deixaria o título quebrado: o nome cadastrado é sempre um título honesto
-  if (titulo.length < 3 || !podeFicar(cru) || !podeFicar(titulo)) titulo = semTraco(semMarcacao(e.nome.slice(0, TETO_TITULO)));
+  if (titulo.length < 3 || !podeFicar(cru) || !podeFicar(titulo)) titulo = semMarcacao(e.nome.slice(0, TETO_TITULO)).replace(/ [-–—] /g, ", ").trim();
 
   if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a ficha fala só do produto e tente de novo.");
   return { titulo, descricao };
