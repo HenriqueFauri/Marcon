@@ -5,6 +5,7 @@ import { ehAdmin } from "@/lib/admin";
 import { rotuloDaSituacao, situacaoDaAssinatura, type Situacao } from "@/lib/assinatura";
 import { rotuloDoMotivo } from "@/lib/cortesia";
 import { bloqueada, contaGerenciavel, etapaDoFunil, type FunilConta, type ResumoConta } from "./dados";
+import { passosDaAssinatura } from "./funil";
 import { contaParada } from "./paradas";
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
@@ -39,9 +40,9 @@ export async function saquesPendentes(admin: Admin) {
 
 // as contas já cruzadas com assinatura, números do mês e funil; a mais nova primeiro
 export async function carregarContas(admin: Admin) {
-  const [contas, { data: assinaturas }, { data: resumos, error: erroResumo }, { data: funis, error: erroFunil }] = await Promise.all([
+  const [contas, { data: assinaturas, error: erroAssinaturas }, { data: resumos, error: erroResumo }, { data: funis, error: erroFunil }] = await Promise.all([
     todasAsContas(admin),
-    admin.from("assinaturas").select("owner_id, plano, ciclo, status, proximo_vencimento, cortesia_ate, cortesia_em, cortesia_motivo"),
+    admin.from("assinaturas").select("owner_id, plano, ciclo, status, asaas_subscription_id, proximo_vencimento, cortesia_ate, cortesia_em, cortesia_motivo"),
     admin.rpc("admin_resumo_por_conta"),
     admin.rpc("admin_funil_por_conta"),
   ]);
@@ -67,6 +68,7 @@ export async function carregarContas(admin: Admin) {
         // sem a função (erro ou migration 0069 não aplicada) não inventa "Sem produto"
         funil: erroFunil ? null : etapaDoFunil(u, funilPorConta.get(u.id)),
         dias: Number(funilPorConta.get(u.id)?.dias_ativos ?? 0),
+        ...passosDaAssinatura(assinaturaPorConta.get(u.id)),
         titulo,
         negocio,
         nome,
@@ -90,7 +92,7 @@ export async function carregarContas(admin: Admin) {
     })
     .sort((a, b) => b.u.created_at.localeCompare(a.u.created_at));
 
-  return { linhas, erroResumo, erroFunil };
+  return { linhas, erroResumo, erroFunil, erroAssinaturas };
 }
 
 export type LinhaConta = Awaited<ReturnType<typeof carregarContas>>["linhas"][number];

@@ -14,6 +14,8 @@ import { Grupo } from "@/components/ajustes";
 import { SetaLink, linkPendente } from "@/components/seta-link";
 import { IconAlert, IconDocumento, IconMegaphone, IconWallet } from "@/components/icons";
 import { carregarContas, saquesPendentes, type LinhaConta } from "./carregar";
+import { montarFunil } from "./funil";
+import { FunilDasContas } from "./funil-das-contas";
 import { DIAS_PARADA } from "./paradas";
 import { AbasAdmin, LinhaBarra, Pilula } from "./pecas";
 import { MotivosDeCancelamento } from "./motivos-de-cancelamento";
@@ -77,7 +79,7 @@ export default async function AdminPage() {
     );
   }
 
-  const [{ linhas, erroResumo, erroFunil }, saques, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
+  const [{ linhas, erroResumo, erroFunil, erroAssinaturas }, saques, { data: cancelamentos, error: erroCancelamentos }, { data: origens, error: erroOrigens }] = await Promise.all([
     carregarContas(admin),
     saquesPendentes(admin),
     admin.from("cancelamento_motivos").select("id, owner_id, motivo, comentario, ciclo, criado_em").order("criado_em", { ascending: false }).limit(20),
@@ -111,12 +113,15 @@ export default async function AdminPage() {
 
   // funil: produto e venda contam quem chegou pelo menos até ali; a conta admin fica fora da base
   const base = linhas.filter((l) => !l.eAdmin);
-  const funil = [
-    { rotulo: "Cadastro", qtd: base.length, classe: "bg-brand" },
-    { rotulo: "1º produto", qtd: base.filter((l) => (l.funil?.etapa ?? 0) >= 1).length, classe: "bg-brand" },
-    { rotulo: "1ª venda", qtd: base.filter((l) => l.funil?.etapa === 2).length, classe: "bg-positive" },
-    { rotulo: "3 dias ativos ou mais", qtd: base.filter((l) => l.dias >= 3).length, classe: "bg-brand" },
-  ];
+  const noFunil = base.map((l) => ({
+    criadaEm: dataISONoFuso(new Date(l.u.created_at)),
+    etapa: l.funil?.etapa ?? 0,
+    dias: l.dias,
+    foiAssinar: l.foiAssinar,
+    jaPagou: l.jaPagou,
+  }));
+  const funilDesde = (desde: string | null) => montarFunil(noFunil, desde, !erroAssinaturas);
+  const periodosDoFunil = { "7": funilDesde(somarDias(hoje, -6)), "30": funilDesde(somarDias(hoje, -29)), tudo: funilDesde(null) };
 
   const origemPorConta = new Map(((origens ?? []) as LinhaDeOrigem[]).map((o) => [o.owner_id, o]));
   const porLink = agrupar(base, (c) => rotuloDoLink(origemPorConta.get(c.u.id)));
@@ -139,10 +144,11 @@ export default async function AdminPage() {
       <PageHeader title="Administração" />
       <AbasAdmin atual="visao" saques={saques.qtd} />
 
-      {(erroResumo || erroFunil || saques.erro) && (
+      {(erroResumo || erroFunil || erroAssinaturas || saques.erro) && (
         <div className="mb-4 flex flex-col gap-2">
           {erroResumo && <ErrorMessage>Não consegui ler os números das contas. Rode a migration 0048_admin_seguro.sql.</ErrorMessage>}
           {erroFunil && <ErrorMessage>Não consegui ler o funil das contas. Rode a migration 0069_admin_funil_por_conta.sql.</ErrorMessage>}
+          {erroAssinaturas && <ErrorMessage>Não consegui ler as assinaturas. Pagantes e receita podem aparecer zerados.</ErrorMessage>}
           {saques.erro && <ErrorMessage>Não consegui ler os saques. Rode a migration 0023_indicacoes.sql.</ErrorMessage>}
         </div>
       )}
@@ -256,14 +262,7 @@ export default async function AdminPage() {
         </div>
 
         {!erroFunil && (
-          <Card title="Funil" className="lg:col-span-6 lg:self-stretch">
-            <ul className="flex flex-col gap-3">
-              {funil.map((f) => {
-                const fracao = base.length ? f.qtd / base.length : 0;
-                return <LinhaBarra key={f.rotulo} rotulo={f.rotulo} valor={`${f.qtd} · ${Math.round(fracao * 100)}%`} fracao={fracao} classe={f.classe} />;
-              })}
-            </ul>
-          </Card>
+          <FunilDasContas periodos={periodosDoFunil} className="lg:col-span-6 lg:self-stretch" />
         )}
 
         {erroOrigens ? (
