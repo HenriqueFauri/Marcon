@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import Anthropic from "@anthropic-ai/sdk";
 import { falha, mensagemDeErro, type ActionResult } from "@/lib/action";
 import { LIMITE_DESCRICAO, LIMITE_TITULO, cortar } from "@/lib/anuncio";
-import { MODELO_IA, escreverAnuncioComIA, iaDisponivel } from "@/lib/ia-anuncio";
+import { ErroCobrado, MODELO_IA, escreverAnuncioComIA, iaDisponivel } from "@/lib/ia-anuncio";
 import { limparPerguntas, type PerguntasIA } from "@/lib/ia-perguntas";
 import { lerUso, restante } from "@/lib/uso";
 import type { ProdutoVariacao } from "@/types/domain";
@@ -65,7 +65,7 @@ export type ResultadoIA =
 // Escreve título e descrição com IA. Não salva nada no anúncio: o texto volta para a
 // tela, o usuário revisa e salva. A geração é registrada antes de chamar a IA para o
 // banco barrar quem passou do limite do mês; se a IA falhar, o registro é apagado e a
-// cota volta.
+// cota volta. Resposta cobrada e reprovada pelo conteúdo (ErroCobrado) conta.
 export async function escreverAnuncioIA(dados: {
   produtoId: string;
   perguntas: PerguntasIA;
@@ -118,8 +118,20 @@ export async function escreverAnuncioIA(dados: {
         baixadas.map((b) => b.data).filter((b): b is Blob => !!b),
       );
     } catch (e) {
-      await admin.from("ia_geracoes").delete().eq("id", registro.id).eq("owner_id", user.id);
       console.error("[ia-anuncio]", e);
+      if (e instanceof ErroCobrado) {
+        await admin
+          .from("ia_geracoes")
+          .update({ tokens_entrada: e.tokensEntrada, tokens_saida: e.tokensSaida })
+          .eq("id", registro.id)
+          .eq("owner_id", user.id);
+        return { ok: false, error: e.message };
+      }
+      const { error: erroDevolver } = await admin.from("ia_geracoes").delete().eq("id", registro.id).eq("owner_id", user.id);
+      if (erroDevolver) {
+        console.error("[ia-anuncio] cota não devolvida", erroDevolver);
+        return { ok: false, error: "A IA não conseguiu escrever agora, e esta tentativa pode ter contado no mês." };
+      }
       if (e instanceof Anthropic.APIError) return { ok: false, error: motivoDaFalhaDaIA(e) };
       return { ok: false, error: mensagemDeErro(e, "A IA não conseguiu escrever agora. Tente de novo; sua cota não foi usada.") };
     }

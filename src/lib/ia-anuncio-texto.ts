@@ -161,72 +161,110 @@ export function montarPedido(e: EntradaIA, marca: string, totalFotos: number) {
 }
 
 // ---- conferência do que a IA devolveu ----
+// Os tetos vêm antes de qualquer regex, e toda repetição tem limite: texto feito para travar não trava.
+const TETO_TITULO = 300;
+const TETO_DESCRICAO = 4000;
 
-const DOMINIO = "com|net|org|br|io|me|ly|app|shop|store|link|site|online|info|xyz|gl|cc|co|top|vip";
-// contato, link, preço e pagamento nunca entram no texto do anúncio, venham de onde vierem
+const TLD = "com|net|org|br|io|me|ly|app|shop|store|link|site|online|info|xyz|gl|cc|co|top|vip|ai|dev|tech|tv|bio|page|click|blog|gg|ee|pt|us";
+const SEP = "[\\s.–—-]{0,3}";
+// contato, link, preço e pagamento não entram no texto, a não ser que façam parte do nome do produto (ex.: "Placa de Pix")
 const PROIBIDOS = [
-  /\b(?:https?:\/\/|www\.)\S+/i,
-  new RegExp(`\\b[a-z0-9][a-z0-9-]*\\.(?:${DOMINIO})\\b(?:\\/\\S*)?`),
-  new RegExp(`\\b[A-Z0-9][A-Z0-9-]*\\.(?:${DOMINIO.toUpperCase()})\\b`),
-  /\S+@\S+\.\w+/,
-  /(?:^|\s)@[\w.]{3,}/,
-  /(?:^|\s)#\p{L}[\p{L}\d_]*/u,
-  /(?:\+?55\s?)?(?:\(\d{2}\)|\b\d{2})\s?9?\s?\d{4}[-.\s]\d{4}\b/,
-  /\b\d{10,11}\b/,
-  /R\$\s*\d[\d.,]*/i,
-  /\b\d+(?:,\d{2})?\s*reais\b/i,
-  /\b(?:chave\s+)?pix\b/i,
+  /\b(?:https?:\/\/|www\.)\S{1,200}/gi,
+  // "Com" com inicial maiúscula também vale; as outras não, para "na caixa.Me chame" não virar link
+  new RegExp(`(?<![\\w@])[A-Za-z0-9][A-Za-z0-9-]{0,62}\\s?\\.(?:${TLD}|${TLD.toUpperCase()}|Com)\\b(?:\\/\\S{0,200})?`, "g"),
+  /\bponto com(?: ponto br\b|(?=\s?(?:[.,!/\n]|$)))/gi,
+  /[\w.+-]{1,64}\s?@\s?[\w-]{1,63}\.\w{2,10}/g,
+  /(?<![^\s(:])@[a-z_][\w.]{2,30}/gi,
+  /(?<![^\s(])#\p{L}[\p{L}\d_]{0,60}/gu,
+  // celular com DDD (com ou sem +55), celular sem DDD, fixo com DDD e número logo depois de palavra de contato
+  new RegExp(`(?<!\\d)(?:\\+?55${SEP})?\\(?[1-9]\\d\\)?${SEP}9${SEP}\\d{4}${SEP}\\d{4}(?!\\d)`, "g"),
+  /(?<!\d)9\d{4}\s?[.–—-]\s?\d{4}(?!\d)/g,
+  /\([1-9]\d\)\s?[2-5]\d{3}[\s.–—-]?\d{4}(?!\d)/g,
+  /(?<!\d)[1-9]\d\s(?!(?:19|20)\d\d-(?:19|20)\d\d)[2-5]\d{3}-\d{4}(?!\d)/g,
+  /\b(?:whats(?:app)?|zap|ligue|contato|chame)\b[^\n\d]{0,20}\d[\d\s().-]{6,20}\d/gi,
+  /R\$\s?\d[\d.,]{0,15}/gi,
+  /\b\d{1,9}(?:,\d{2})?\s?reais\b/gi,
+  /\b(?:por|só|apenas|custa|a partir de)\s\d{1,3}(?:\.\d{3}){0,2},\d{2}(?!\d)(?!\s?(?:m|cm|mm|kg|g|l|ml|w|v|a|pol|polegadas|x)\b)/gi,
+  /\d,\d{2}\s(?:à vista|no cart[ãa]o|no dinheiro)/gi,
+  /\bno pix\b|\bchave pix\s?[:é]|\bpix\s?:|\b(?:pag|aceit|transfer|deposit)\p{L}{0,8}\b[^.\n]{0,30}\bpix\b/giu,
+  /\bpagamento antecipado\b|\bpag\p{L}{1,6} (?:antes|adiantado)\b/giu,
 ];
 
-// promessas que dão problema ao vendedor: só ficam se ele (ou a ficha) falou nisso
-const PROMESSAS = [/\bgarantia\b/i, /\bnota fiscal\b/i, /\bfrete gr[aá]tis\b/i, /\blacrad[oa]s?\b/i];
+// promessas que dão problema ao vendedor: só ficam se ele (ou a ficha) afirmou isso
+const PROMESSAS = [
+  /\bgarantias?\b/gi,
+  /\bnotas? fisca(?:l|is)\b/gi,
+  /\bNF(?:-?e)?\b/g,
+  /\b(?:frete|entrega|envio) (?:gr[áa]tis|gratuit[oa])/gi,
+  /\blacrad[oa]s?\b/gi,
+  /\borigina(?:l|is)\b/gi,
+];
 
-function semEnfeite(texto: string) {
-  return texto
-    .replace(/\r\n?/g, "\n")
-    .replace(INVISIVEIS, "")
-    .replace(/<\/?[a-z][^>\n]*>/gi, "")
-    .replace(/\*\*|__|`/g, "")
-    .replace(/(?![©®™])\p{Extended_Pictographic}/gu, "")
-    .replace(/^[ \t]*[-–—*][ \t]+/gm, "• ")
-    .replace(/^#+[ \t]+/gm, "")
-    .replace(/(\d)[ \t]*[–—][ \t]*(\d)/g, "$1 a $2")
-    .replace(/[ \t]*[–—][ \t]*|[ \t]+-[ \t]+/g, ", ");
+// "sem garantia" e "não tem nota fiscal" não são promessa
+const NEGADO = /(?<!\p{L})(?:sem|não|nao|nem)(?!\p{L})[^.,;\n]{0,20}$/iu;
+const afirma = (p: RegExp, texto: string) => [...texto.matchAll(p)].some((m) => !NEGADO.test(texto.slice(Math.max(0, m.index - 30), m.index)));
+
+function criarFiltro(e: EntradaIA) {
+  // só o que é o próprio produto libera uma expressão; descrição e ficha não, porque é por elas que a injeção entra
+  const variacoes = e.variacoes.flatMap((v) => [v.nome_combinacao, ...Object.values(v.atributos ?? {})]);
+  const proprio = [e.nome, e.marca, ...variacoes].filter(Boolean).join("\n").toLowerCase();
+  const contado = [e.nome, e.marca, e.categoria, ...variacoes, e.descricao, e.perguntas.acompanha, e.perguntas.dica].filter(Boolean).join("\n");
+  const semBase = PROMESSAS.filter((p) => !afirma(p, contado));
+  return (frase: string) =>
+    !PROIBIDOS.some((p) => [...frase.matchAll(p)].some((m) => !proprio.includes(m[0].trim().toLowerCase()))) && !semBase.some((p) => afirma(p, frase));
 }
 
-const arrumar = (t: string) =>
-  t
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/[ \t]+([,.;:!?])/g, "$1")
-    .replace(/,\s*,/g, ",")
-    .replace(/[ \t]+$/gm, "")
+const semMarcacao = (texto: string) =>
+  texto
+    .replace(/\r\n?/g, "\n")
+    .replace(INVISIVEIS, "")
+    .replace(/<\/?[a-z][^<>\n]{0,200}>/gi, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/(?![©®™])\p{Extended_Pictographic}/gu, "")
+    .replace(/[ \t\u00A0]{1,4000}/g, " ")
+    .replace(/^ ?#{1,6} /gm, "")
+    .replace(/^ ?[-–—*] /gm, "• ");
+
+const semTraco = (texto: string) =>
+  texto
+    .replace(/(\d) ?[–—] ?(?=\d)|(\d) - (?=\d)/g, (_, a, b) => `${a ?? b} a `) // faixa: 28 a 35
+    .replace(/(?<![^\s(])[–—](?=\d)/g, "-") // número negativo
+    .replace(/(\p{L})[–—](?=\d)|(\d)[–—](?=\p{L})/gu, (_, a, b) => `${a ?? b}-`) // modelo: WH-1000
+    .replace(/ ?[–—] ?| - /g, ", ")
+    .replace(/ ([,.;:!?])/g, "$1")
+    .replace(/,\s?,/g, ",")
+    .replace(/ $/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-// Tira a frase que não pode, não o anúncio todo. Se não sobrar texto que preste, dá erro (e a cota volta).
+// Tira a frase que não pode, não o anúncio todo.
+function filtrar(texto: string, podeFicar: (frase: string) => boolean) {
+  return texto
+    .split("\n")
+    .map((linha) =>
+      podeFicar(linha)
+        ? linha
+        : linha
+            .split(/(?<=[.!?]) /)
+            .filter(podeFicar)
+            .join(" "),
+    )
+    .filter((linha) => linha.trim() !== "•")
+    .join("\n");
+}
+
+export class AnuncioReprovado extends Error {}
+
 export function limparSaida(saida: TextoAnuncio, e: EntradaIA): TextoAnuncio {
-  const contado = [e.nome, e.marca, e.categoria, e.descricao, e.perguntas.acompanha, e.perguntas.dica].filter(Boolean).join("\n");
-  const barrados = [...PROIBIDOS, ...PROMESSAS.filter((p) => !p.test(contado))];
-  const podeFicar = (frase: string) => !barrados.some((p) => p.test(frase));
+  const podeFicar = criarFiltro(e);
+  // confere antes e depois de trocar os traços: a troca pode juntar ou disfarçar um contato
+  const descricao = filtrar(semTraco(filtrar(semMarcacao(String(saida.descricao ?? "").slice(0, TETO_DESCRICAO)), podeFicar)), podeFicar).trim();
 
-  const descricao = arrumar(
-    semEnfeite(String(saida.descricao ?? ""))
-      .split("\n")
-      .map((linha) => {
-        if (podeFicar(linha)) return linha;
-        return linha
-          .split(/(?<=[.!?])\s+/)
-          .filter(podeFicar)
-          .join(" ");
-      })
-      .filter((linha) => linha.trim() !== "•")
-      .join("\n"),
-  );
+  const cru = semMarcacao(String(saida.titulo ?? "").slice(0, TETO_TITULO)).replace(/\s?\n\s?/g, " ");
+  let titulo = semTraco(cru).replace(/[,.;:!\s]{1,20}$/, "");
+  // cortar um pedaço deixaria o título quebrado: o nome cadastrado é sempre um título honesto
+  if (titulo.length < 3 || !podeFicar(cru) || !podeFicar(titulo)) titulo = semTraco(semMarcacao(e.nome.slice(0, TETO_TITULO)));
 
-  let titulo = semEnfeite(String(saida.titulo ?? "")).replace(/\s*\n\s*/g, " ");
-  for (const p of barrados) titulo = titulo.replace(new RegExp(`(?:\\s(?:com|e|por|a partir de))?\\s*(?:${p.source})`, p.flags.includes("g") ? p.flags : `${p.flags}g`), "");
-  titulo = arrumar(titulo).replace(/[,.;:!\s]+$/, "");
-
-  if (titulo.length < 3 || descricao.length < 20) throw new Error("A IA não escreveu um anúncio que dê para usar. Confira os dados do produto e tente de novo.");
+  if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a ficha fala só do produto e tente de novo.");
   return { titulo, descricao };
 }

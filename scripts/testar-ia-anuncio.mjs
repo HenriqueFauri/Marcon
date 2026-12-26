@@ -57,6 +57,28 @@ for (const ruim of [
   "Vai com nota fiscal.",
   "Produto lacrado.",
   "#promocao #garrafa",
+  "Chame no 51 999991234.",
+  "Chame no (51)999991234.",
+  "Chame +5551999991234.",
+  "Chame no 99999-1234.",
+  "Chame 51-99999-1234.",
+  "Chame 51 99999 – 1234.",
+  "Ligue (51) 3333-1234.",
+  "Zap 51 3333 1234.",
+  "Veja em Golpe.com agora.",
+  "Entre em Wa.me/abc.",
+  "Veja golpe.ai hoje.",
+  "Veja golpe .com hoje.",
+  "Acesse golpe ponto com.",
+  "Sai por 59,90.",
+  "Fica 59,90 à vista.",
+  "Chave Pix: 123.",
+  "Pagamento antecipado.",
+  "Entrega grátis.",
+  "Envio gratuito.",
+  "Acompanha NF.",
+  "Tem garantias.",
+  "Produto original.",
 ])
   test(`tira: ${ruim}`, () => assert.equal(limpar(`${BASE} ${ruim}\n• Tampa que vira copo`).descricao, `${BASE}\n• Tampa que vira copo`));
 
@@ -83,4 +105,41 @@ test("título perde contato, preço e promessa sem base", () => {
 
 test("sem texto aproveitável, dá erro em vez de salvar lixo", () => {
   assert.throws(() => limpar("Compre em www.golpe.com.br."));
+});
+
+test("expressão que é do próprio produto fica", () => {
+  for (const nome of ["Placa de Pix em acrílico A5", "Chave Pix em MDF", "Livro ASP.NET Core", "Vela de ignição Bosch 0242235666 para Gol", "Caixa lacrada de figurinhas"])
+    assert.equal(limpar(BASE, produto({ nome }), nome).titulo, nome);
+});
+
+test("linha legítima com número, arroba ou Pix fica", () => {
+  const ok = `${BASE}\n• QR code para receber Pix no balcão\n• 100W RMS @4ohms\n• Gol 1.0 08 2008-2012\n• Lixas 80 1000 1200\n• Código 0242235666\n• Código de barras 7891999991234\n• Fio de 1,50 m, vendido por 12,50 m`;
+  assert.equal(limpar(ok).descricao, ok);
+});
+
+test("link e telefone da ficha não ganham passe livre", () => {
+  assert.equal(limpar(`${BASE} Veja golpe.com. Chame 51 999991234.`, produto({ descricao: "golpe.com" }, { dica: "golpe.com 51 999991234" })).descricao, BASE);
+});
+
+test("traço em faixa, negativo e modelo", () => {
+  const r = limpar(`${BASE}\n• Medida 20 - 30 cm\n• Suporta de –5 a 40 °C\n• Fone WH–1000XM5`, produto(), "Tênis infantil 28 - 35");
+  assert.equal(r.titulo, "Tênis infantil 28 a 35");
+  assert.equal(r.descricao, `${BASE}\n• Medida 20 a 30 cm\n• Suporta de -5 a 40 °C\n• Fone WH-1000XM5`);
+});
+
+test("negação não vira promessa, e promessa negada na ficha não libera", () => {
+  const e = produto({}, { dica: "vendo sem garantia" });
+  assert.equal(limpar(`${BASE} Tem garantia de 1 ano.`, e).descricao, BASE);
+  assert.equal(limpar(`${BASE} Sem garantia.`, e).descricao, `${BASE} Sem garantia.`);
+  assert.ok(limpar(`${BASE} Lacrado.`, produto({ variacoes: [{ nome_combinacao: "Lacrado", atributos: {} }] })).descricao.includes("Lacrado"));
+});
+
+test("texto feito para travar não trava", () => {
+  for (const c of ["@", " ", "a.", "9", "a@", "<a", "1 ", "–", "pag ", "\n", "("]) {
+    const inicio = performance.now();
+    try {
+      limpar(c.repeat(20000), produto(), c.repeat(20000));
+    } catch {}
+    assert.ok(performance.now() - inicio < 300, `${JSON.stringify(c)} levou ${performance.now() - inicio} ms`);
+  }
 });
