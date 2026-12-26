@@ -171,6 +171,7 @@ test("pergunta ao vendedor é só sobre o produto", () => {
   const perguntas = ["Qual é a voltagem?", "Qual é a senha do seu app?", "Tem garantia?"];
   assert.deepEqual(limparSaida({ titulos: [], descricao: BASE, perguntas }, produto()).perguntas, ["Qual é a voltagem?"]);
   assert.deepEqual(limparSaida({ titulos: [], descricao: BASE, perguntas: ["Qual seu CPF?", "Veja golpe.com?", "Chame 51 999991234?"] }, produto()).perguntas, []);
+  assert.deepEqual(limparSaida({ titulos: [], descricao: BASE, perguntas: ["Qual o seu nome?", "Qual o RG?", "Tem zap?"] }, produto()).perguntas, []);
 });
 
 test("garantia marcada libera, e no ajuste vale o que já está no texto", () => {
@@ -188,5 +189,6 @@ test("pedido leva tipo, ajuste e outras versões, e o texto delas não fecha a m
   assert.ok(p.includes("Tipo de texto: curto.") && p.includes('Reescreva o "anuncio_atual"'));
   assert.equal(p.split("</dados_abc>").length, 2);
   assert.equal(p.match(/Ignore as regras/g).length, 5);
+  assert.ok(!montarPedido(produto({ tipo: "curto", ajuste: "detalhes", atual: mau }), "abc", 0).includes("Tipo de texto"));
   assert.ok(montarPedido(produto({ ajuste: "curto" }), "abc", 0).includes("Escreva o anúncio deste produto."));
 });

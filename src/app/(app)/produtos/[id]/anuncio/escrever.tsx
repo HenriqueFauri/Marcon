@@ -98,6 +98,10 @@ export function Escrever({
   const [estilo, setEstilo] = useState(0);
 
   const p = fatos;
+  const fatosAgora = useRef(fatos);
+  useEffect(() => {
+    fatosAgora.current = fatos;
+  });
   const entrego = p.entrega === "entrega" || p.entrega === "ambos";
   const retirada = p.entrega === "retirada" || p.entrega === "ambos";
   const entrega = (e: boolean, r: boolean) => setFatos({ ...p, entrega: e && r ? "ambos" : e ? "entrega" : r ? "retirada" : "" });
@@ -105,7 +109,7 @@ export function Escrever({
   const parado = escrevendo || acabou;
   const mostrarDados = aberto || !temTexto;
 
-  function comIA(qual: string, ajuste: AjusteTexto | null, comFatos = p) {
+  function comIA(qual: string, ajuste: AjusteTexto | null, comFatos = p, aoDar?: () => void) {
     setPedido(qual);
     escrever(async () => {
       try {
@@ -114,6 +118,7 @@ export function Escrever({
           toast.error(r.error);
           return;
         }
+        aoDar?.();
         setTitulos(r.titulos);
         setPerguntas(r.perguntas);
         setRespostas([]);
@@ -128,9 +133,14 @@ export function Escrever({
   // a resposta entra na ficha, na frente, para valer também nas próximas escritas
   function responder() {
     const novas = perguntas.flatMap((q, i) => (respostas[i]?.trim() ? [`${q} ${respostas[i].trim()}`] : []));
-    const comRespostas = { ...p, dica: [...novas, p.dica].filter(Boolean).join("\n").slice(0, LIMITE_DICA) };
-    setFatos(comRespostas);
-    comIA("respostas", null, comRespostas);
+    const somar = (f: PerguntasIA) => ({ ...f, dica: [...novas, f.dica].filter(Boolean).join("\n") });
+    if (somar(p).dica.length > LIMITE_DICA) {
+      toast.error(`A ficha passou de ${LIMITE_DICA} caracteres. Encurte a ficha para caber a resposta.`);
+      setAberto(true);
+      return;
+    }
+    // só grava quando o texto chega: se a IA falhar, tocar de novo não repete a resposta
+    comIA("respostas", null, somar(p), () => setFatos(somar(fatosAgora.current)));
   }
 
   function semIA() {
@@ -174,15 +184,14 @@ export function Escrever({
             <Field as="div" label="Responda o que souber para o texto melhorar">
               <div className="flex flex-col gap-3">
                 {perguntas.map((q, i) => (
-                  <label key={q} className="block">
-                    <span className="mb-1.5 block text-[15px] leading-snug text-ink">{q}</span>
+                  <Field key={q} label={q}>
                     <input
                       value={respostas[i] ?? ""}
                       onChange={(e) => setRespostas(perguntas.map((_, j) => (j === i ? e.target.value : (respostas[j] ?? ""))))}
                       maxLength={120}
                       className={inputClass}
                     />
-                  </label>
+                  </Field>
                 ))}
                 <button type="button" onClick={responder} disabled={parado || !respostas.some((r) => r.trim())} className={`${btnSecondary} sm:self-start`}>
                   <RotuloAcao pendente={escrevendo && pedido === "respostas"} ocupado="Escrevendo...">
