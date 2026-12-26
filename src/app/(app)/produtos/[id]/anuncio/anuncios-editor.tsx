@@ -3,25 +3,20 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ProdutoAnuncio } from "@/types/domain";
-import { LIMITE_DESCRICAO, LIMITE_TITULO, gerarAnuncio } from "@/lib/anuncio";
+import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
 import type { DadosAnuncio } from "@/lib/anuncio";
 import { formatBRL } from "@/lib/format";
-import { ESTADOS, LIMITE_ACOMPANHA, LIMITE_DICA, PERGUNTAS_VAZIAS, rotuloDoEstado, type PerguntasIA } from "@/lib/ia-perguntas";
+import type { PerguntasIA } from "@/lib/ia-perguntas";
 import { useToast } from "@/components/toaster";
-import { btnPrimary, btnSecondary } from "@/components/ui";
-import { Chip, Grupo, Segmentado } from "@/components/ajustes";
-import { IconCheck, IconDuplicar, IconFoto, IconPencil, IconPlus, IconSparkles } from "@/components/icons";
-import { RotuloAcao } from "@/components/rotulo-acao";
+import { btnPrimary } from "@/components/ui";
+import { Grupo, Segmentado } from "@/components/ajustes";
+import { IconCheck, IconDuplicar, IconFoto, IconPencil, IconPlus } from "@/components/icons";
 import { AutoTextarea } from "@/components/auto-textarea";
 import { FotoProduto } from "@/components/foto-produto";
-import { definirFotosVersao, escreverAnuncioIA, renomearVersaoAnuncio, salvarAnuncio } from "../../anuncio-actions";
+import { definirFotosVersao, renomearVersaoAnuncio, salvarAnuncio } from "../../anuncio-actions";
+import { Escrever, type Texto } from "./escrever";
 import type { FotoComUrl } from "./fotos-section";
 import { useEnviarFotos, useLevarFotos } from "./usar-fotos";
-
-interface Texto {
-  titulo: string;
-  descricao: string;
-}
 
 const campo = "block w-full bg-transparent text-ink outline-none placeholder:text-ink-muted/75 disabled:opacity-50";
 
@@ -37,6 +32,8 @@ export function AnunciosEditor({
   maxFotos,
   iaDisponivel,
   iaRestante,
+  fatos,
+  setFatos,
   aoOrganizar,
 }: {
   produtoId: string;
@@ -48,6 +45,8 @@ export function AnunciosEditor({
   maxFotos: number;
   iaDisponivel: boolean;
   iaRestante: number | null;
+  fatos: PerguntasIA; // o que a pessoa contou do produto, igual em todas as versões
+  setFatos: (p: PerguntasIA) => void;
   aoOrganizar: () => void;
 }) {
   const toast = useToast();
@@ -55,6 +54,8 @@ export function AnunciosEditor({
   const [descricao, setDescricao] = useState(anuncio?.descricao ?? "");
   const [vista, setVista] = useState<"escrever" | "ver">("escrever");
   const [feito, setFeito] = useState<Record<Parte, boolean>>(NADA_FEITO);
+  const [escrevendo, startEscrever] = useTransition();
+  const folha = useRef<HTMLDivElement>(null);
   const { guardar, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
 
   // fotos da versão, na ordem. Sem escolha no banco, valem todas as do produto
@@ -78,6 +79,11 @@ export function AnunciosEditor({
     const antes = textoAgora();
     mudar(novo);
     void guardar(novo);
+    setVista("escrever");
+    // o botão fica embaixo do anúncio: leva os olhos para o texto que acabou de chegar
+    requestAnimationFrame(() =>
+      folha.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }),
+    );
     if (antes.titulo || antes.descricao) {
       toast.success("Texto trocado.", {
         desfazer: () => {
@@ -145,7 +151,8 @@ export function AnunciosEditor({
               aoTocar={anuncio ? alternarFoto : aoOrganizar}
               aoOrganizar={aoOrganizar}
             />
-            <div className="px-4 pb-4 pt-3 sm:px-5">
+            {escrevendo && !temTexto && <TextoChegando />}
+            <div ref={folha} hidden={escrevendo && !temTexto} className={`scroll-mt-20 px-4 pb-4 pt-3 transition sm:px-5 lg:scroll-mt-6 ${escrevendo ? "opacity-50" : ""}`}>
               <AutoTextarea
                 umaLinha
                 aria-label="Título do anúncio"
@@ -163,11 +170,11 @@ export function AnunciosEditor({
               </div>
               <AutoTextarea
                 aria-label="Descrição do anúncio"
-                rows={7}
+                rows={iaDisponivel ? 3 : 7}
                 value={descricao}
                 onChange={(e) => mudar({ descricao: e.target.value })}
                 onBlur={() => guardar({ titulo, descricao })}
-                placeholder={iaDisponivel ? "Escreva aqui ou toque em Escrever com IA" : "Escreva aqui a descrição"}
+                placeholder={iaDisponivel ? "Escreva aqui ou use a IA logo abaixo" : "Escreva aqui a descrição"}
                 className={`${campo} mt-3 text-[16px] leading-relaxed`}
               />
               <div className="flex min-h-5 items-center justify-between gap-3 text-[12px] tabular-nums text-ink-muted">
@@ -179,10 +186,31 @@ export function AnunciosEditor({
                 )}
               </div>
             </div>
-            <Escrever produtoId={produtoId} dados={dados} temTexto={temTexto} iaDisponivel={iaDisponivel} iaRestante={iaRestante} usar={usarTexto} />
           </>
         )}
       </Grupo>
+
+      <div className="mt-5" hidden={vista === "ver"}>
+        <Escrever
+          produtoId={produtoId}
+          anuncioId={anuncio?.id ?? null}
+          dados={dados}
+          fatos={fatos}
+          setFatos={setFatos}
+          textoAgora={textoAgora}
+          temTexto={temTexto}
+          tituloAtual={titulo}
+          iaDisponivel={iaDisponivel}
+          iaRestante={iaRestante}
+          escrevendo={escrevendo}
+          escrever={startEscrever}
+          usar={usarTexto}
+          trocarTitulo={(t) => {
+            mudar({ titulo: t });
+            void guardar({ titulo: t, descricao: textoAgora().descricao });
+          }}
+        />
+      </div>
 
       {temTexto && (
         <BarraDeLevar
@@ -195,6 +223,19 @@ export function AnunciosEditor({
         />
       )}
     </>
+  );
+}
+
+// No lugar do título e da descrição enquanto a IA escreve o primeiro texto
+function TextoChegando() {
+  return (
+    <div role="status" aria-label="Escrevendo o anúncio" className="flex animate-pulse flex-col gap-3 px-4 pb-6 pt-4 motion-reduce:animate-none sm:px-5">
+      <div className="h-6 w-4/5 rounded-lg bg-fill-strong" />
+      <div className="mb-2 h-4 w-20 rounded-lg bg-fill" />
+      {["w-full", "w-11/12", "w-3/5", "w-4/5", "w-2/3"].map((l) => (
+        <div key={l} className={`h-3.5 rounded-lg bg-fill ${l}`} />
+      ))}
+    </div>
   );
 }
 
@@ -407,136 +448,6 @@ function ComoFica({ titulo, descricao, preco, foto, totalFotos }: { titulo: stri
           <p className="mt-1 text-[17px] tabular-nums text-ink">{formatBRL(preco)}</p>
           <p className="mt-2.5 whitespace-pre-line break-words text-[14px] leading-relaxed text-ink-2">{descricao || "Sem descrição"}</p>
         </div>
-      </div>
-    </div>
-  );
-}
-
-const CURTO_ESTADO: Record<string, string> = { usado_bom: "Usado", usado_marcas: "Com marcas de uso" };
-const GARANTIA = "Tem garantia.";
-
-// O que a pessoa marca aqui vira fato no texto; o que fica em branco a IA não inventa.
-function Escrever({
-  produtoId,
-  dados,
-  temTexto,
-  iaDisponivel,
-  iaRestante,
-  usar,
-}: {
-  produtoId: string;
-  dados: DadosAnuncio;
-  temTexto: boolean;
-  iaDisponivel: boolean;
-  iaRestante: number | null;
-  usar: (t: Texto) => void;
-}) {
-  const toast = useToast();
-  const [escrevendo, startTransition] = useTransition();
-  const [p, setP] = useState<PerguntasIA>(PERGUNTAS_VAZIAS);
-  const [garantia, setGarantia] = useState(false);
-  const [aberto, setAberto] = useState({ acompanha: false, ficha: false });
-  const [estilo, setEstilo] = useState(0);
-
-  const entrego = p.entrega === "entrega" || p.entrega === "ambos";
-  const retirada = p.entrega === "retirada" || p.entrega === "ambos";
-  const entrega = (e: boolean, r: boolean) => setP({ ...p, entrega: e && r ? "ambos" : e ? "entrega" : r ? "retirada" : "" });
-
-  function comIA() {
-    const dica = garantia ? `${GARANTIA}\n${p.dica}`.trim().slice(0, LIMITE_DICA) : p.dica;
-    startTransition(async () => {
-      try {
-        const r = await escreverAnuncioIA({ produtoId, perguntas: { ...p, dica } });
-        if (!r.ok) toast.error(r.error);
-        else usar({ titulo: r.titulo, descricao: r.descricao });
-      } catch {
-        toast.error("A IA não conseguiu escrever agora. Tente de novo.");
-      }
-    });
-  }
-
-  function semIA() {
-    usar(gerarAnuncio(dados, { estilo, estado: rotuloDoEstado(p.estado) }));
-    setEstilo((e) => e + 1);
-  }
-
-  const acabou = iaRestante === 0;
-  return (
-    <div className="border-t border-line px-4 py-4 sm:px-5">
-      <div className="flex flex-wrap gap-2">
-        {ESTADOS.map((e) => (
-          <Chip key={e.id} ativo={p.estado === e.id} onClick={() => setP({ ...p, estado: p.estado === e.id ? "" : e.id })}>
-            {CURTO_ESTADO[e.id] ?? e.curto}
-          </Chip>
-        ))}
-        {iaDisponivel && (
-          <>
-            <Chip ativo={entrego} onClick={() => entrega(!entrego, retirada)}>
-              Entrego
-            </Chip>
-            <Chip ativo={retirada} onClick={() => entrega(entrego, !retirada)}>
-              Retirada
-            </Chip>
-            <Chip ativo={garantia} onClick={() => setGarantia(!garantia)}>
-              Com garantia
-            </Chip>
-            <Chip ativo={aberto.acompanha || !!p.acompanha} onClick={() => setAberto({ ...aberto, acompanha: !aberto.acompanha })}>
-              O que acompanha
-            </Chip>
-            <Chip ativo={aberto.ficha || !!p.dica} onClick={() => setAberto({ ...aberto, ficha: !aberto.ficha })}>
-              Colar ficha
-            </Chip>
-          </>
-        )}
-      </div>
-
-      {aberto.acompanha && (
-        <AutoTextarea
-          umaLinha
-          autoFocus
-          aria-label="O que acompanha"
-          value={p.acompanha}
-          onChange={(e) => setP({ ...p, acompanha: e.target.value })}
-          maxLength={LIMITE_ACOMPANHA}
-          placeholder="Caixa, cabo, manual..."
-          className={`${campo} mt-3 border-t border-line pt-3 text-[16px]`}
-        />
-      )}
-      {aberto.ficha && (
-        <AutoTextarea
-          autoFocus
-          aria-label="Ficha do produto"
-          rows={3}
-          value={p.dica}
-          onChange={(e) => setP({ ...p, dica: e.target.value })}
-          maxLength={LIMITE_DICA}
-          placeholder="Cole a ficha do fornecedor ou conte: material, medidas, pra que serve."
-          className={`${campo} mt-3 border-t border-line pt-3 text-[16px] leading-relaxed`}
-        />
-      )}
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          onClick={iaDisponivel ? comIA : semIA}
-          disabled={escrevendo || (iaDisponivel && acabou)}
-          className={`${temTexto ? btnSecondary : btnPrimary} max-sm:w-full`}
-        >
-          <IconSparkles width={16} height={16} />
-          <RotuloAcao pendente={escrevendo} ocupado="Escrevendo...">
-            {iaDisponivel ? (temTexto ? "Escrever de novo" : "Escrever com IA") : temTexto ? "Gerar outro texto" : "Gerar texto"}
-          </RotuloAcao>
-        </button>
-        {iaDisponivel && (
-          <button type="button" onClick={semIA} disabled={escrevendo} className="text-[14px] font-medium text-brand-text hover:underline disabled:opacity-50">
-            Usar um modelo, sem IA
-          </button>
-        )}
-        {iaDisponivel && iaRestante !== null && (
-          <span className="ml-auto text-[13px] tabular-nums text-ink-muted">
-            {acabou ? "Acabaram as escritas do mês" : iaRestante === 1 ? "Resta 1 neste mês" : `Restam ${iaRestante} neste mês`}
-          </span>
-        )}
       </div>
     </div>
   );
