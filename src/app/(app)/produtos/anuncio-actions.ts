@@ -82,7 +82,7 @@ export async function escreverAnuncioIA(dados: {
     const admin = createAdminClient();
     if (!admin) return { ok: false, error: "A escrita com IA ainda não está ligada neste servidor." };
     const [{ data: produto }, { data: variacoesData }, { data: fotosData }] = await Promise.all([
-      supabase.from("produtos").select("nome, marca, descricao, preco_varejo, categorias(nome)").eq("id", dados.produtoId).maybeSingle(),
+      supabase.from("produtos").select("nome, marca, descricao, categorias(nome)").eq("id", dados.produtoId).maybeSingle(),
       supabase.from("produto_variacoes").select("*").eq("produto_id", dados.produtoId).order("nome_combinacao"),
       supabase.from("produto_fotos").select("path, variacao_id").eq("produto_id", dados.produtoId).order("ordem").order("created_at"),
     ]);
@@ -91,9 +91,6 @@ export async function escreverAnuncioIA(dados: {
     const variacoes = (variacoesData ?? []) as ProdutoVariacao[];
     // as fotos gerais do produto primeiro, depois as de variação; no máximo 3
     const fotos = [...(fotosData ?? [])].sort((a, b) => Number(a.variacao_id !== null) - Number(b.variacao_id !== null)).slice(0, 3);
-    const { data: assinadas } = fotos.length
-      ? await supabase.storage.from("produto-fotos").createSignedUrls(fotos.map((f) => f.path), 600)
-      : { data: [] };
 
     const { data: registro, error: erroRegistro } = await supabase
       .from("ia_geracoes")
@@ -108,16 +105,18 @@ export async function escreverAnuncioIA(dados: {
     let saida;
     try {
       const categoria = produto.categorias as unknown as { nome: string } | null;
-      saida = await escreverAnuncioComIA({
-        nome: produto.nome,
-        marca: produto.marca,
-        categoria: categoria?.nome ?? null,
-        descricao: produto.descricao,
-        precoVarejo: Number(produto.preco_varejo),
-        variacoes,
-        fotos: (assinadas ?? []).map((a) => a.signedUrl).filter((u): u is string => !!u),
-        perguntas: limparPerguntas(dados.perguntas),
-      });
+      const baixadas = await Promise.all(fotos.map((f) => supabase.storage.from("produto-fotos").download(f.path)));
+      saida = await escreverAnuncioComIA(
+        {
+          nome: produto.nome,
+          marca: produto.marca,
+          categoria: categoria?.nome ?? null,
+          descricao: produto.descricao,
+          variacoes,
+          perguntas: limparPerguntas(dados.perguntas),
+        },
+        baixadas.map((b) => b.data).filter((b): b is Blob => !!b),
+      );
     } catch (e) {
       await admin.from("ia_geracoes").delete().eq("id", registro.id).eq("owner_id", user.id);
       console.error("[ia-anuncio]", e);
