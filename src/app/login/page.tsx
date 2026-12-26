@@ -146,7 +146,7 @@ function LoginForm() {
         </div>
       </div>
 
-      <div className="rounded-[28px] bg-surface p-6 shadow-sm sm:p-8">
+      <div className="rounded-[28px] bg-surface p-6 shadow-[0_24px_40px_-18px_rgba(0,0,0,0.28),inset_0_0_0_0.5px_var(--line)] sm:p-8">
         <h1 className={`${mode === "reset" ? "mb-1" : "mb-6"} text-[28px] font-bold tracking-tight text-ink`}>{TITULOS[mode]}</h1>
         {mode === "reset" && (
           <p className="mb-6 text-sm text-ink-muted">Informe seu e-mail e enviaremos um link para criar uma nova senha.</p>
@@ -283,7 +283,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-canvas px-4 py-10">
+    <div className="relative flex min-h-dvh items-center justify-center bg-surface px-4 py-10">
       <div className="absolute right-4 top-4">
         <ThemeToggle variante="icone" />
       </div>
