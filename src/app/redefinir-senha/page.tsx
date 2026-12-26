@@ -32,8 +32,8 @@ export default function RedefinirSenhaPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
-      <form onSubmit={salvar} className="w-full max-w-sm rounded-[28px] bg-surface p-6 shadow-sm sm:p-8">
+    <div className="flex min-h-dvh items-center justify-center bg-surface px-4">
+      <form onSubmit={salvar} className="w-full max-w-sm rounded-[28px] bg-surface p-6 shadow-[0_24px_40px_-18px_rgba(0,0,0,0.28),inset_0_0_0_0.5px_var(--line)] sm:p-8">
         <h1 className="mb-1 text-[28px] font-bold tracking-tight text-ink">Nova senha</h1>
         <p className="mb-6 text-sm text-ink-muted">Escolha a senha que vai usar para entrar daqui pra frente.</p>
         <div className="flex flex-col gap-4">
