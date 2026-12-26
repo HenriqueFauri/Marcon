@@ -5,9 +5,10 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toaster";
 import { formatBRL } from "@/lib/format";
+import { BotaoMenu, MenuPopover } from "@/components/menu-popover";
+import { IconEllipsis } from "@/components/icons";
+import { btnSmall, btnSmallNeutro } from "@/components/ui";
 import { marcarSaquePago, recusarSaque } from "../actions";
-
-const link = "whitespace-nowrap text-[13px] font-medium text-brand-text hover:underline disabled:opacity-50";
 
 export function AcoesSaque({ id, valor, chavePix }: { id: string; valor: number; chavePix: string }) {
   const router = useRouter();
@@ -24,28 +25,33 @@ export function AcoesSaque({ id, valor, chavePix }: { id: string; valor: number;
   }
 
   return (
-    <div className="flex items-center gap-4 sm:justify-end">
-      <button type="button" className={link} onClick={copiarChave}>
-        Copiar chave
+    <div className="flex items-center gap-2 pl-14 sm:justify-end sm:pl-0">
+      <button type="button" className={btnSmallNeutro} onClick={copiarChave}>
+        Copiar PIX
       </button>
       <ConfirmButton
         title={`Fez o PIX de ${formatBRL(valor)}?`}
         description="Confirme só depois de pagar. O saque passa para pago e some desta lista."
         confirmLabel="Já paguei"
+        ariaLabel="Marcar como pago"
         onConfirm={() => marcarSaquePago(id)}
         onDone={() => router.refresh()}
-        className={link}
+        className={`${btnSmall} bg-botao`}
       >
-        Marcar como pago
+        Paguei
       </ConfirmButton>
-      <button
-        type="button"
-        className="whitespace-nowrap text-[13px] font-medium text-ink-muted hover:text-danger hover:underline disabled:opacity-50"
-        disabled={isPending}
-        onClick={() => run(() => recusarSaque(id), { onSuccess: () => router.refresh() })}
+      <MenuPopover
+        rotulo={<IconEllipsis width={20} height={20} />}
+        rotuloAcessivel="Mais ações do saque"
+        titulo="Saque"
+        alinhar="direita"
+        className="ml-auto sm:ml-0"
+        classeBotao="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-fill hover:text-ink active:bg-fill-strong"
       >
-        Recusar
-      </button>
+        <BotaoMenu perigo onClick={() => !isPending && run(() => recusarSaque(id), { onSuccess: () => router.refresh() })}>
+          Recusar
+        </BotaoMenu>
+      </MenuPopover>
     </div>
   );
 }

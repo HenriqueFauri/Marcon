@@ -16,10 +16,10 @@ export interface RespostaDeCancelamento {
 }
 
 // as respostas mais recentes da pergunta feita a quem cancela (migration 0071)
-export function MotivosDeCancelamento({ respostas, falhou }: { respostas: RespostaDeCancelamento[]; falhou: boolean }) {
+export function MotivosDeCancelamento({ respostas, falhou, className }: { respostas: RespostaDeCancelamento[]; falhou: boolean; className?: string }) {
   if (falhou) {
     return (
-      <div className="mt-7">
+      <div className={className}>
         <ErrorMessage>Não consegui ler os motivos de cancelamento. Rode a migration 0071_motivos_cancelamento.sql.</ErrorMessage>
       </div>
     );
@@ -27,7 +27,7 @@ export function MotivosDeCancelamento({ respostas, falhou }: { respostas: Respos
   if (respostas.length === 0) return null;
 
   return (
-    <Grupo titulo="Motivos de cancelamento" rodape="Até as 20 respostas mais recentes." semPadding className="mt-7">
+    <Grupo titulo="Cancelamentos" semPadding className={className}>
       <ul className="divide-y divide-line">
         {respostas.map((r) => (
           <li key={r.id}>

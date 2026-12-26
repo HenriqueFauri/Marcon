@@ -145,6 +145,8 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
   const n = valores.length;
   const iSonda = sonda && sonda.p === periodo && sonda.i < n ? sonda.i : null;
   const ponto = curva && iSonda !== null ? curva.perto(iSonda) : null;
+  // o ponto marcado (pico ou sonda) já diz a hora dele: se for o primeiro, o eixo não repete
+  const marcado = iSonda !== null ? iSonda : pico ? iPico : null;
   const titulo = periodo === "mes" ? `Vendas em ${nomeMes}` : TITULO_CARTAO[periodo];
 
   return (
@@ -192,7 +194,7 @@ export function CartaoVendas({ nomeMes }: { nomeMes: string }) {
           </span>
         )}
         {curva && !picoNoFim && iSonda === null && <span className="vivo-agora" style={pos(curva.ultimo.x, curva.ultimo.y)} aria-hidden="true" />}
-        <span className="absolute bottom-0 left-[14px] text-[11px] text-vivo-muted">{dados.serie[0]?.rotulo}</span>
+        {marcado !== 0 && <span className="absolute bottom-0 left-[14px] text-[11px] text-vivo-muted">{dados.serie[0]?.rotulo}</span>}
         <span className="absolute bottom-0 right-[14px] text-[11px] font-semibold text-brand-text">{periodo === "hoje" ? "agora" : "hoje"}</span>
       </div>
       <div className="relative z-10 mt-auto pb-6 text-center">
@@ -247,7 +249,7 @@ export function CartaoLucro() {
         <h2 className="text-[15px] font-semibold text-ink">Lucro</h2>
         <span className="rounded-full bg-fill px-2.5 py-0.5 text-[12px] font-semibold text-ink-muted">{ROTULO_PERIODO[periodo]}</span>
       </div>
-      <div className="grid flex-1 items-center gap-4 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-7">
+      <div className="grid flex-1 items-center gap-4 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-7 lg:grid-cols-1 lg:gap-4 2xl:grid-cols-[210px_minmax(0,1fr)] 2xl:gap-7">
         <div className="relative mx-auto w-[200px] max-w-full">
           <svg viewBox="0 0 200 112" className="block w-full overflow-visible" role="img" aria-label={`Margem de ${Math.round(margem * 100)}%`}>
             <path d="M14 104 A86 86 0 0 1 186 104" className="vivo-riscos" />
@@ -259,7 +261,7 @@ export function CartaoLucro() {
             <small className="text-[12px] text-ink-muted">de margem</small>
           </div>
         </div>
-        <div className="min-w-0 text-center sm:text-left">
+        <div className="min-w-0 text-center sm:text-left lg:text-center 2xl:text-left">
           <p className={`${tamanhoLucro(formatBRL(Math.abs(dados.lucro)))} font-bold tracking-tight tabular-nums ${dados.lucro >= 0 ? "text-positive" : "text-danger"}`}>
             {dados.lucro < 0 ? "−" : ""}
             <TotalContando valor={Math.abs(dados.lucro)} atraso={950} />
