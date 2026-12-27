@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { traduzirErroAuth } from "@/lib/auth-erros";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { atalhoParaSair, dentroDeApp, enderecoDoCadastro } from "@/lib/navegador-app";
+import { botaoDoGoogle, dentroDeApp } from "@/lib/navegador-app";
 import type { MarcasDoLink } from "@/lib/origem";
 import { marcasParaOutroNavegador, vincularIndicacaoDoCadastro } from "./actions";
 
@@ -63,12 +63,12 @@ function LoginForm() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const ua = useSyncExternalStore(semAssinatura, lerNavegador, semNavegador);
   const noApp = dentroDeApp(ua);
-  const [marcas, setMarcas] = useState<MarcasDoLink | null>(null);
+  const [marcas, setMarcas] = useState<MarcasDoLink | null | undefined>(undefined);
   const [tentouSair, setTentouSair] = useState(false);
 
   // lê antes do toque: o atalho precisa estar pronto no link, sem esperar o servidor
   useEffect(() => {
-    if (noApp) marcasParaOutroNavegador().then(setMarcas).catch(() => {});
+    if (noApp) marcasParaOutroNavegador().then(setMarcas).catch(() => setMarcas(null));
   }, [noApp]);
 
   // voltar do Google (botão voltar, aba restaurada do cache) não recarrega a página:
@@ -152,10 +152,13 @@ function LoginForm() {
   }
 
   // na primeira vez o botão tenta abrir no navegador do celular; depois segue o caminho normal
-  const atalho =
-    noApp && !tentouSair && mode !== "reset"
-      ? atalhoParaSair(ua, enderecoDoCadastro(window.location.origin, mode, marcas))
-      : null;
+  const google = botaoDoGoogle({
+    ua,
+    origem: noApp ? window.location.origin : "",
+    modo: mode === "signup" ? "signup" : "signin",
+    marcas,
+    tentouSair,
+  });
 
   const conteudoGoogle = (
     <>
@@ -164,12 +167,17 @@ function LoginForm() {
     </>
   );
 
-  const botaoGoogle = atalho ? (
-    <a href={atalho} onClick={() => window.setTimeout(() => setTentouSair(true), 1500)} className={classeGoogle}>
+  const botaoGoogle = google.tipo === "sair" ? (
+    <a href={google.href} onClick={() => window.setTimeout(() => setTentouSair(true), 1500)} className={classeGoogle}>
       {conteudoGoogle}
     </a>
   ) : (
-    <button type="button" onClick={handleGoogleSignIn} disabled={googleLoading} className={classeGoogle}>
+    <button
+      type="button"
+      onClick={handleGoogleSignIn}
+      disabled={googleLoading || google.tipo === "esperar"}
+      className={classeGoogle}
+    >
       {conteudoGoogle}
     </button>
   );
@@ -302,10 +310,12 @@ function LoginForm() {
           <>
             <Divisor texto="ou" />
             {botaoGoogle}
-            {tentouSair && (
+            {google.tipo === "normal" && google.aviso && (
               <p role="status" className="mt-3 text-center text-[13px] text-ink-muted">
-                Não abriu? Toque nos três pontos no alto da tela e escolha abrir no navegador. Ou toque de novo no
-                botão para continuar por aqui.
+                {google.aviso === "repetir" ? "Não abriu? Toque" : "Para usar o Google, toque"}
+                {" "}
+                nos três pontos no alto da tela e escolha abrir no navegador.
+                {google.aviso === "repetir" && " Ou toque de novo no botão para continuar por aqui."}
               </p>
             )}
           </>

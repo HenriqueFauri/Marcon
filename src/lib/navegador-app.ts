@@ -30,3 +30,29 @@ export function atalhoParaSair(ua: string, endereco: string) {
   if (INSTAGRAM.test(ua)) return `instagram://extbrowser/?url=${encodeURIComponent(endereco)}`;
   return null;
 }
+
+export type BotaoGoogle =
+  | { tipo: "esperar" }
+  | { tipo: "sair"; href: string }
+  | { tipo: "normal"; aviso: "menu" | "repetir" | null };
+
+// marcas undefined = ainda carregando: sair antes perderia a origem e a indicação
+export function botaoDoGoogle({
+  ua,
+  origem,
+  modo,
+  marcas,
+  tentouSair,
+}: {
+  ua: string;
+  origem: string;
+  modo: "signin" | "signup";
+  marcas: MarcasDoLink | null | undefined;
+  tentouSair: boolean;
+}): BotaoGoogle {
+  if (!dentroDeApp(ua)) return { tipo: "normal", aviso: null };
+  if (tentouSair) return { tipo: "normal", aviso: "repetir" };
+  const href = atalhoParaSair(ua, enderecoDoCadastro(origem, modo, marcas ?? null));
+  if (!href) return { tipo: "normal", aviso: "menu" };
+  return marcas === undefined ? { tipo: "esperar" } : { tipo: "sair", href };
+}
