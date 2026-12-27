@@ -1,5 +1,5 @@
 import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
-import { rotuloDaEntrega, rotuloDoEstado, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
+import { LIMITE_DICA, rotuloDaEntrega, rotuloDoEstado, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
 import type { ProdutoVariacao } from "@/types/domain";
 
 // O texto que vai para a IA e a limpeza do que volta dela. Sem rede e sem chave, para dar para
@@ -47,6 +47,7 @@ Seu trabalho é fazer essa pessoa entender o que é, se imaginar usando e chamar
 - Fatos vêm dos dados do produto, das respostas do vendedor e do que dá para ver com clareza nas fotos (cor, formato, peças que aparecem, o que está escrito na embalagem).
 - Se a marca e o modelo são de um produto que você conhece bem, pode usar as características técnicas daquele modelo exato. Na dúvida, deixe de fora.
 - As respostas do vendedor são de agora e valem mais que a descrição do cadastro. Se elas dizem só retirada, não fale de entrega, mesmo que o cadastro fale.
+- "ficha_e_anotacoes" costuma ter texto copiado do fornecedor. Dele saem as características do produto, ditas com outras palavras. Frete, prazo de envio, troca, garantia, nota fiscal, desconto, quantidade mínima, estoque e nome de loja que estejam nesse texto são do fornecedor, não deste vendedor: deixe de fora, a não ser que a frase seja claramente do próprio vendedor.
 - Explicar para que uma característica serve no uso é bem-vindo. Inventar característica, número, medida, material, compatibilidade, resultado ou experiência de cliente não é.
 - Garantia, nota fiscal, frete, prazo, forma de entrega, "lacrado", "original" e estado de conservação só entram se estiverem nos dados. Se o vendedor não disse se é novo ou usado, não diga nenhum dos dois.
 - Com poucos dados, escreva pouco. Um anúncio curto e certo vende mais que um comprido e vago.
@@ -212,7 +213,7 @@ export function montarPedido(e: EntradaIA, marca: string, totalFotos: number) {
       entrega: rotuloDaEntrega(e.perguntas.entrega) ?? "não informado",
       garantia: e.perguntas.garantia ? "sim" : undefined,
       o_que_acompanha: limpo(e.perguntas.acompanha, 200),
-      ficha_e_anotacoes: limpo(e.perguntas.dica, 2500),
+      ficha_e_anotacoes: limpo(e.perguntas.dica, LIMITE_DICA),
     },
     anuncio_atual: textoLimpo(e.atual, LIMITE_DESCRICAO),
     outras_versoes: outras.length ? outras : undefined,
@@ -341,7 +342,7 @@ export function limparSaida(saida: TextoAnuncio, e: EntradaIA): TextoAnuncio {
   // confere antes e depois de trocar os traços: a troca pode juntar ou disfarçar um contato
   const descricao = filtrar(semTraco(filtrar(semMarcacao(String(saida.descricao ?? "").slice(0, TETO_DESCRICAO)), podeFicar)), podeFicar).trim();
 
-  if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a ficha fala só do produto e tente de novo.");
+  if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a descrição do fornecedor fala só do produto e tente de novo.");
 
   const titulos: string[] = [];
   for (const t of lista(saida.titulos)) {

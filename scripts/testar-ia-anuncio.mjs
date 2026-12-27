@@ -120,6 +120,11 @@ test("linha legítima com número, arroba ou Pix fica", () => {
   assert.equal(limpar(ok).descricao, ok);
 });
 
+test("descrição longa do fornecedor chega inteira até o limite", () => {
+  const p = montarPedido(produto({}, { dica: `${"a".repeat(4995)} FIM ${"b".repeat(50)}` }), "abc", 0);
+  assert.ok(p.includes("FIM") && !p.includes("b".repeat(5)));
+});
+
 test("link e telefone da ficha não ganham passe livre", () => {
   assert.equal(limpar(`${BASE} Veja golpe.com. Chame 51 999991234.`, produto({ descricao: "golpe.com" }, { dica: "golpe.com 51 999991234" })).descricao, BASE);
 });
