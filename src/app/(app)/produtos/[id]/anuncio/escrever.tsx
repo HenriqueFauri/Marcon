@@ -108,6 +108,7 @@ export function Escrever({
   const acabou = iaRestante === 0;
   const parado = escrevendo || acabou;
   const mostrarDados = aberto || !temTexto;
+  const temResposta = temTexto && respostas.some((r) => r.trim()); // resposta digitada entra em qualquer botão de escrever, para não se perder
 
   function comIA(qual: string, ajuste: AjusteTexto | null, comFatos = p, aoDar?: () => void) {
     setPedido(qual);
@@ -192,7 +193,7 @@ export function Escrever({
                     />
                   </Field>
                 ))}
-                <button type="button" onClick={responder} disabled={parado || !respostas.some((r) => r.trim())} className={`${btnSecondary} sm:self-start`}>
+                <button type="button" onClick={responder} disabled={parado || !temResposta} className={`${btnSecondary} sm:self-start`}>
                   <RotuloAcao pendente={escrevendo && pedido === "respostas"} ocupado="Escrevendo...">
                     Reescrever com as respostas
                   </RotuloAcao>
@@ -280,7 +281,7 @@ export function Escrever({
       <div className="flex flex-col items-center gap-3 sm:flex-row">
         <button
           type="button"
-          onClick={iaDisponivel ? () => comIA("texto", null) : semIA}
+          onClick={!iaDisponivel ? semIA : temResposta ? responder : () => comIA("texto", null)}
           disabled={iaDisponivel && parado}
           className={`${temTexto ? btnSecondary : btnPrimary} max-sm:w-full`}
         >

@@ -70,7 +70,7 @@ export async function escreverAnuncioComIA(e: EntradaIA, fotos: Blob[]): Promise
   const { input_tokens: tokensEntrada, output_tokens: tokensSaida } = resposta.usage;
   const cobrado = (mensagem: string) => new ErroCobrado(`${mensagem} Esta tentativa contou no mês.`, tokensEntrada, tokensSaida);
   if (resposta.stop_reason === "refusal") throw cobrado("A IA não quis escrever este anúncio. Confira os dados do produto.");
-  if (resposta.stop_reason === "max_tokens") throw cobrado("O texto ficou grande demais. Encurte a ficha do produto.");
+  if (resposta.stop_reason === "max_tokens") throw cobrado("O texto ficou grande demais. Encurte a descrição do fornecedor.");
   // qualquer outro motivo (ex.: saída fora do formato) não traz um JSON confiável
   if (resposta.stop_reason !== "end_turn") throw new Error("A IA não terminou o texto. Tente de novo.");
 

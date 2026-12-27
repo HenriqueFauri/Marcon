@@ -86,7 +86,10 @@ for (const ruim of [
   test(`tira: ${ruim}`, () => assert.equal(limpar(`${BASE} ${ruim}\n• Tampa que vira copo`).descricao, `${BASE}\n• Tampa que vira copo`));
 
 test("garantia fica quando o vendedor informou", () => {
-  assert.ok(limpar(`${BASE}\nTem garantia.`, produto({}, { dica: "Tem garantia." })).descricao.includes("Tem garantia."));
+  assert.ok(limpar(`${BASE}\nTem garantia.`, produto({}, { garantia: true })).descricao.includes("Tem garantia."));
+  // garantia e frete grátis colados são da loja do fornecedor
+  const forn = { dica: "Garantia de 12 meses. Frete grátis." };
+  assert.equal(limpar(`${BASE}\nGarantia de 12 meses.\nFrete grátis.`, produto({}, forn)).descricao, BASE);
 });
 
 test("medidas, voltagem e nomes de modelo passam inteiros", () => {
