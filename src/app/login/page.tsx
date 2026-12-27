@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { traduzirErroAuth } from "@/lib/auth-erros";
 import { Field, btnPrimary, inputClass } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { vincularIndicacaoDoCadastro } from "./actions";
+import { atalhoParaSair, dentroDeApp, enderecoDoCadastro } from "@/lib/navegador-app";
+import type { MarcasDoLink } from "@/lib/origem";
+import { marcasParaOutroNavegador, vincularIndicacaoDoCadastro } from "./actions";
 
 type Modo = "signin" | "signup" | "reset";
 
@@ -28,6 +30,24 @@ function GoogleIcon() {
   );
 }
 
+// o navegador não muda enquanto a página está aberta; no servidor, string vazia
+const semAssinatura = () => () => {};
+const lerNavegador = () => navigator.userAgent;
+const semNavegador = () => "";
+
+const classeGoogle =
+  "flex w-full items-center justify-center gap-2 rounded-full bg-fill px-4 py-3 text-[15px] font-semibold text-ink transition hover:bg-fill-strong disabled:opacity-50";
+
+function Divisor({ texto }: { texto: string }) {
+  return (
+    <div className="my-5 flex items-center gap-3">
+      <div className="h-px flex-1 bg-fill" />
+      <span className="text-xs text-ink-muted">{texto}</span>
+      <div className="h-px flex-1 bg-fill" />
+    </div>
+  );
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -41,6 +61,15 @@ function LoginForm() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const ua = useSyncExternalStore(semAssinatura, lerNavegador, semNavegador);
+  const noApp = dentroDeApp(ua);
+  const [marcas, setMarcas] = useState<MarcasDoLink | null>(null);
+  const [tentouSair, setTentouSair] = useState(false);
+
+  // lê antes do toque: o atalho precisa estar pronto no link, sem esperar o servidor
+  useEffect(() => {
+    if (noApp) marcasParaOutroNavegador().then(setMarcas).catch(() => {});
+  }, [noApp]);
 
   // voltar do Google (botão voltar, aba restaurada do cache) não recarrega a página:
   // sem isto o botão ficava preso em "Aguarde..."
@@ -122,6 +151,29 @@ function LoginForm() {
     }
   }
 
+  // na primeira vez o botão tenta abrir no navegador do celular; depois segue o caminho normal
+  const atalho =
+    noApp && !tentouSair && mode !== "reset"
+      ? atalhoParaSair(ua, enderecoDoCadastro(window.location.origin, mode, marcas))
+      : null;
+
+  const conteudoGoogle = (
+    <>
+      <GoogleIcon />
+      {googleLoading ? "Aguarde..." : "Continuar com Google"}
+    </>
+  );
+
+  const botaoGoogle = atalho ? (
+    <a href={atalho} onClick={() => window.setTimeout(() => setTentouSair(true), 1500)} className={classeGoogle}>
+      {conteudoGoogle}
+    </a>
+  ) : (
+    <button type="button" onClick={handleGoogleSignIn} disabled={googleLoading} className={classeGoogle}>
+      {conteudoGoogle}
+    </button>
+  );
+
   return (
     <div className="w-full max-w-sm">
       <div className="mb-6 flex items-center gap-3">
@@ -161,23 +213,10 @@ function LoginForm() {
           </p>
         )}
 
-        {mode !== "reset" && (
+        {mode !== "reset" && !noApp && (
           <>
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-fill px-4 py-3 text-[15px] font-semibold text-ink transition hover:bg-fill-strong disabled:opacity-50"
-            >
-              <GoogleIcon />
-              {googleLoading ? "Aguarde..." : "Continuar com Google"}
-            </button>
-
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-fill" />
-              <span className="text-xs text-ink-muted">ou com e-mail</span>
-              <div className="h-px flex-1 bg-fill" />
-            </div>
+            {botaoGoogle}
+            <Divisor texto="ou com e-mail" />
           </>
         )}
 
@@ -257,6 +296,20 @@ function LoginForm() {
             </p>
           )}
         </form>
+
+        {/* dentro do Instagram e do Facebook o e-mail vem primeiro: o Google pediria a senha de novo */}
+        {mode !== "reset" && noApp && (
+          <>
+            <Divisor texto="ou" />
+            {botaoGoogle}
+            {tentouSair && (
+              <p role="status" className="mt-3 text-center text-[13px] text-ink-muted">
+                Não abriu? Toque nos três pontos no alto da tela e escolha abrir no navegador. Ou toque de novo no
+                botão para continuar por aqui.
+              </p>
+            )}
+          </>
+        )}
 
       </div>
 
