@@ -6,8 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import Anthropic from "@anthropic-ai/sdk";
 import { falha, mensagemDeErro, type ActionResult } from "@/lib/action";
 import { LIMITE_DESCRICAO, LIMITE_TITULO, cortar } from "@/lib/anuncio";
-import { MODELO_IA, escreverAnuncioComIA, iaDisponivel } from "@/lib/ia-anuncio";
-import { limparPerguntas, type PerguntasIA } from "@/lib/ia-perguntas";
+import { ErroCobrado, MODELO_IA, escreverAnuncioComIA, iaDisponivel } from "@/lib/ia-anuncio";
+import { limparAjuste, limparPerguntas, limparTipo, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
 import { lerUso, restante } from "@/lib/uso";
 import type { ProdutoVariacao } from "@/types/domain";
 
@@ -59,16 +59,20 @@ function motivoDaFalhaDaIA(e: InstanceType<typeof Anthropic.APIError>) {
 const CANAL_UNICO = "Geral";
 
 export type ResultadoIA =
-  | { ok: true; titulo: string; descricao: string; restantes: number | null }
+  | { ok: true; titulos: string[]; descricao: string; perguntas: string[]; restantes: number | null }
   | { ok: false; error: string };
 
 // Escreve título e descrição com IA. Não salva nada no anúncio: o texto volta para a
 // tela, o usuário revisa e salva. A geração é registrada antes de chamar a IA para o
 // banco barrar quem passou do limite do mês; se a IA falhar, o registro é apagado e a
-// cota volta.
+// cota volta. Resposta cobrada e reprovada pelo conteúdo (ErroCobrado) conta.
 export async function escreverAnuncioIA(dados: {
   produtoId: string;
+  anuncioId: string | null; // a versão que está na tela
   perguntas: PerguntasIA;
+  tipo: TipoTexto;
+  ajuste: AjusteTexto | null;
+  atual: { titulo: string; descricao: string };
 }): Promise<ResultadoIA> {
   if (!iaDisponivel()) return { ok: false, error: "A escrita com IA ainda não está ligada neste servidor." };
   try {
@@ -81,19 +85,24 @@ export async function escreverAnuncioIA(dados: {
     // e grava os tokens é o servidor, com a chave de serviço, sempre filtrando pelo dono
     const admin = createAdminClient();
     if (!admin) return { ok: false, error: "A escrita com IA ainda não está ligada neste servidor." };
-    const [{ data: produto }, { data: variacoesData }, { data: fotosData }] = await Promise.all([
-      supabase.from("produtos").select("nome, marca, descricao, preco_varejo, categorias(nome)").eq("id", dados.produtoId).maybeSingle(),
+    const [{ data: produto }, { data: variacoesData }, { data: fotosData }, { data: versoes }, { data: escolhidas }] = await Promise.all([
+      supabase.from("produtos").select("nome, marca, descricao, categorias(nome)").eq("id", dados.produtoId).maybeSingle(),
       supabase.from("produto_variacoes").select("*").eq("produto_id", dados.produtoId).order("nome_combinacao"),
-      supabase.from("produto_fotos").select("path, variacao_id").eq("produto_id", dados.produtoId).order("ordem").order("created_at"),
+      supabase.from("produto_fotos").select("id, path, variacao_id").eq("produto_id", dados.produtoId).order("ordem").order("created_at"),
+      supabase.from("produto_anuncios").select("id, titulo, descricao").eq("produto_id", dados.produtoId).order("created_at"),
+      dados.anuncioId ? supabase.from("anuncio_fotos").select("foto_id").eq("anuncio_id", dados.anuncioId).order("ordem") : { data: null },
     ]);
     if (!produto) return { ok: false, error: "Produto não encontrado." };
 
     const variacoes = (variacoesData ?? []) as ProdutoVariacao[];
-    // as fotos gerais do produto primeiro, depois as de variação; no máximo 3
-    const fotos = [...(fotosData ?? [])].sort((a, b) => Number(a.variacao_id !== null) - Number(b.variacao_id !== null)).slice(0, 3);
-    const { data: assinadas } = fotos.length
-      ? await supabase.storage.from("produto-fotos").createSignedUrls(fotos.map((f) => f.path), 600)
-      : { data: [] };
+    // as fotos que a versão usa, na ordem dela; sem escolha, as gerais do produto e depois as de variação. No máximo 3
+    const todas = [...(fotosData ?? [])].sort((a, b) => Number(a.variacao_id !== null) - Number(b.variacao_id !== null));
+    const daVersao = (escolhidas ?? []).flatMap((x) => todas.find((f) => f.id === x.foto_id) ?? []);
+    const fotos = (daVersao.length ? daVersao : todas).slice(0, 3);
+    const texto = (t: { titulo: string | null; descricao: string | null }) => ({
+      titulo: String(t.titulo ?? "").slice(0, LIMITE_TITULO),
+      descricao: String(t.descricao ?? "").slice(0, LIMITE_DESCRICAO),
+    });
 
     const { data: registro, error: erroRegistro } = await supabase
       .from("ia_geracoes")
@@ -108,19 +117,37 @@ export async function escreverAnuncioIA(dados: {
     let saida;
     try {
       const categoria = produto.categorias as unknown as { nome: string } | null;
-      saida = await escreverAnuncioComIA({
-        nome: produto.nome,
-        marca: produto.marca,
-        categoria: categoria?.nome ?? null,
-        descricao: produto.descricao,
-        precoVarejo: Number(produto.preco_varejo),
-        variacoes,
-        fotos: (assinadas ?? []).map((a) => a.signedUrl).filter((u): u is string => !!u),
-        perguntas: limparPerguntas(dados.perguntas),
-      });
+      const baixadas = await Promise.all(fotos.map((f) => supabase.storage.from("produto-fotos").download(f.path)));
+      saida = await escreverAnuncioComIA(
+        {
+          nome: produto.nome,
+          marca: produto.marca,
+          categoria: categoria?.nome ?? null,
+          descricao: produto.descricao,
+          variacoes,
+          perguntas: limparPerguntas(dados.perguntas),
+          tipo: limparTipo(dados.tipo),
+          ajuste: limparAjuste(dados.ajuste),
+          atual: texto(dados.atual),
+          outras: (versoes ?? []).filter((v) => v.id !== dados.anuncioId && (v.titulo || v.descricao)).map(texto),
+        },
+        baixadas.map((b) => b.data).filter((b): b is Blob => !!b),
+      );
     } catch (e) {
-      await admin.from("ia_geracoes").delete().eq("id", registro.id).eq("owner_id", user.id);
       console.error("[ia-anuncio]", e);
+      if (e instanceof ErroCobrado) {
+        await admin
+          .from("ia_geracoes")
+          .update({ tokens_entrada: e.tokensEntrada, tokens_saida: e.tokensSaida })
+          .eq("id", registro.id)
+          .eq("owner_id", user.id);
+        return { ok: false, error: e.message };
+      }
+      const { error: erroDevolver } = await admin.from("ia_geracoes").delete().eq("id", registro.id).eq("owner_id", user.id);
+      if (erroDevolver) {
+        console.error("[ia-anuncio] cota não devolvida", erroDevolver);
+        return { ok: false, error: "A IA não conseguiu escrever agora, e esta tentativa pode ter contado no mês." };
+      }
       if (e instanceof Anthropic.APIError) return { ok: false, error: motivoDaFalhaDaIA(e) };
       return { ok: false, error: mensagemDeErro(e, "A IA não conseguiu escrever agora. Tente de novo; sua cota não foi usada.") };
     }
@@ -134,8 +161,9 @@ export async function escreverAnuncioIA(dados: {
     const uso = await lerUso(supabase);
     return {
       ok: true,
-      titulo: cortar(saida.titulo, LIMITE_TITULO),
+      titulos: saida.titulos.map((t) => cortar(t, LIMITE_TITULO)),
       descricao: cortar(saida.descricao, LIMITE_DESCRICAO),
+      perguntas: saida.perguntas,
       restantes: uso ? restante(uso.iaMes, uso.limites.iaMes) : null,
     };
   } catch (e) {

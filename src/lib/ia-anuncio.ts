@@ -1,149 +1,92 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
-import { formatBRL } from "@/lib/format";
-import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
-import { rotuloDaEntrega, rotuloDoEstado, type PerguntasIA } from "@/lib/ia-perguntas";
-import type { ProdutoVariacao } from "@/types/domain";
+import sharp from "sharp";
+import { AnuncioReprovado, FORMATO, INSTRUCOES, limparSaida, montarPedido, type EntradaIA, type TextoAnuncio } from "@/lib/ia-anuncio-texto";
 
 // Escrita de anúncio com IA (Claude). Só importar em código de servidor (actions):
-// a chave nunca pode ir ao navegador.
-// O modelo fica numa constante para trocar fácil depois do teste.
-export const MODELO_IA = "claude-haiku-4-5";
+// a chave nunca pode ir ao navegador. O pedido e a conferência do texto ficam em ia-anuncio-texto.ts.
+export const MODELO_IA = "claude-sonnet-5-6";
 
 export function iaDisponivel() {
   return !!process.env.ANTHROPIC_API_KEY;
 }
 
-export interface EntradaIA {
-  nome: string;
-  marca: string | null;
-  categoria: string | null;
-  descricao: string | null;
-  precoVarejo: number;
-  variacoes: ProdutoVariacao[];
-  fotos: string[]; // URLs assinadas, no máximo 3
-  perguntas: PerguntasIA;
+// A IA respondeu e a chamada foi cobrada, mas o conteúdo não serve. Conta na cota: quem escolhe o conteúdo
+// é quem pede, e devolver sempre deixaria repetir sem limite uma ficha feita para dar errado.
+export class ErroCobrado extends Error {
+  constructor(
+    mensagem: string,
+    readonly tokensEntrada: number,
+    readonly tokensSaida: number,
+  ) {
+    super(mensagem);
+  }
 }
 
-export interface SaidaIA {
-  titulo: string;
-  descricao: string;
+export interface SaidaIA extends TextoAnuncio {
   tokensEntrada: number;
   tokensSaida: number;
 }
 
-const INSTRUCOES = `Você escreve anúncios de produtos para pequenos vendedores brasileiros que vendem pelo celular. O mesmo texto vai ser copiado e colado em qualquer plataforma (Facebook Marketplace, OLX, Mercado Livre, Shopee, Instagram, WhatsApp), então ele precisa funcionar em todas.
+// A foto do app tem até 2048 px. Com 1092 px a IA enxerga o produto e o texto da embalagem,
+// e cada foto custa cerca de um terço dos tokens.
+const LADO_FOTO = 1092;
 
-Escreva em português do Brasil, com linguagem simples e direta de vendedor, sem exagero.
-
-O que faz um anúncio bom: quem lê no celular entende em 5 segundos o que é, para que serve e por que vale a pena. Cada linha diz um fato do produto junto com o que ele muda para quem compra. Nada de enchimento.
-
-Fatos:
-- Use o que está nos dados do produto, nas respostas do vendedor, nas informações que ele passou e o que dá para ver com clareza nas fotos (cor, material aparente, acessórios que aparecem).
-- As informações que o vendedor passou (ficha do fornecedor colada, anotações soltas) são fonte de fatos: aproveite o que ajuda a vender e reescreva do seu jeito, sem copiar o texto nem despejar tudo no anúncio. Se vier um pedido de estilo ali (mais curto, destacar tal ponto), siga.
-- Se a marca e o modelo forem de um produto que você conhece bem, pode usar as características técnicas conhecidas dele (tipo de driver, bateria, conexão, tela, potência etc.). Só o que você tem certeza que vale para aquele modelo. Na dúvida, deixe de fora.
-- Nunca invente garantia, nota fiscal, medidas, compatibilidade, estado de conservação, frete grátis, prazo de entrega nem forma de entrega.
-- Se o vendedor não disse se o produto é novo ou usado, não diga nenhum dos dois. Se ele respondeu o estado, escreva-o como uma linha "•" (ex.: "• Novo, na caixa").
-- Se o produto tem variações, o anúncio é do produto todo: cite as opções (cor, tamanho) numa linha.
-
-Texto:
-- Respeite o limite de caracteres do título e da descrição que vem no pedido. Conte com folga.
-- Título: comece pelo produto, depois marca e modelo, depois o atributo mais buscado (cor, tamanho, capacidade). Sem emojis, sem pontos de exclamação, sem CAIXA ALTA e sem palavras como "promoção", "imperdível" ou "barato".
-- Proibido enchimento: "conforme as fotos", "entre em contato para mais detalhes", "produto de qualidade", "excelente", "ótimo custo-benefício" e frases parecidas que servem para qualquer produto.
-- Formato único, sem emojis e sem links, porque nem toda plataforma aceita. Não ponha preço no texto: o preço tem campo próprio em todas as plataformas.
-- A descrição abre com uma frase que diz o que é o produto e o principal ponto dele, seguida de 4 a 6 linhas curtas começando com "•", cada uma com uma característica e, quando fizer sentido, o que ela significa no uso (ex.: "• Microfone embutido, bom pra chamada e jogo"). Se o vendedor respondeu o estado, escreva-o numa linha "•". Se respondeu o que acompanha, destaque isso numa linha "•". Só ponha a linha de retirada ou entrega se o vendedor respondeu como é, usando a resposta dele. Termine com uma linha de convite simples, como "Chame para combinar!".
-
-Exemplo do nível esperado (só o formato e o tom: não copie os fatos para outro produto). Vendedor respondeu: estado "Novo, na caixa", acompanha "divisor de áudio P2", entrega "Retirada em mãos ou combinar entrega":
-Título: Fone KZ EDX Pro X com Microfone – Preto
-Descrição:
-Fone de ouvido KZ EDX Pro X, driver híbrido, com microfone embutido.
-• Grave potente, som equilibrado
-• Microfone pra chamada e jogo
-• Acompanha divisor de áudio P2 (ouça a dois)
-• Novo, na caixa
-• Retirada em mãos ou combinar entrega
-Chame para combinar!`;
-
-const FORMATO = {
-  type: "json_schema" as const,
-  schema: {
-    type: "object",
-    properties: {
-      titulo: { type: "string" },
-      descricao: { type: "string" },
-    },
-    required: ["titulo", "descricao"],
-    additionalProperties: false,
-  },
-};
-
-function atributosTexto(v: ProdutoVariacao) {
-  const attrs = Object.entries(v.atributos ?? {})
-    .filter(([, valor]) => valor)
-    .map(([chave, valor]) => `${chave}: ${valor}`);
-  return attrs.length ? attrs.join(", ") : v.nome_combinacao;
+async function reduzirFoto(foto: Blob) {
+  try {
+    const jpeg = await sharp(Buffer.from(await foto.arrayBuffer()))
+      .rotate()
+      .resize(LADO_FOTO, LADO_FOTO, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return jpeg.toString("base64");
+  } catch (e) {
+    console.error("[ia-anuncio] foto ignorada", e);
+    return null; // foto que não abre não impede o anúncio
+  }
 }
 
-function montarPedido(e: EntradaIA) {
-  const estado = rotuloDoEstado(e.perguntas.estado);
-  const entrega = rotuloDaEntrega(e.perguntas.entrega);
-  const preco = (v: ProdutoVariacao) => formatBRL(Number(v.preco_venda ?? e.precoVarejo));
-  const linhas = [
-    `Limite do título: ${LIMITE_TITULO} caracteres`,
-    `Limite da descrição: ${LIMITE_DESCRICAO} caracteres`,
-    "",
-    "Dados do produto:",
-    `- Nome: ${e.nome}`,
-    e.marca ? `- Marca: ${e.marca}` : null,
-    e.categoria ? `- Categoria: ${e.categoria}` : null,
-    e.variacoes.length
-      ? `- Variações: ${e.variacoes.map((v) => `${atributosTexto(v)} (${preco(v)})`).join("; ")}`
-      : `- Preço (só para você saber, não vai no texto): ${formatBRL(e.precoVarejo)}`,
-    e.descricao?.trim() ? `- Descrição do cadastro: ${e.descricao.trim()}` : null,
-    "",
-    "Respostas do vendedor:",
-    estado
-      ? `- Estado: ${estado}`
-      : "- Estado: o vendedor não informou (não diga se é novo ou usado)",
-    entrega
-      ? `- Retirada e entrega: ${entrega}`
-      : "- Retirada e entrega: o vendedor não informou (não escreva linha de retirada ou entrega)",
-    e.perguntas.acompanha ? `- O que acompanha: ${e.perguntas.acompanha}` : null,
-    e.perguntas.dica ? `- Informações que o vendedor passou sobre o produto:\n"""\n${e.perguntas.dica}\n"""` : null,
-    e.fotos.length ? `\nAs ${e.fotos.length} foto(s) acima são do produto.` : "\nO produto não tem fotos.",
-  ];
-  return linhas.filter((l) => l !== null).join("\n");
-}
-
-export async function escreverAnuncioComIA(e: EntradaIA): Promise<SaidaIA> {
-  const client = new Anthropic();
+export async function escreverAnuncioComIA(e: EntradaIA, fotos: Blob[]): Promise<SaidaIA> {
+  const imagens = (await Promise.all(fotos.map(reduzirFoto))).filter((f): f is string => f !== null);
+  const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
   const resposta = await client.messages.create({
     model: MODELO_IA,
-    max_tokens: 2000,
+    max_tokens: 8000, // o raciocínio da IA conta aqui dentro
     system: INSTRUCOES,
-    output_config: { format: FORMATO },
+    output_config: { effort: "medium", format: FORMATO },
     messages: [
       {
         role: "user",
         content: [
-          ...e.fotos.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
-          { type: "text" as const, text: montarPedido(e) },
+          ...imagens.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
+          { type: "text" as const, text: montarPedido(e, randomBytes(8).toString("hex"), imagens.length) },
         ],
       },
     ],
   });
 
-  if (resposta.stop_reason === "refusal") throw new Error("A IA não quis escrever este anúncio. Tente com outras respostas.");
-  if (resposta.stop_reason === "max_tokens") throw new Error("O texto ficou grande demais. Tente de novo.");
+  const { input_tokens: tokensEntrada, output_tokens: tokensSaida } = resposta.usage;
+  const cobrado = (mensagem: string) => new ErroCobrado(`${mensagem} Esta tentativa contou no mês.`, tokensEntrada, tokensSaida);
+  if (resposta.stop_reason === "refusal") throw cobrado("A IA não quis escrever este anúncio. Confira os dados do produto.");
+  if (resposta.stop_reason === "max_tokens") throw cobrado("O texto ficou grande demais. Encurte a ficha do produto.");
+  // qualquer outro motivo (ex.: saída fora do formato) não traz um JSON confiável
+  if (resposta.stop_reason !== "end_turn") throw new Error("A IA não terminou o texto. Tente de novo.");
 
-  const bloco = resposta.content.find((b) => b.type === "text");
+  const bloco = resposta.content.findLast((b) => b.type === "text");
   if (!bloco || bloco.type !== "text") throw new Error("A IA não devolveu texto. Tente de novo.");
-  const dados = JSON.parse(bloco.text) as { titulo: string; descricao: string };
+  let dados: TextoAnuncio;
+  try {
+    dados = JSON.parse(bloco.text) as TextoAnuncio;
+  } catch {
+    throw new Error("A IA devolveu um texto quebrado. Tente de novo.");
+  }
 
-  return {
-    titulo: dados.titulo.trim(),
-    descricao: dados.descricao.trim(),
-    tokensEntrada: resposta.usage.input_tokens,
-    tokensSaida: resposta.usage.output_tokens,
-  };
+  try {
+    return { ...limparSaida(dados, e), tokensEntrada, tokensSaida };
+  } catch (erro) {
+    if (erro instanceof AnuncioReprovado) throw cobrado(erro.message);
+    throw erro;
+  }
 }
