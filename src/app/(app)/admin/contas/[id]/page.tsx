@@ -4,13 +4,16 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminConfirmado, registrarAdmin } from "@/lib/admin";
 import { rotuloDaSituacao, situacaoDaAssinatura } from "@/lib/assinatura";
-import { formatBRL, formatData, formatDataCurta } from "@/lib/format";
-import { ErrorMessage, PageHeader, StatCard } from "@/components/ui";
+import { dataISONoFuso, formatData, formatDataCurta } from "@/lib/format";
+import { ErrorMessage, LinkVoltar, PageHeader, TresNumeros } from "@/components/ui";
 import { Grupo, LinhaInfo } from "@/components/ajustes";
 import { AcoesConta } from "../../acoes-conta";
 import { GerenciarConta } from "../../gerenciar-conta";
 import { bloqueada, contaGerenciavel, type DetalheConta } from "../../dados";
 import { VendasDaConta } from "./vendas-da-conta";
+import { LucroDoMes } from "./lucro-do-mes";
+import { Avatar } from "../../pecas";
+import { brlSemCentavos } from "../../formato";
 
 export const metadata: Metadata = { title: "Conta" };
 
@@ -19,8 +22,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // a lista de produtos vai inteira para o navegador; acima disso, corta
 const PRODUTOS_NO_MAXIMO = 300;
 
-// Detalhe de uma conta para o admin, na ordem: o que se muda (cortesia), a conta, os
-// números de venda e, no fim, bloquear. Não mostra nome de cliente de ninguém: o admin não precisa
+// Detalhe de uma conta para o admin, na ordem: o lucro do mês, os números, a conta e a cortesia,
+// as listas de venda e, no fim, bloquear. Não mostra nome de cliente de ninguém: o admin não precisa
 // disso. Cada abertura fica no admin_registro.
 export default async function ContaAdminPage({ params }: PageProps<"/admin/contas/[id]">) {
   const supabase = await createClient();
@@ -35,8 +38,8 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
   const admin = createAdminClient();
   if (!admin) {
     return (
-      <div className="mx-auto max-w-3xl">
-        <PageHeader title="Conta" back={{ href: "/admin", label: "Administração" }} />
+      <div className="mx-auto max-w-4xl">
+        <PageHeader title="Conta" back={{ href: "/admin/contas", label: "Contas" }} />
         <ErrorMessage>Defina SUPABASE_SERVICE_ROLE_KEY no servidor.</ErrorMessage>
       </div>
     );
@@ -61,7 +64,6 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
     conta.email ||
     "Sem nome";
   const r = detalhe?.resumo;
-  const lucroMes = Number(r?.lucro_mes ?? 0);
   const gerenciavel = contaGerenciavel(conta, {
     titulo,
     situacao,
@@ -71,36 +73,48 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
   });
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title={titulo} description={conta.email} back={{ href: "/admin", label: "Administração" }} />
+    <div className="mx-auto max-w-4xl">
+      <LinkVoltar href="/admin/contas" label="Contas" />
+      <div className="mb-6 flex items-center gap-3">
+        <Avatar nome={titulo} grande />
+        <div className="min-w-0">
+          <h1 className="truncate text-[28px] font-bold leading-tight tracking-tight text-ink">{titulo}</h1>
+          <p className="truncate text-[15px] text-ink-muted">{conta.email}</p>
+        </div>
+      </div>
 
-      <div className="flex flex-col gap-7">
-        {/* primeiro o que o admin muda; os números vêm depois */}
-        <GerenciarConta conta={gerenciavel} />
-
-        <Grupo titulo="Conta" semPadding>
-          <LinhaInfo rotulo="Plano" valor={bloqueada(conta) ? "Bloqueada" : rotulo.texto} />
-          <LinhaInfo rotulo="Desde" valor={formatData(conta.created_at.slice(0, 10))} />
-          <LinhaInfo rotulo="Último acesso" valor={conta.last_sign_in_at ? formatDataCurta(conta.last_sign_in_at.slice(0, 10)) : "Nunca"} />
-          {detalhe && <LinhaInfo rotulo="Última venda" valor={r?.ultima_venda ? formatDataCurta(r.ultima_venda) : "Nenhuma"} />}
-          {detalhe && <LinhaInfo rotulo="Clientes" valor={detalhe.clientes} />}
-        </Grupo>
-
+      <div className="flex flex-col gap-4">
         {error || !detalhe ? (
           <ErrorMessage>Não consegui ler as vendas desta conta. Rode a migration 0048_admin_seguro.sql.</ErrorMessage>
         ) : (
-          <section className="flex flex-col gap-3">
-            <h2 className="px-4 text-[13px] uppercase text-ink-muted">Vendas</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatCard label="No mês" value={formatBRL(Number(r?.valor_mes ?? 0))} hint={plural(r?.vendas_mes ?? 0, "venda", "vendas")} />
-              <StatCard label="Lucro no mês" value={formatBRL(lucroMes)} tone={lucroMes < 0 ? "negative" : "positive"} />
-              <StatCard label="Desde o início" value={formatBRL(Number(r?.valor_total ?? 0))} hint={plural(r?.vendas_total ?? 0, "venda", "vendas")} />
-              <StatCard
-                label="Estoque parado"
-                value={formatBRL(Number(detalhe.estoque.valor_custo))}
-                hint={`${detalhe.estoque.unidades} un. em ${plural(detalhe.estoque.produtos_ativos, "produto", "produtos")}`}
-              />
-            </div>
+          <>
+            <LucroDoMes vendido={Number(r?.valor_mes ?? 0)} lucro={Number(r?.lucro_mes ?? 0)} vendas={r?.vendas_mes ?? 0} />
+            <TresNumeros
+              itens={[
+                { label: "Desde o início", value: brlSemCentavos(Number(r?.valor_total ?? 0)), hint: plural(r?.vendas_total ?? 0, "venda", "vendas") },
+                {
+                  label: "Estoque parado",
+                  value: brlSemCentavos(Number(detalhe.estoque.valor_custo)),
+                  hint: `${detalhe.estoque.unidades} un. em ${plural(detalhe.estoque.produtos_ativos, "produto", "produtos")}`,
+                },
+                { label: "Clientes", value: detalhe.clientes, hint: "cadastrados" },
+              ]}
+            />
+          </>
+        )}
+
+        <div className="mt-3 grid items-start gap-7 lg:grid-cols-2">
+          <Grupo titulo="Conta" semPadding>
+            <LinhaInfo rotulo="Plano" valor={bloqueada(conta) ? "Bloqueada" : rotulo.texto} />
+            <LinhaInfo rotulo="Desde" valor={formatData(dataISONoFuso(new Date(conta.created_at)))} />
+            <LinhaInfo rotulo="Último acesso" valor={conta.last_sign_in_at ? formatDataCurta(dataISONoFuso(new Date(conta.last_sign_in_at))) : "Nunca"} />
+            {detalhe && <LinhaInfo rotulo="Última venda" valor={r?.ultima_venda ? formatDataCurta(r.ultima_venda) : "Nenhuma"} />}
+          </Grupo>
+          <GerenciarConta conta={gerenciavel} />
+        </div>
+
+        {detalhe && (
+          <div className="mt-3">
             <VendasDaConta
               detalhe={{
                 mais_vendidos: detalhe.mais_vendidos,
@@ -109,14 +123,14 @@ export default async function ContaAdminPage({ params }: PageProps<"/admin/conta
                 estoque: detalhe.estoque,
               }}
             />
-          </section>
+          </div>
         )}
 
         {/* bloquear no fim da tela, como manda o padrão */}
         {gerenciavel.podeBloquear && (
-          <Grupo>
+          <div className="mt-3 self-center">
             <AcoesConta id={conta.id} email={conta.email ?? ""} bloqueada={gerenciavel.bloqueada} />
-          </Grupo>
+          </div>
         )}
       </div>
     </div>

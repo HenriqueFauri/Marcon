@@ -39,7 +39,7 @@ export async function bloquearConta(id: string, bloquear: boolean): Promise<Acti
     const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: bloquear ? "876000h" : "none" });
     if (error) throw error;
     await registrarAdmin(adminId, bloquear ? "bloquear_conta" : "desbloquear_conta", id);
-    revalidatePath("/admin");
+    revalidatePath("/admin", "layout");
     return ok(bloquear ? "Conta bloqueada. Os dados continuam guardados." : "Conta desbloqueada.");
   } catch (e) {
     return falha(e);
@@ -113,8 +113,7 @@ export async function definirCortesia(
       ).catch(() => null);
     }
 
-    revalidatePath("/admin");
-    revalidatePath(`/admin/contas/${id}`);
+    revalidatePath("/admin", "layout");
     return ok(liberar ? `Cortesia de ${opcoes?.dias} dias liberada, até ${formatData(ate!)}.` : "Cortesia retirada.");
   } catch (e) {
     return falha(e);

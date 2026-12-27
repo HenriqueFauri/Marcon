@@ -9,6 +9,9 @@ export interface OpcaoLinha {
   label: string;
 }
 
+// dentro de uma folha que rola, a lista aberta perto do rodapé ficaria cortada
+const mostrar = (lista: HTMLElement | null) => lista?.scrollIntoView({ block: "nearest" });
+
 // Escolha de uma opção numa linha de formulário (LinhaCampo). No celular fica o seletor do aparelho,
 // que já é a melhor tela para escolher; no computador abre uma lista no padrão do app, em vez da
 // lista nativa do navegador (que não segue o claro e o escuro nem os cantos do resto da tela).
@@ -68,6 +71,7 @@ export function SelecaoLinha({
         {aberto && (
           // dentro de um <label>: o clique no vão da lista não pode reabrir o botão
           <ul
+            ref={mostrar}
             role="listbox"
             aria-label={rotulo}
             onClick={(e) => e.preventDefault()}

@@ -38,7 +38,7 @@ function montarTitulo(partes: string[]) {
   let titulo = partes[0] ?? "";
   for (const parte of partes.slice(1)) {
     if (!parte) continue;
-    const candidato = `${titulo} - ${parte}`;
+    const candidato = `${titulo}, ${parte}`;
     if (candidato.length <= LIMITE_TITULO) titulo = candidato;
   }
   return cortar(titulo, LIMITE_TITULO);

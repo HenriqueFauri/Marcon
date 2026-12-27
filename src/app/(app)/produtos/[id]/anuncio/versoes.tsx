@@ -12,6 +12,7 @@ import { btnDanger, btnGhost } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { AnunciosEditor } from "./anuncios-editor";
+import { useFatos } from "./escrever";
 import { FotosSection, type FotoComUrl } from "./fotos-section";
 import { criarVersaoAnuncio, excluirVersaoAnuncio } from "../../anuncio-actions";
 
@@ -41,6 +42,7 @@ export function AnunciosVersoes({
   iaRestante: number | null; // escritas com IA que sobram no mês; null = sem limite
 }) {
   const toast = useToast();
+  const [fatos, setFatos] = useFatos(produtoId);
   const [escolhida, setEscolhida] = useState<string | null>(anuncios[0]?.id ?? null);
   const [organizando, setOrganizando] = useState(false);
   const [criando, startCriar] = useTransition();
@@ -141,6 +143,8 @@ export function AnunciosVersoes({
             maxFotos={maxFotos}
             iaDisponivel={iaDisponivel}
             iaRestante={iaRestante}
+            fatos={fatos}
+            setFatos={setFatos}
             aoOrganizar={() => setOrganizando(true)}
           />
         </div>
