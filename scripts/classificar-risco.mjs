@@ -16,6 +16,7 @@ const ALTO = [
   [/^src\/app\/\(app\)\/admin\//, "admin"],
   [/^src\/app\/api\/(cron|whatsapp)\//, "cron ou WhatsApp"],
   [/^src\/app\/auth\//, "autenticação"],
+  [/^src\/(app\/api\/muse\/|app\/\(app\)\/produtos\/muse-actions\.ts$|lib\/muse)/, "conector do Muse (chave de acesso)"],
   [/^src\/app\/(login|redefinir-senha)\//, "autenticação"],
   [/^src\/proxy\.ts$/, "middleware (proxy)"],
   [/^src\/lib\/(asaas|assinatura|planos|cortesia|admin|indicacao|indicacao-servidor|uso)\.ts$/, "dinheiro, plano ou permissão"],
