@@ -25,19 +25,14 @@ const curto = (c: CondicaoMuse | null) => CONDICOES_MUSE.find((x) => x.id === c)
 const conferir = (a: AnuncioParaEscolher) => a.zerado || a.jaPublicado || a.repetido;
 const comBusca = 8; // a partir daqui a lista passa de uma tela
 
-// A condição que a pessoa já contou na aba Anúncio fica guardada neste aparelho (useFatos).
-const chaveFatos = (produtoId: string) => `marcon-anuncio-fatos:${produtoId}`;
+// A condição que a pessoa já contou na aba Anúncio fica guardada neste aparelho (useFatos). Aqui só se lê:
+// gravar a resposta desta tela em cada produto a deixaria presa depois do Desfazer.
 function lerFatos(produtoId: string) {
   try {
-    return limparPerguntas({ ...PERGUNTAS_VAZIAS, ...JSON.parse(localStorage.getItem(chaveFatos(produtoId)) ?? "{}") });
+    return limparPerguntas({ ...PERGUNTAS_VAZIAS, ...JSON.parse(localStorage.getItem(`marcon-anuncio-fatos:${produtoId}`) ?? "{}") });
   } catch {
     return PERGUNTAS_VAZIAS;
   }
-}
-function guardarCondicao(produtoId: string, estado: CondicaoMuse) {
-  try {
-    localStorage.setItem(chaveFatos(produtoId), JSON.stringify({ ...lerFatos(produtoId), estado }));
-  } catch {}
 }
 
 // A última condição respondida nesta tela: quem vende sempre do mesmo jeito responde uma vez só.
@@ -141,7 +136,6 @@ export function EscolherAnuncios({ className, children }: { className: string; c
       return c ? [{ anuncioId, produtoId, condicao: c }] : [];
     });
     setRespondida(resposta);
-    if (resposta) for (const a of semCondicao) guardarCondicao(a.produtoId, resposta);
     run(() => adicionarAoMuse(itens), {
       onSuccess: () => {
         setAberto(false);
