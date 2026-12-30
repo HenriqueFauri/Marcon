@@ -193,14 +193,15 @@ function Conectar({
       >
         {nova && (
           <div className="mt-3 flex flex-col gap-3">
-            <p className="break-all rounded-2xl bg-fill px-4 py-3 font-mono text-[13px] text-ink">{nova}</p>
+            <p className="break-all font-mono text-[15px] text-ink">{nova}</p>
             <BotaoCopiar texto={nova} aviso="Chave copiada. Agora cole no Muse." className={`${btnPrimary} max-sm:w-full sm:self-start`}>
               Copiar chave
             </BotaoCopiar>
           </div>
         )}
       </Passo>
-      {chave && <LinhaLink href="/produtos/muse" rotulo="Ver a fila" />}
+      {/* com a chave nova à vista, sair daqui perderia ela */}
+      {chave && !nova && <LinhaLink href="/produtos/muse" rotulo="Ver a fila" />}
     </Grupo>
   );
 }
