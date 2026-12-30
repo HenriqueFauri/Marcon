@@ -4,6 +4,7 @@ import { capasDosProdutos } from "@/lib/capas-produto";
 import { ErrorMessage, PageHeader } from "@/components/ui";
 import { conexaoMuse, situacaoMuse } from "../muse-actions";
 import { CartaoDaFila } from "./cartao";
+import { EscolherAnuncios } from "./escolher";
 import { ListaDoMuse, RelerAoVoltar } from "./lista";
 
 export const metadata: Metadata = { title: "Muse" };
@@ -42,7 +43,15 @@ export default async function MusePage() {
         ) : (
           <ErrorMessage>{conexao.error}</ErrorMessage>
         )}
-        <ListaDoMuse titulo="Na fila" linhas={fila} />
+        <ListaDoMuse
+          titulo="Na fila"
+          linhas={fila}
+          acao={
+            <EscolherAnuncios className="w-full border-t border-line px-4 py-3 text-left text-[17px] text-brand-text transition hover:bg-fill/60">
+              Adicionar anúncios
+            </EscolherAnuncios>
+          }
+        />
         <ListaDoMuse titulo="Publicados" linhas={publicados} />
       </div>
     </div>

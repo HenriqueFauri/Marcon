@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBRL } from "@/lib/format";
@@ -28,7 +28,8 @@ export function RelerAoVoltar() {
   return null;
 }
 
-export function ListaDoMuse({ titulo, linhas }: { titulo: string; linhas: LinhaDoMuse[] }) {
+// acao: última linha do grupo (adicionar mais anúncios)
+export function ListaDoMuse({ titulo, linhas, acao }: { titulo: string; linhas: LinhaDoMuse[]; acao?: ReactNode }) {
   const router = useRouter();
   const { isPending, run } = useAction();
   const [tirando, setTirando] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export function ListaDoMuse({ titulo, linhas }: { titulo: string; linhas: LinhaD
           </li>
         ))}
       </ul>
+      {acao}
     </Grupo>
   );
 }

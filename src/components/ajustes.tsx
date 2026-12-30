@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { IconCheck } from "./icons";
 import { SetaLink, linkPendente } from "./seta-link";
 
 // Peças no padrão do Início (Ajustes do iPhone): grupos com título pequeno em cima, linhas que
@@ -227,14 +228,17 @@ export function ListaEscolha({
   );
 }
 
+// Com marcado (true ou false) o item liga e desliga, e o círculo à direita mostra: dá para escolher vários.
 export function ItemEscolha({
   onEscolher,
   atual = false,
+  marcado,
   children,
   disabled = false,
 }: {
   onEscolher: () => void;
   atual?: boolean;
+  marcado?: boolean;
   children: ReactNode;
   disabled?: boolean;
 }) {
@@ -243,12 +247,21 @@ export function ItemEscolha({
       type="button"
       disabled={disabled}
       aria-current={atual ? "true" : undefined}
+      aria-pressed={marcado}
       // o toque no Safari não rouba o foco do campo: a lista não fecha antes do clique
       onMouseDown={(e) => e.preventDefault()}
       onClick={onEscolher}
       className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-[15px] text-ink transition enabled:hover:bg-fill/60 active:bg-fill disabled:opacity-50 ${atual ? "font-medium" : ""}`.trim()}
     >
       {children}
+      {marcado !== undefined && (
+        <span
+          aria-hidden="true"
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${marcado ? "bg-brand text-on-brand" : "border-2 border-fill-strong"}`}
+        >
+          {marcado && <IconCheck width={14} height={14} strokeWidth={3} />}
+        </span>
+      )}
     </button>
   );
 }

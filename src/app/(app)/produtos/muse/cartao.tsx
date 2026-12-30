@@ -5,6 +5,7 @@ import { EmptyState, btnGhost, btnPrimary } from "@/components/ui";
 import { BotaoCopiar } from "@/components/botao-copiar";
 import { CopiarEAbrirMuse, MUSE } from "@/components/abrir-muse";
 import { LogoMuse } from "@/components/logo-muse";
+import { EscolherAnuncios } from "./escolher";
 
 // O que fazer agora com a fila: mesmo cartão da tela de conectar, um botão por vez.
 export function CartaoDaFila({ conectado, fila, mensagem }: { conectado: boolean; fila: VersaoNoMuse[]; mensagem: string }) {
@@ -26,10 +27,8 @@ export function CartaoDaFila({ conectado, fila, mensagem }: { conectado: boolean
   if (fila.length === 0) {
     return cartao(
       "Nenhum anúncio na fila",
-      "Abra o anúncio de um produto e ligue Publicar pelo Muse.",
-      <Link href="/produtos" className={btnPrimary}>
-        Escolher um produto
-      </Link>,
+      "Escolha quais o Muse publica no Marketplace.",
+      <EscolherAnuncios className={btnPrimary}>Escolher anúncios</EscolherAnuncios>,
     );
   }
   if (novos > 0) {
