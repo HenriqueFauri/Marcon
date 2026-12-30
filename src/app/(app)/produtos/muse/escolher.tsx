@@ -14,7 +14,7 @@ import { ItemEscolha, ListaEscolha } from "@/components/ajustes";
 import { CampoBusca } from "@/components/search-input";
 import { FotoProduto } from "@/components/foto-produto";
 import { RotuloAcao } from "@/components/rotulo-acao";
-import { Spinner } from "@/components/seta-link";
+import { linkPendente, SetaLink, Spinner } from "@/components/seta-link";
 import { adicionarAoMuse, anunciosParaEscolher, type AnuncioParaEscolher } from "./escolher-actions";
 
 type Pronto = AnuncioParaEscolher & { anuncioId: string };
@@ -55,6 +55,7 @@ export function EscolherAnuncios({ className, children }: { className: string; c
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState("");
   const [perguntando, setPerguntando] = useState(false);
+  const [respondida, setRespondida] = useState<CondicaoMuse | null>(null);
 
   async function carregar() {
     setErro(null);
@@ -103,6 +104,7 @@ export function EscolherAnuncios({ className, children }: { className: string; c
       const c = condicao ?? resposta;
       return c ? [{ anuncioId, produtoId, condicao: c }] : [];
     });
+    setRespondida(resposta ?? null);
     if (resposta) for (const a of semCondicao) guardarCondicao(a.produtoId, resposta);
     run(() => adicionarAoMuse(itens), {
       onSuccess: () => {
@@ -151,7 +153,12 @@ export function EscolherAnuncios({ className, children }: { className: string; c
         <ListaEscolha rotulo="Condição do produto">
           {CONDICOES_MUSE.map((c) => (
             <ItemEscolha key={c.id} disabled={isPending} onEscolher={() => adicionar(c.id)}>
-              {c.rotulo}
+              <span className="min-w-0 flex-1">{c.rotulo}</span>
+              {isPending && respondida === c.id && (
+                <span role="status" className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                  <Spinner /> Adicionando...
+                </span>
+              )}
             </ItemEscolha>
           ))}
         </ListaEscolha>
@@ -183,12 +190,10 @@ export function EscolherAnuncios({ className, children }: { className: string; c
                 <Link
                   key={a.anuncioId ?? a.produtoId}
                   href={`/produtos/${a.produtoId}?aba=anuncio${a.anuncioId ? `&versao=${a.anuncioId}` : ""}`}
-                  className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-fill/60 active:bg-fill"
+                  className={`flex items-center gap-3 px-3 py-2.5 transition hover:bg-fill/60 active:bg-fill ${linkPendente}`}
                 >
-                  {linha(a, <span className="text-warning">{a.falta.join(" ")}</span>)}
-                  <span aria-hidden="true" className="text-lg text-ink-faint">
-                    ›
-                  </span>
+                  {linha(a, <span className="text-warning">{[a.rotulo, a.falta.join(" ")].filter(Boolean).join(" · ")}</span>)}
+                  <SetaLink />
                 </Link>
               ))}
             </ListaEscolha>

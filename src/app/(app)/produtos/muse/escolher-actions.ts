@@ -49,13 +49,14 @@ export async function anunciosParaEscolher(): Promise<{ ok: true; anuncios: Anun
         supabase.from("produto_variacoes").select("id, preco_venda").not("preco_venda", "is", null).order("id").range(de, ate),
       ),
       lerTudo<{ anuncio_id: string; produto_id: string; condicao: CondicaoMuse }>((de, ate) =>
-        supabase.from("muse_fila").select("anuncio_id, produto_id, condicao").order("id").range(de, ate),
+        supabase.from("muse_fila").select("anuncio_id, produto_id, condicao").order("marcado_em").order("id").range(de, ate),
       ),
       lerTudo<{ produto_id: string }>((de, ate) => supabase.from("anuncio_publicacoes").select("produto_id").not("link", "is", null).order("id").range(de, ate)),
       lerCapas(supabase),
     ]);
 
     const noMuse = new Set(fila.map((f) => f.anuncio_id));
+    // com mais de um na fila, vale a condição do último marcado
     const condicoes = new Map(fila.map((f) => [f.produto_id, f.condicao]));
     const publicados = new Set(publicacoes.map((p) => p.produto_id));
     const precos = new Map(variacoes.map((v) => [v.id, v.preco_venda]));
@@ -105,6 +106,7 @@ export async function anunciosParaEscolher(): Promise<{ ok: true; anuncios: Anun
 
 // Põe os escolhidos na fila. Um que não entre não segura os outros: o aviso diz quantos ficaram e por quê.
 export async function adicionarAoMuse(itens: { anuncioId: string; produtoId: string; condicao: CondicaoMuse }[]): Promise<ActionResult> {
+  if (!Array.isArray(itens) || itens.length === 0) return { ok: false, error: "Escolha pelo menos um anúncio." };
   const erros: string[] = [];
   for (let i = 0; i < itens.length; i += 10) {
     const lote = await Promise.all(itens.slice(i, i + 10).map(marcarParaMuse));
