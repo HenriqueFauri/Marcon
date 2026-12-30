@@ -39,7 +39,7 @@ export function mensagemParaConectar(url: string) {
     "Crie um conector personalizado chamado UseMarcon.",
     `É um servidor MCP remoto, transporte Streamable HTTP, no endereço ${url}`,
     "A autenticação é uma chave fixa no cabeçalho Authorization: Bearer. Peça a chave pela tela segura de credenciais, nunca aqui no chat.",
-    "Depois de conectar, liste as ferramentas e me mostre a fila sem publicar nada.",
+    "Depois de conectar, só liste as ferramentas. Não leia a fila nem publique nada ainda.",
   ].join("\n");
 }
 

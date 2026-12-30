@@ -8,12 +8,12 @@ import { VERSOES_MCP, erroRpc, responderMcp, type ItemDoBanco, type RespostaMcp 
 
 export const dynamic = "force-dynamic";
 
-const CHAVE = /^Bearer (mmk_[A-Za-z0-9_-]{43})$/;
+const CHAVE = /^Bearer\s+(mmk_[A-Za-z0-9_-]{43})\s*$/i; // o nome do esquema não diferencia maiúsculas
 const MAX_PEDIDOS = 120; // por conta
 const JANELA_SEGUNDOS = 600;
 const VALIDADE_DAS_FOTOS = 2 * 60 * 60;
 const MAX_CORPO = 16 * 1024;
-const ORIGENS = /(^|\.)(muse\.ai|meta\.ai|meta\.com)$/;
+const ORIGENS = /(^|\.)(muse\.ai|meta\.ai|meta\.com|facebook\.com)$/;
 
 function responder({ status, corpo }: RespostaMcp, cabecalhos: Record<string, string> = {}) {
   const headers = { "Cache-Control": "no-store", ...cabecalhos };
@@ -82,6 +82,10 @@ export async function POST(request: Request) {
         const { data, error } = await admin.storage.from("produto-fotos").createSignedUrls(caminhos, VALIDADE_DAS_FOTOS);
         if (error) throw new Error(error.message);
         return caminhos.map((_, i) => data[i]?.signedUrl || null);
+      },
+      async entregues(itemIds) {
+        const { error } = await admin.rpc("muse_entregues", { p_owner: dono, p_itens: itemIds });
+        if (error) throw new Error(error.message);
       },
       async registrar(itemId, link) {
         const { data, error } = await admin.rpc("muse_registrar", { p_owner: dono, p_item: itemId, p_link: link });

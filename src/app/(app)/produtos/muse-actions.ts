@@ -71,9 +71,10 @@ export async function situacaoMuse(produtoId?: string): Promise<{ ok: true; vers
 export async function marcarParaMuse(dados: { anuncioId: string; produtoId: string; condicao: CondicaoMuse }): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { error } = await supabase.rpc("muse_marcar", { p_anuncio_id: dados.anuncioId, p_condicao: dados.condicao });
+    const { data, error } = await supabase.rpc("muse_marcar", { p_anuncio_id: dados.anuncioId, p_condicao: dados.condicao });
     if (error) return falha(error);
     atualizarTelas(dados.produtoId);
+    if (data === "publicado") return { ok: false, error: "Esse anúncio já foi publicado." };
     return { ok: true, message: "Anúncio na fila do Muse." };
   } catch (e) {
     return falha(e);
@@ -109,7 +110,8 @@ export async function publicarDeNovoNoMuse(dados: { anuncioId: string; produtoId
 async function enderecoDoConector() {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "www.usemarcon.com";
-  const protocolo = h.get("x-forwarded-proto") ?? "https";
+  const local = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const protocolo = h.get("x-forwarded-proto") ?? (local ? "http" : "https");
   return `${protocolo}://${host}${CAMINHO_CONECTOR}`;
 }
 

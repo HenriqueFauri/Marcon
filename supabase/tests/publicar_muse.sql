@@ -1,5 +1,5 @@
 -- Roteiro da 0092 (publicar pelo Muse). Roda no Staging depois da migration.
--- Sempre desfaz tudo: o último comando é um RAISE EXCEPTION com o resultado ("falhas={}" é sucesso, com oks=23).
+-- Sempre desfaz tudo: o último comando é um RAISE EXCEPTION com o resultado ("falhas={}" é sucesso, com oks=25).
 -- Precisa de um dono com uma foto de produto e de outra conta.
 do $t$
 declare
@@ -54,16 +54,18 @@ begin
   begin perform muse_registrar(a, gen_random_uuid(), lk); exception when insufficient_privilege then n := n + 1; end;
   begin perform muse_autenticar(h1); exception when insufficient_privilege then n := n + 1; end;
   begin perform muse_dados(an, a); exception when insufficient_privilege then n := n + 1; end;
-  if n = 4 then oks := oks + 1; else falhas := falhas || 'logado chamou função do conector ' || n; end if;
-  -- 6: nem insere nem altera a fila direto
-  update muse_fila set status = 'publicado' where owner_id = a;
-  get diagnostics n = row_count;
+  begin perform muse_entregues(a, array[gen_random_uuid()]); exception when insufficient_privilege then n := n + 1; end;
+  if n = 5 then oks := oks + 1; else falhas := falhas || 'logado chamou função do conector ' || n; end if;
+  -- 6: nem insere, altera, apaga ou esvazia a fila direto
+  n := 0;
+  begin update muse_fila set status = 'publicado' where owner_id = a; exception when insufficient_privilege then n := n + 1; end;
   begin
     insert into muse_fila (owner_id, produto_id, anuncio_id, condicao) values (a, p, gen_random_uuid(), 'novo');
-    n := n + 1;
-  exception when others then null;
+  exception when insufficient_privilege then n := n + 1;
   end;
-  if n = 0 then oks := oks + 1; else falhas := falhas || 'escreveu direto na fila'; end if;
+  begin delete from muse_fila where owner_id = a; exception when insufficient_privilege then n := n + 1; end;
+  begin truncate muse_fila; exception when insufficient_privilege then n := n + 1; end;
+  if n = 4 then oks := oks + 1; else falhas := falhas || 'escreveu direto na fila ' || n; end if;
   -- 7: outra conta não marca, não vê, não desmarca
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
   begin
@@ -95,7 +97,11 @@ begin
          = array['categoria', 'condicao', 'descricao', 'fotos', 'item_id', 'ja_entregue_em', 'preco', 'titulo']
      and x ->> 'ja_entregue_em' is null and jsonb_array_length(x -> 'fotos') between 1 and 10
   then oks := oks + 1; else falhas := falhas || ('fila: ' || j::text); end if;
-  -- 10: a segunda leitura avisa que já foi entregue; outra conta não recebe nem registra
+  -- 10: só a entrega confirmada marca o item, e outra conta não consegue confirmar
+  perform muse_entregues(b, array[item]);
+  j := muse_fila_do_dono(a);
+  if j -> 'itens' -> 0 ->> 'ja_entregue_em' is null then oks := oks + 1; else falhas := falhas || 'marcou sem confirmar'; end if;
+  perform muse_entregues(a, array[item]);
   j := muse_fila_do_dono(a);
   if j -> 'itens' -> 0 ->> 'ja_entregue_em' is not null then oks := oks + 1; else falhas := falhas || 'sem ja_entregue_em'; end if;
   if jsonb_array_length(muse_fila_do_dono(b) -> 'itens') = 0 and muse_registrar(b, item, lk) = 'nao_encontrado'
@@ -120,9 +126,22 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   set local role authenticated;
   r := muse_desmarcar(an);
-  perform muse_marcar(an, 'seminovo');
-  if r = 'publicado' and exists (select 1 from muse_fila where anuncio_id = an and status = 'publicado')
+  if r = 'publicado' and muse_marcar(an, 'seminovo') = 'publicado'
+     and exists (select 1 from muse_fila where anuncio_id = an and status = 'publicado' and condicao = 'novo')
   then oks := oks + 1; else falhas := falhas || 'republicou'; end if;
+  -- publicar de novo não põe na fila o que não pode sair
+  reset role;
+  update produtos set status = 'inativo' where id = p;
+  set local role authenticated;
+  begin
+    perform muse_publicar_de_novo(an);
+    falhas := falhas || 'republicou inativo';
+  exception when others then
+    if sqlerrm like '%inativo%' then oks := oks + 1; else falhas := falhas || 'inativo: ' || sqlerrm; end if;
+  end;
+  reset role;
+  update produtos set status = 'ativo' where id = p;
+  set local role authenticated;
   -- 16: publicar de novo é pedido explícito
   perform muse_publicar_de_novo(an);
   if exists (select 1 from muse_fila where anuncio_id = an and status = 'pendente' and link is null and entregue_em is null)
@@ -139,7 +158,7 @@ begin
   if r = 'desmarcado' and jsonb_array_length(muse_fila_do_dono(a) -> 'itens') = 0
   then oks := oks + 1; else falhas := falhas || 'desmarcar'; end if;
 
-  -- 19 a 22: chave
+  -- chave
   delete from muse_chaves where owner_id = a;
   set local role authenticated;
   perform muse_gerar_chave(h1, 'mmk_aaaa');
@@ -147,9 +166,9 @@ begin
   if x ->> 'prefixo' = 'mmk_aaaa' and not (x ? 'hash') then oks := oks + 1; else falhas := falhas || 'conexão'; end if;
   begin
     select count(*) into n from muse_chaves;
-  exception when insufficient_privilege then n := 0;
+    falhas := falhas || 'dono leu a tabela de chaves';
+  exception when insufficient_privilege then oks := oks + 1;
   end;
-  if n = 0 then oks := oks + 1; else falhas := falhas || 'dono leu a tabela de chaves'; end if;
   reset role;
   set local role service_role;
   quem := muse_autenticar(h1);

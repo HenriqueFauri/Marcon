@@ -19,8 +19,9 @@ create table if not exists muse_chaves (
   revogada_em timestamptz
 );
 create unique index if not exists muse_chaves_ativa_idx on muse_chaves (owner_id) where revogada_em is null;
--- sem política nenhuma: nem o dono lê o hash
+-- sem política nem permissão nenhuma: nem o dono lê o hash
 alter table muse_chaves enable row level security;
+revoke all on table muse_chaves from anon, authenticated;
 
 create table if not exists muse_fila (
   id uuid primary key default gen_random_uuid(),
@@ -37,9 +38,11 @@ create table if not exists muse_fila (
 create index if not exists muse_fila_owner_idx on muse_fila (owner_id, status, marcado_em);
 create index if not exists muse_fila_produto_idx on muse_fila (produto_id);
 alter table muse_fila enable row level security;
+revoke all on table muse_fila from anon, authenticated;
+grant select on table muse_fila to authenticated;
 drop policy if exists "muse_fila_select_own" on muse_fila;
 create policy "muse_fila_select_own" on muse_fila
-  for select using (owner_id = auth.uid());
+  for select to authenticated using (owner_id = auth.uid());
 
 -- ---------------------------------------------------------------------------------------------
 -- O que vai no anúncio de uma versão, e o que falta para ela poder ir. Nulo se a versão não é desse dono.
@@ -110,8 +113,8 @@ revoke execute on function muse_dados(uuid, uuid) from public, anon, authenticat
 -- ---------------------------------------------------------------------------------------------
 -- Ações do revendedor (tela). Todas conferem auth.uid().
 
--- Marca a versão para ir, ou troca a condição de uma já marcada. Publicada continua publicada.
-create or replace function muse_marcar(p_anuncio_id uuid, p_condicao text) returns void
+-- Marca a versão para ir, ou troca a condição de uma pendente. Devolve 'na_fila' ou, sem mudar nada, 'publicado'.
+create or replace function muse_marcar(p_anuncio_id uuid, p_condicao text) returns text
 language plpgsql
 security definer
 set search_path = public
@@ -132,7 +135,11 @@ begin
   insert into muse_fila (owner_id, produto_id, anuncio_id, condicao)
   values (v_owner, (v_dados ->> 'produto_id')::uuid, p_anuncio_id, p_condicao)
   on conflict (anuncio_id) do update set condicao = excluded.condicao
-  where muse_fila.owner_id = v_owner;
+  where muse_fila.owner_id = v_owner and muse_fila.status = 'pendente';
+  return (
+    select case when status = 'publicado' then 'publicado' else 'na_fila' end
+    from muse_fila where anuncio_id = p_anuncio_id and owner_id = v_owner
+  );
 end;
 $$;
 
@@ -162,12 +169,18 @@ set search_path = public
 as $$
 declare
   v_owner uuid := auth.uid();
+  v_problema text;
 begin
   if v_owner is null then raise exception 'Sua sessão expirou. Entre novamente.'; end if;
+  if not exists (select 1 from muse_fila where anuncio_id = p_anuncio_id and owner_id = v_owner and status = 'publicado') then
+    raise exception 'Esse anúncio não está como publicado.';
+  end if;
+  -- só volta para a fila o que pode sair
+  v_problema := muse_dados(p_anuncio_id, v_owner) -> 'problemas' ->> 0;
+  if v_problema is not null then raise exception '%', v_problema; end if;
   update muse_fila
     set status = 'pendente', link = null, publicado_em = null, entregue_em = null, marcado_em = now()
     where anuncio_id = p_anuncio_id and owner_id = v_owner and status = 'publicado';
-  if not found then raise exception 'Esse anúncio não está como publicado.'; end if;
 end;
 $$;
 
@@ -216,6 +229,8 @@ declare
 begin
   if v_owner is null then raise exception 'Sua sessão expirou. Entre novamente.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('muse_chaves:' || v_owner::text, 0));
+  -- não acumula chave antiga: sobram a nova e a que acabou de ser revogada
+  delete from muse_chaves where owner_id = v_owner and revogada_em is not null;
   update muse_chaves set revogada_em = now() where owner_id = v_owner and revogada_em is null;
   insert into muse_chaves (owner_id, hash, prefixo) values (v_owner, p_hash, p_prefixo);
 end;
@@ -262,15 +277,22 @@ grant execute on function muse_conexao() to authenticated;
 -- ---------------------------------------------------------------------------------------------
 -- Conector (/api/muse): só a chave de serviço chama.
 
--- dono da chave ativa com esse hash, ou nulo
+-- dono da chave ativa com esse hash, ou nulo. O último uso é gravado no máximo uma vez por minuto.
 create or replace function muse_autenticar(p_hash text) returns uuid
-language sql
+language plpgsql
 security definer
 set search_path = public
 as $$
-  update muse_chaves set ultimo_uso_em = now()
-  where hash = p_hash and revogada_em is null
-  returning owner_id;
+declare
+  v_chave muse_chaves%rowtype;
+begin
+  select * into v_chave from muse_chaves where hash = p_hash and revogada_em is null;
+  if not found then return null; end if;
+  if v_chave.ultimo_uso_em is null or v_chave.ultimo_uso_em < now() - interval '1 minute' then
+    update muse_chaves set ultimo_uso_em = now() where id = v_chave.id;
+  end if;
+  return v_chave.owner_id;
+end;
 $$;
 
 -- Os pendentes que podem ir, do mais antigo ao mais novo. ja_entregue_em avisa que o item já foi lido antes.
@@ -283,7 +305,6 @@ declare
   r record;
   v_itens jsonb := '[]'::jsonb;
   v_prontos integer := 0;
-  v_ids uuid[] := '{}';
 begin
   for r in
     select f.id, f.condicao, f.entregue_em, muse_dados(f.anuncio_id, p_owner) as dados
@@ -294,7 +315,6 @@ begin
     continue when r.dados is null or jsonb_array_length(r.dados -> 'problemas') > 0;
     v_prontos := v_prontos + 1;
     continue when v_prontos > least(greatest(coalesce(p_limite, 10), 1), 20);
-    v_ids := v_ids || r.id;
     v_itens := v_itens || jsonb_build_object(
       'item_id', r.id,
       'titulo', r.dados -> 'titulo',
@@ -306,9 +326,18 @@ begin
       'ja_entregue_em', r.entregue_em
     );
   end loop;
-  update muse_fila set entregue_em = now() where id = any (v_ids) and owner_id = p_owner;
   return jsonb_build_object('itens', v_itens, 'restantes', v_prontos - jsonb_array_length(v_itens));
 end;
+$$;
+
+-- O conector confirma o que de fato foi na resposta (com foto assinada). Vale a primeira entrega.
+create or replace function muse_entregues(p_owner uuid, p_itens uuid[]) returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update muse_fila set entregue_em = coalesce(entregue_em, now())
+  where id = any (p_itens) and owner_id = p_owner and status = 'pendente';
 $$;
 
 -- Grava o link publicado e tira o item da fila. Repetir com o mesmo link não muda nada.
@@ -342,6 +371,8 @@ $$;
 revoke execute on function muse_autenticar(text) from public, anon, authenticated;
 revoke execute on function muse_fila_do_dono(uuid, integer) from public, anon, authenticated;
 revoke execute on function muse_registrar(uuid, uuid, text) from public, anon, authenticated;
+revoke execute on function muse_entregues(uuid, uuid[]) from public, anon, authenticated;
+grant execute on function muse_entregues(uuid, uuid[]) to service_role;
 grant execute on function muse_autenticar(text) to service_role;
 grant execute on function muse_fila_do_dono(uuid, integer) to service_role;
 grant execute on function muse_registrar(uuid, uuid, text) to service_role;

@@ -28,6 +28,7 @@ export interface ItemDoBanco {
 export interface DadosDoConector {
   fila(): Promise<{ itens: ItemDoBanco[]; restantes: number }>;
   assinar(caminhos: string[]): Promise<(string | null)[]>; // links temporários, na mesma ordem
+  entregues(itemIds: string[]): Promise<void>; // só o que vai mesmo na resposta
   registrar(itemId: string, link: string): Promise<string>;
 }
 
@@ -97,6 +98,7 @@ async function listarFila(dados: DadosDoConector) {
       },
     ];
   });
+  if (anuncios.length) await dados.entregues(anuncios.map((a) => a.item_id));
   return { anuncios, restantes };
 }
 
