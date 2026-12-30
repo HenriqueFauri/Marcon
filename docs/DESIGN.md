@@ -45,6 +45,8 @@ Quando houver dúvida, copie o jeito da tela do mesmo tipo.
 | Liga/desliga | `Interruptor` (switch verde do iOS, `bg-positive`) | `src/components/ajustes.tsx` |
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
 | Logo de app conectado (oficial, em `public/logos`, sempre no quadro branco) | `LogoMuse` | `src/components/logo-muse.tsx` |
+| Conectar ou usar outro app | `EmptyState` com o logo em `ilustracao`: um cartão só, uma frase e um botão por estado; o passo ("1 de 2") vai em cima do título. Nunca lista de passos com vários botões | `src/app/(app)/configuracoes/muse/conectar.tsx` |
+| Copiar um texto e abrir o Muse no mesmo toque | `CopiarEAbrirMuse` | `src/components/abrir-muse.tsx` |
 | Botões | `btnPrimary` (terracota cheia, chapada, canto 9px), `btnSecondary`, `btnGhost`, `btnDanger` | `src/components/ui.tsx` |
 | Ação dentro de uma linha (Pagar, Receber, Copiar) | `btnSmall` (botão pequeno, some a cor) ou `btnSmallNeutro` (cinza pronto) | `src/components/ui.tsx` |
 | Copiar um texto pronto | `BotaoCopiar` (copia e avisa) | `src/components/botao-copiar.tsx` |

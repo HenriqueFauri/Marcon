@@ -3,9 +3,7 @@
 const TAMANHOS = {
   // quadro das linhas (LinhaLink)
   linha: { quadro: "h-[30px] w-[30px] rounded-lg", traco: 22 },
-  // ao lado do título da página
-  titulo: { quadro: "h-9 w-9 rounded-[10px]", traco: 26 },
-  // cartão de quem é, como o da loja em Configurações
+  // em cima do título do cartão (ilustracao do EmptyState)
   cartao: { quadro: "h-14 w-14 rounded-2xl", traco: 40 },
 } as const;
 
