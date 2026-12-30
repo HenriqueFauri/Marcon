@@ -9,7 +9,7 @@ export interface OpcaoLinha {
   label: string;
 }
 
-// dentro de uma folha que rola, a lista aberta perto do rodapé ficaria cortada
+// lista aberta perto do rodapé: rola até caber, com folga pra barra fixa de baixo (scroll-mb)
 const mostrar = (lista: HTMLElement | null) => lista?.scrollIntoView({ block: "nearest" });
 
 // Escolha de uma opção numa linha de formulário (LinhaCampo). No celular fica o seletor do aparelho,
@@ -75,7 +75,7 @@ export function SelecaoLinha({
             role="listbox"
             aria-label={rotulo}
             onClick={(e) => e.preventDefault()}
-            className="hairline absolute right-0 top-full z-30 mt-2 max-h-80 min-w-[15rem] overflow-y-auto rounded-2xl bg-surface p-1.5 shadow-lg shadow-black/15"
+            className="hairline absolute right-0 top-full z-30 mt-2 max-h-80 scroll-mb-24 min-w-[15rem] overflow-y-auto rounded-2xl bg-surface p-1.5 shadow-lg shadow-black/15"
           >
             {opcoes.map((o) => {
               const ativa = o.valor === valor;

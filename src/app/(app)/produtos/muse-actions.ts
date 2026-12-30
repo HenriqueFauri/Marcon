@@ -1,6 +1,6 @@
 "use server";
 
-// Publicar pelo Muse: o que a tela chama. O banco (0092) confere o dono em cada função.
+// Publicar pelo Muse: o que a tela chama. O banco (0092 e 0093) confere o dono em cada função.
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -67,11 +67,11 @@ export async function situacaoMuse(produtoId?: string): Promise<{ ok: true; vers
   }
 }
 
-// Marca a versão para o Muse publicar, ou troca a condição de uma já marcada.
-export async function marcarParaMuse(dados: { anuncioId: string; produtoId: string; condicao: CondicaoMuse }): Promise<ActionResult> {
+// Marca a versão para o Muse publicar. Só entra anúncio completo: o banco confere texto, preço, foto e condição.
+export async function marcarParaMuse(dados: { anuncioId: string; produtoId: string }): Promise<ActionResult> {
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("muse_marcar", { p_anuncio_id: dados.anuncioId, p_condicao: dados.condicao });
+    const { data, error } = await supabase.rpc("muse_marcar", { p_anuncio_id: dados.anuncioId });
     if (error) return falha(error);
     atualizarTelas(dados.produtoId);
     if (data === "publicado") return { ok: false, error: "Esse anúncio já foi publicado." };

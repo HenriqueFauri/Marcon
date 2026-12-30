@@ -7,22 +7,24 @@ import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
 import type { DadosAnuncio } from "@/lib/anuncio";
 import { formatBRL } from "@/lib/format";
 import type { PerguntasIA } from "@/lib/ia-perguntas";
-import { CONDICOES_MUSE, type VersaoNoMuse } from "@/lib/muse";
+import { CONDICOES_MUSE, limparCondicao, type CondicaoMuse, type VersaoNoMuse } from "@/lib/muse";
 import { useToast } from "@/components/toaster";
 import { btnPrimary } from "@/components/ui";
-import { Grupo, Segmentado } from "@/components/ajustes";
+import { Grupo, LinhaCampo, Segmentado } from "@/components/ajustes";
 import { IconCheck, IconDuplicar, IconFoto, IconPencil, IconPlus } from "@/components/icons";
 import { AutoTextarea } from "@/components/auto-textarea";
 import { FotoProduto } from "@/components/foto-produto";
+import { SelecaoLinha } from "@/components/selecao-linha";
 import { definirFotosVersao, renomearVersaoAnuncio, salvarAnuncio } from "../../anuncio-actions";
-import { Escrever, type Texto } from "./escrever";
+import { Escrever, type Texto, type TextoECondicao } from "./escrever";
 import type { FotoComUrl } from "./fotos-section";
 import { NoMuse } from "./no-muse";
 import { useEnviarFotos, useLevarFotos } from "./usar-fotos";
 
+const CONDICOES = CONDICOES_MUSE.map((c) => ({ valor: c.id as string, label: c.curto }));
 const campo = "block w-full bg-transparent text-ink outline-none placeholder:text-ink-muted/75 disabled:opacity-50";
 
-// O anúncio escrito no lugar em que ele aparece: fotos, título, preço e descrição. Salva sozinho ao
+// O anúncio escrito no lugar em que ele aparece: fotos, título, preço, descrição e condição. Salva sozinho ao
 // sair do campo. Embaixo, uma barra que leva uma parte de cada vez para o Marketplace ou o Zap.
 export function AnunciosEditor({
   produtoId,
@@ -36,6 +38,7 @@ export function AnunciosEditor({
   iaRestante,
   fatos,
   setFatos,
+  condicaoDoProduto,
   muse,
   aoOrganizar,
 }: {
@@ -50,17 +53,21 @@ export function AnunciosEditor({
   iaRestante: number | null;
   fatos: PerguntasIA; // o que a pessoa contou do produto, igual em todas as versões
   setFatos: (p: PerguntasIA) => void;
+  condicaoDoProduto: CondicaoMuse | null; // vale enquanto a versão não tem a sua
   muse: { versao: VersaoNoMuse; conectado: boolean } | null; // null = versão ainda sem texto salvo, ou não deu para ler
   aoOrganizar: () => void;
 }) {
   const toast = useToast();
   const [titulo, setTitulo] = useState(anuncio?.titulo ?? "");
   const [descricao, setDescricao] = useState(anuncio?.descricao ?? "");
+  const [escolhida, setEscolhida] = useState<CondicaoMuse | null>(null);
+  const condicao = escolhida ?? limparCondicao(anuncio?.condicao) ?? condicaoDoProduto;
   const [vista, setVista] = useState<"escrever" | "ver">("escrever");
   const [feito, setFeito] = useState<Record<Parte, boolean>>(NADA_FEITO);
   const [escrevendo, startEscrever] = useTransition();
   const folha = useRef<HTMLDivElement>(null);
-  const { guardar, emDia, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
+  const linhaCondicao = useRef<HTMLDivElement>(null);
+  const { guardar, emDia, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao, condicao } });
 
   // fotos da versão, na ordem. Sem escolha no banco, valem todas as do produto
   const [escolhidas, setEscolhidas] = useState(escolhidasNoBanco);
@@ -77,12 +84,19 @@ export function AnunciosEditor({
     setFeito((f) => ({ ...f, titulo: t.titulo === undefined && f.titulo, descricao: t.descricao === undefined && f.descricao }));
   }
 
+  // Quem vem da lista do Muse por faltar só a condição cai direto nela. O navegador não rola
+  // sozinho: a página ainda está carregando quando ele procura o #.
+  useEffect(() => {
+    const linha = linhaCondicao.current;
+    if (linha?.id && location.hash === `#${linha.id}`) linha.scrollIntoView({ block: "center" });
+  }, []);
+
   // Texto pronto (IA ou modelo) entra e já fica salvo; se havia texto, dá para voltar atrás.
   // "antes" é o texto de agora, não o da hora do clique: dá para digitar enquanto a IA escreve.
   function usarTexto(novo: Texto) {
     const antes = textoAgora();
     mudar(novo);
-    void guardar(novo);
+    void guardar({ ...novo, condicao: textoAgora().condicao });
     setVista("escrever");
     // o botão fica embaixo do anúncio: leva os olhos para o texto que acabou de chegar
     requestAnimationFrame(() =>
@@ -92,10 +106,19 @@ export function AnunciosEditor({
       toast.success("Texto trocado.", {
         desfazer: () => {
           mudar(antes);
-          void guardar(antes);
+          void guardar({ ...antes, condicao: textoAgora().condicao });
         },
       });
     }
+  }
+
+  function mudarCondicao(valor: string) {
+    const nova = limparCondicao(valor);
+    if (!nova) return;
+    mexeu();
+    setEscolhida(nova);
+    setFatos({ ...fatos, estado: nova });
+    void guardar({ titulo, descricao, condicao: nova });
   }
 
   function alternarFoto(id: string) {
@@ -126,7 +149,8 @@ export function AnunciosEditor({
 
   return (
     <>
-      <Grupo semPadding>
+      {/* a lista de condições abre por cima da borda do grupo */}
+      <Grupo semPadding className="[&>div]:overflow-visible">
         <div className="flex items-center justify-between gap-3 border-b border-line py-2.5 pl-4 pr-3">
           <NomeDaVersao produtoId={produtoId} anuncio={anuncio} padrao={padrao} />
           <div className="w-[196px] shrink-0">
@@ -162,7 +186,7 @@ export function AnunciosEditor({
                 aria-label="Título do anúncio"
                 value={titulo}
                 onChange={(e) => mudar({ titulo: e.target.value })}
-                onBlur={() => guardar({ titulo, descricao })}
+                onBlur={() => guardar({ titulo, descricao, condicao })}
                 placeholder="Título do anúncio"
                 className={`${campo} !text-[21px] font-semibold leading-tight tracking-tight sm:!text-[23px]`}
               />
@@ -177,7 +201,7 @@ export function AnunciosEditor({
                 rows={iaDisponivel ? 3 : 7}
                 value={descricao}
                 onChange={(e) => mudar({ descricao: e.target.value })}
-                onBlur={() => guardar({ titulo, descricao })}
+                onBlur={() => guardar({ titulo, descricao, condicao })}
                 placeholder={iaDisponivel ? "Escreva aqui ou use a IA logo abaixo" : "Escreva aqui a descrição"}
                 className={`${campo} mt-3 text-[16px] leading-relaxed`}
               />
@@ -190,6 +214,16 @@ export function AnunciosEditor({
                 )}
               </div>
             </div>
+            <div id={anuncio ? `condicao-${anuncio.id}` : undefined} ref={linhaCondicao} className="border-t border-line px-4 sm:px-5">
+              <LinhaCampo rotulo="Condição">
+                <SelecaoLinha
+                  rotulo="Condição do produto"
+                  valor={condicao ?? ""}
+                  opcoes={condicao ? CONDICOES : [{ valor: "", label: "Escolher" }, ...CONDICOES]}
+                  onMudar={mudarCondicao}
+                />
+              </LinhaCampo>
+            </div>
           </>
         )}
       </Grupo>
@@ -199,12 +233,11 @@ export function AnunciosEditor({
           <NoMuse
             versao={muse.versao}
             conectado={muse.conectado}
-            condicaoSugerida={muse.versao.condicao ?? CONDICOES_MUSE.find((c) => c.id === fatos.estado)?.id ?? null}
+            temCondicao={!!condicao}
             antesDeMarcar={async () => {
               await guardar(textoAgora());
               return emDia();
             }}
-            aoEscolherCondicao={(estado) => setFatos({ ...fatos, estado })}
           />
         </div>
       )}
@@ -214,7 +247,7 @@ export function AnunciosEditor({
           produtoId={produtoId}
           anuncioId={anuncio?.id ?? null}
           dados={dados}
-          fatos={fatos}
+          fatos={{ ...fatos, estado: condicao ?? "" }}
           setFatos={setFatos}
           textoAgora={textoAgora}
           temTexto={temTexto}
@@ -226,7 +259,7 @@ export function AnunciosEditor({
           usar={usarTexto}
           trocarTitulo={(t) => {
             mudar({ titulo: t });
-            void guardar({ titulo: t, descricao: textoAgora().descricao });
+            void guardar({ ...textoAgora(), titulo: t });
           }}
         />
       </div>
@@ -238,7 +271,7 @@ export function AnunciosEditor({
           nomeProduto={dados.nome}
           feito={feito}
           setFeito={setFeito}
-          aoCopiar={() => guardar({ titulo, descricao })}
+          aoCopiar={() => guardar({ titulo, descricao, condicao })}
         />
       )}
     </>
@@ -258,17 +291,19 @@ function TextoChegando() {
   );
 }
 
-// Salva o texto sem botão: um instante depois de parar de digitar, ao sair do campo, ao sair da tela e
+const igual = (a: TextoECondicao, b: TextoECondicao) => a.titulo === b.titulo && a.descricao === b.descricao && a.condicao === b.condicao;
+
+// Salva o texto e a condição sem botão: um instante depois de parar de digitar, ao sair do campo, ao sair da tela e
 // quando o app vai para o fundo. Um salvamento de cada vez,
 // na ordem, para o primeiro texto não criar duas versões e o mais novo sempre ganhar.
-function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; anuncio: ProdutoAnuncio | null; texto: Texto }) {
+function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; anuncio: ProdutoAnuncio | null; texto: TextoECondicao }) {
   const toast = useToast();
   const router = useRouter();
   const [estado, setEstado] = useState<"" | "salvando" | "salvo" | "erro">("");
   const agora = useRef(texto);
   const fila = useRef<Promise<void>>(Promise.resolve());
   const id = useRef(anuncio?.id ?? null);
-  const salvo = useRef<Texto>({ titulo: anuncio?.titulo ?? "", descricao: anuncio?.descricao ?? "" });
+  const salvo = useRef<TextoECondicao>({ titulo: anuncio?.titulo ?? "", descricao: anuncio?.descricao ?? "", condicao: limparCondicao(anuncio?.condicao) });
 
   function naFila(fazer: () => Promise<void>) {
     fila.current = fila.current.then(fazer).catch(() => {
@@ -280,10 +315,12 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
     return fila.current;
   }
 
-  function guardar(t: Texto) {
+  function guardar(t: TextoECondicao) {
     // a comparação fica dentro da fila: com um salvamento no meio, "salvo" ainda é o texto antigo
     return naFila(async () => {
-      if (t.titulo === salvo.current.titulo && t.descricao === salvo.current.descricao) return;
+      if (igual(t, salvo.current)) return;
+      // o anúncio nasce com o primeiro texto: só a condição ainda não é um anúncio
+      if (!id.current && !t.titulo && !t.descricao) return;
       setEstado("salvando");
       const r = await salvarAnuncio({ id: id.current, produtoId, variacaoId: anuncio?.variacao_id ?? null, ...t });
       if (!r.ok) {
@@ -295,7 +332,7 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
       id.current = r.id ?? id.current;
       salvo.current = t;
       // digitou mais enquanto salvava: só diz "Salvo" quando o último texto estiver guardado
-      setEstado(agora.current.titulo === t.titulo && agora.current.descricao === t.descricao ? "salvo" : "");
+      setEstado(igual(agora.current, t) ? "salvo" : "");
     });
   }
 
@@ -304,11 +341,11 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
     agora.current = texto;
     ultimo.current = () => void guardar(texto);
   });
-  const { titulo, descricao } = texto;
+  const { titulo, descricao, condicao } = texto;
   useEffect(() => {
     const espera = setTimeout(() => ultimo.current(), 1200);
     return () => clearTimeout(espera);
-  }, [titulo, descricao]);
+  }, [titulo, descricao, condicao]);
   // anúncio que só apareceu ao reler a tela: passa a ser este, e o texto da tela é guardado nele
   const idLido = anuncio?.id;
   useEffect(() => {
@@ -326,8 +363,8 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
     };
   }, []);
 
-  // o texto da tela é o que está no banco
-  const emDia = () => salvo.current.titulo === agora.current.titulo && salvo.current.descricao === agora.current.descricao;
+  // o que está na tela é o que está no banco
+  const emDia = () => igual(salvo.current, agora.current);
 
   return { guardar, emDia, estado, naFila, textoAgora: () => agora.current, mexeu: () => setEstado("") };
 }

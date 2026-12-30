@@ -81,6 +81,7 @@ export interface ProdutoAnuncio {
   titulo: string | null;
   descricao: string | null;
   rotulo: string | null; // nome da versão; sem nome, a tela mostra "Anúncio #n"
+  condicao: string | null; // id de ESTADOS; sem ela o anúncio não vai para o Muse
   created_at: string;
   updated_at: string;
 }

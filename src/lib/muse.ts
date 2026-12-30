@@ -1,9 +1,10 @@
 // Publicar pelo Muse: tipos e textos que a tela e o conector usam. Sem imports de servidor.
 import { ESTADOS } from "./ia-perguntas";
 
-// Condição do produto: os mesmos ids do anúncio com IA. O banco (0092) aceita só estes.
+// Condição do produto, guardada no anúncio: os mesmos ids do anúncio com IA. O banco (0093) aceita só estes.
 export const CONDICOES_MUSE = ESTADOS;
 export type CondicaoMuse = (typeof ESTADOS)[number]["id"];
+export const limparCondicao = (c: unknown): CondicaoMuse | null => ESTADOS.find((e) => e.id === c)?.id ?? null;
 
 export const CAMINHO_CONECTOR = "/api/muse";
 

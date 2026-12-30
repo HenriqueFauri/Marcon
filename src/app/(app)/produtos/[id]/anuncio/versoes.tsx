@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { ProdutoAnuncio } from "@/types/domain";
 import type { DadosAnuncio } from "@/lib/anuncio";
-import type { VersaoNoMuse } from "@/lib/muse";
+import { limparCondicao, type VersaoNoMuse } from "@/lib/muse";
 import { MAX_FOTOS_POR_ITEM } from "@/lib/imagem";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toaster";
@@ -91,6 +91,9 @@ export function AnunciosVersoes({
     return muse && versao ? { versao, conectado: muse.conectado } : null;
   }
 
+  // sem condição própria, a versão começa com a que já se sabe do produto: a contada aqui ou a de outra versão
+  const condicaoDoProduto = limparCondicao(fatos.estado) ?? limparCondicao(anuncios.find((a) => a.condicao)?.condicao);
+
   // a capa da versão: a primeira foto escolhida ou a primeira do produto
   const capaDa = (a: ProdutoAnuncio) => fotos.find((f) => f.id === fotosPorVersao[a.id]?.[0])?.url ?? fotos[0]?.url ?? null;
 
@@ -155,6 +158,7 @@ export function AnunciosVersoes({
             iaRestante={iaRestante}
             fatos={fatos}
             setFatos={setFatos}
+            condicaoDoProduto={condicaoDoProduto}
             muse={museDa(a)}
             aoOrganizar={() => setOrganizando(true)}
           />

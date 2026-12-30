@@ -38,13 +38,13 @@ export function ListaDoMuse({ titulo, linhas, acao }: { titulo: string; linhas: 
   // as ações atualizam a tela do produto; esta relê a si mesma
   const reler = () => router.refresh();
 
-  function tirar({ anuncioId, produtoId, condicao, problemas }: VersaoNoMuse) {
+  function tirar({ anuncioId, produtoId, problemas }: VersaoNoMuse) {
     setTirando(anuncioId);
     run(() => desmarcarDoMuse({ anuncioId, produtoId }), {
       onSuccess: reler,
       onError: reler,
       // com algo faltando ele não voltaria para a fila
-      desfazer: () => (condicao && problemas.length === 0 ? () => run(() => marcarParaMuse({ anuncioId, produtoId, condicao }), { onSuccess: reler }) : undefined),
+      desfazer: () => (problemas.length === 0 ? () => run(() => marcarParaMuse({ anuncioId, produtoId }), { onSuccess: reler }) : undefined),
     });
   }
 

@@ -8,6 +8,7 @@ import { falha, mensagemDeErro, type ActionResult } from "@/lib/action";
 import { LIMITE_DESCRICAO, LIMITE_TITULO, cortar } from "@/lib/anuncio";
 import { ErroCobrado, MODELO_IA, escreverAnuncioComIA, iaDisponivel } from "@/lib/ia-anuncio";
 import { limparAjuste, limparPerguntas, limparTipo, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
+import { limparCondicao, type CondicaoMuse } from "@/lib/muse";
 import { lerUso, restante } from "@/lib/uso";
 import type { ProdutoVariacao } from "@/types/domain";
 
@@ -18,6 +19,7 @@ export async function salvarAnuncio(dados: {
   variacaoId: string | null;
   titulo: string;
   descricao: string;
+  condicao: CondicaoMuse | null; // nula não mexe na que está salva
 }): Promise<ActionResult> {
   try {
     const supabase = await createClient();
@@ -28,6 +30,7 @@ export async function salvarAnuncio(dados: {
       p_variacao_id: dados.variacaoId,
       p_titulo: dados.titulo.trim() || null,
       p_descricao: dados.descricao.trim() || null,
+      p_condicao: limparCondicao(dados.condicao),
     });
     if (error) return falha(error);
 

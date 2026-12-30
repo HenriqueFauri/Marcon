@@ -2,83 +2,43 @@
 
 import { useState } from "react";
 import type { ActionResult } from "@/lib/action";
-import { CONDICOES_MUSE, type CondicaoMuse, type VersaoNoMuse } from "@/lib/muse";
+import type { VersaoNoMuse } from "@/lib/muse";
 import { useAction } from "@/components/use-action";
 import { Modal } from "@/components/modal";
 import { btnGhost, btnPrimary } from "@/components/ui";
-import { Grupo, Interruptor, ItemEscolha, LinhaCampo, LinhaLink, ListaEscolha } from "@/components/ajustes";
+import { Grupo, Interruptor, LinhaLink } from "@/components/ajustes";
 import { LogoMuse } from "@/components/logo-muse";
-import { SelecaoLinha } from "@/components/selecao-linha";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { desmarcarDoMuse, marcarParaMuse, publicarDeNovoNoMuse } from "../../muse-actions";
 
-const OPCOES = CONDICOES_MUSE.map((c) => ({ valor: c.id, label: c.rotulo }));
-
-// Se esta versão vai para o Muse publicar no Marketplace. Desligado por padrão. Ligar é um toque quando a
-// condição já é conhecida; sem ela, a janela pergunta e escolher já liga.
+// Se esta versão vai para o Muse publicar no Marketplace. Desligado por padrão. Só liga com o anúncio
+// completo; o que falta aparece aqui e se resolve no próprio anúncio.
 export function NoMuse({
   versao,
   conectado,
-  condicaoSugerida,
+  temCondicao,
   antesDeMarcar,
-  aoEscolherCondicao,
 }: {
   versao: VersaoNoMuse;
   conectado: boolean;
-  condicaoSugerida: CondicaoMuse | null; // o que a pessoa já contou do produto
-  antesDeMarcar: () => Promise<boolean>; // guarda o texto da tela: o Muse lê o que está no banco
-  aoEscolherCondicao: (c: CondicaoMuse) => void;
+  temCondicao: boolean;
+  antesDeMarcar: () => Promise<boolean>; // guarda o que está na tela: o Muse lê o que está no banco
 }) {
   const { isPending, run } = useAction();
   // o interruptor não é controlado: mudar a chave volta ele ao que está no banco
   const [volta, setVolta] = useState(0);
-  const [perguntando, setPerguntando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
-  const [trocando, setTrocando] = useState<CondicaoMuse | null>(null);
-  const { anuncioId, produtoId, status, problemas } = versao;
+  const { anuncioId, produtoId, status } = versao;
+  const problemas = temCondicao ? versao.problemas : [...versao.problemas, "Escolha a condição do produto."];
   const naFila = status === "pendente";
   const voltar = () => setVolta((v) => v + 1);
 
-  async function marcar(condicao: CondicaoMuse): Promise<ActionResult> {
-    if (!(await antesDeMarcar())) return { ok: false, error: "O texto não salvou. Tente de novo." };
-    return marcarParaMuse({ anuncioId, produtoId, condicao });
+  async function marcar(): Promise<ActionResult> {
+    if (!(await antesDeMarcar())) return { ok: false, error: "O anúncio não salvou. Tente de novo." };
+    return marcarParaMuse({ anuncioId, produtoId });
   }
 
-  function ligar(condicao: CondicaoMuse) {
-    run(() => marcar(condicao), {
-      onSuccess: () => {
-        setPerguntando(false);
-        aoEscolherCondicao(condicao);
-      },
-      onError: () => {
-        setPerguntando(false);
-        voltar();
-      },
-    });
-  }
-
-  function mudar(ligado: boolean) {
-    if (!ligado) return run(() => desmarcarDoMuse({ anuncioId, produtoId }), { onError: voltar });
-    if (condicaoSugerida) ligar(condicaoSugerida);
-    else setPerguntando(true);
-  }
-
-  function trocarCondicao(condicao: CondicaoMuse) {
-    setTrocando(condicao);
-    run(
-      async () => {
-        const r = await marcar(condicao);
-        return r.ok ? { ok: true, message: "Condição trocada." } : r;
-      },
-      {
-        onSuccess: () => {
-          setTrocando(null);
-          aoEscolherCondicao(condicao);
-        },
-        onError: () => setTrocando(null),
-      },
-    );
-  }
+  const mudar = (ligado: boolean) => run(ligado ? marcar : () => desmarcarDoMuse({ anuncioId, produtoId }), { onError: voltar });
 
   const lista = problemas.length > 0 && (
     <span className="block text-warning">
@@ -125,67 +85,36 @@ export function NoMuse({
   }
 
   return (
-    <>
-      {/* a lista de condições abre por cima da borda do grupo */}
-      <Grupo titulo="Muse" semPadding className="[&>div]:overflow-visible">
-        <div className="px-4 py-3">
-          <Interruptor
-            key={volta}
-            name={`muse-${anuncioId}`}
-            padrao={naFila}
-            titulo="Publicar pelo Muse"
-            icone={<LogoMuse />}
-            // o que falta trava só o ligar: tirar da fila sempre pode
-            desabilitado={isPending || (!naFila && problemas.length > 0)}
-            onMudar={mudar}
-            ajuda={
-              lista ? (
-                <>
-                  {naFila && "Na fila, mas ainda não sai:"}
-                  {lista}
-                </>
-              ) : naFila ? (
-                versao.entregueEm ? "O Muse já pegou. Falta confirmar por lá." : "Na fila"
-              ) : (
-                "Vai pro Marketplace"
-              )
-            }
-          />
+    <Grupo titulo="Muse" semPadding>
+      <div className="px-4 py-3">
+        <Interruptor
+          key={volta}
+          name={`muse-${anuncioId}`}
+          padrao={naFila}
+          titulo="Publicar pelo Muse"
+          icone={<LogoMuse />}
+          // o que falta trava só o ligar: tirar da fila sempre pode
+          desabilitado={isPending || (!naFila && problemas.length > 0)}
+          onMudar={mudar}
+          ajuda={
+            lista ? (
+              <>
+                {naFila ? "Na fila, mas ainda não sai:" : "Só anúncio completo vai pro Muse:"}
+                {lista}
+              </>
+            ) : naFila ? (
+              versao.entregueEm ? "O Muse já pegou. Falta confirmar por lá." : "Na fila"
+            ) : (
+              "Vai pro Marketplace"
+            )
+          }
+        />
+      </div>
+      {naFila && (
+        <div className="border-t border-line">
+          {conectado ? <LinhaLink href="/produtos/muse" rotulo="Ver a fila" /> : <LinhaLink href="/configuracoes/muse" rotulo="Conectar o Muse" />}
         </div>
-        {naFila && (
-          <>
-            <div className="border-t border-line px-4">
-              <LinhaCampo rotulo="Condição">
-                <SelecaoLinha rotulo="Condição do produto" valor={trocando ?? versao.condicao ?? ""} opcoes={OPCOES} onMudar={(v) => trocarCondicao(v as CondicaoMuse)} />
-              </LinhaCampo>
-            </div>
-            <div className="border-t border-line">
-              {conectado ? <LinhaLink href="/produtos/muse" rotulo="Ver a fila" /> : <LinhaLink href="/configuracoes/muse" rotulo="Conectar o Muse" />}
-            </div>
-          </>
-        )}
-      </Grupo>
-
-      <Modal
-        open={perguntando}
-        onClose={() => {
-          // fechada por ter escolhido: o interruptor já está certo
-          if (!perguntando) return;
-          setPerguntando(false);
-          if (!isPending) voltar();
-        }}
-        title="Qual a condição do produto?"
-        size="sm"
-        folha
-      >
-        <ListaEscolha rotulo="Condição do produto">
-          {OPCOES.map((o) => (
-            <ItemEscolha key={o.valor} disabled={isPending} onEscolher={() => ligar(o.valor)}>
-              {o.label}
-            </ItemEscolha>
-          ))}
-        </ListaEscolha>
-      </Modal>
-    </>
+      )}
+    </Grupo>
   );
 }

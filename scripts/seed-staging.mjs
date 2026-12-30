@@ -137,12 +137,13 @@ for (const [i, p] of produtos.entries()) {
   }
   const { rows: temAnuncio } = await db.query("select 1 from produto_anuncios where produto_id = $1 limit 1", [p.id]);
   if (!temAnuncio.length && canal[0]) {
-    await db.query("insert into produto_anuncios (owner_id, produto_id, canal_id, titulo, descricao) values ($1, $2, $3, $4, $5)", [
+    await db.query("insert into produto_anuncios (owner_id, produto_id, canal_id, titulo, descricao, condicao) values ($1, $2, $3, $4, $5, $6)", [
       uid,
       p.id,
       canal[0].id,
       `${p.nome} novo, pronta entrega`,
       `${p.nome}, na caixa, com garantia de 30 dias.\n\nRetirada no local ou entrega combinada. Chama no WhatsApp.`,
+      "novo_caixa",
     ]);
   }
 }

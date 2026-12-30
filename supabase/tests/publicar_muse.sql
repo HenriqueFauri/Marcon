@@ -1,5 +1,5 @@
--- Roteiro da 0092 (publicar pelo Muse). Roda no Staging depois da migration.
--- Sempre desfaz tudo: o último comando é um RAISE EXCEPTION com o resultado ("falhas={}" é sucesso, com oks=25).
+-- Roteiro da 0092 e da 0093 (publicar pelo Muse). Roda no Staging depois das migrations.
+-- Sempre desfaz tudo: o último comando é um RAISE EXCEPTION com o resultado ("falhas={}" é sucesso, com oks=31).
 -- Precisa de um dono com uma foto de produto e de outra conta.
 do $t$
 declare
@@ -14,7 +14,7 @@ begin
   update produtos set status = 'ativo', preco_varejo = 99.9 where id = p;
   select id into an from produto_anuncios where produto_id = p and owner_id = a order by created_at limit 1;
   if an is null then insert into produto_anuncios (owner_id, produto_id) values (a, p) returning id into an; end if;
-  update produto_anuncios set variacao_id = null, titulo = 'Título de teste', descricao = 'Descrição de teste' where id = an;
+  update produto_anuncios set variacao_id = null, titulo = 'Título de teste', descricao = 'Descrição de teste', condicao = null where id = an;
   delete from muse_fila where owner_id = a;
 
   -- 1: sem marcar, nada sai
@@ -43,8 +43,31 @@ begin
   reset role;
   update produto_anuncios set titulo = 'Título de teste' where id = an;
   set local role authenticated;
-  -- 4: marca
+  -- sem condição no anúncio não marca, e a tela sabe que falta
+  begin
+    perform muse_marcar(an);
+    falhas := falhas || 'marcou sem condição';
+  exception when others then
+    if sqlerrm like '%condição%' then oks := oks + 1; else falhas := falhas || 'sem condição: ' || sqlerrm; end if;
+  end;
+  select e into x from jsonb_array_elements(muse_situacao(p)) e where e ->> 'anuncio_id' = an::text;
+  if x ->> 'condicao' is null and x ->> 'status' = 'nao_marcado' then oks := oks + 1; else falhas := falhas || 'situação sem condição'; end if;
+  -- o texto salvo sem a condição não apaga a que já estava, e a inválida é recusada
+  perform salvar_anuncio_versao(an, p, null, null, 'Título de teste', 'Descrição de teste', 'usado_bom');
+  perform salvar_anuncio_versao(p_id => an, p_produto_id => p, p_canal_id => null, p_variacao_id => null, p_titulo => 'Título de teste', p_descricao => 'Descrição de teste');
+  if (select condicao from produto_anuncios where id = an) = 'usado_bom' then oks := oks + 1; else falhas := falhas || 'salvar perdeu a condição'; end if;
+  begin
+    perform salvar_anuncio_versao(an, p, null, null, 'Título de teste', 'Descrição de teste', 'qualquer');
+    falhas := falhas || 'salvou condição inválida';
+  exception when check_violation then oks := oks + 1;
+  end;
+  -- com a condição no anúncio, marcar não pede mais nada
+  r := muse_marcar(an);
+  if r = 'na_fila' and exists (select 1 from muse_fila where anuncio_id = an and condicao = 'usado_bom')
+  then oks := oks + 1; else falhas := falhas || 'marcar com a condição do anúncio'; end if;
+  -- 4: marca (o app antigo manda a condição: vale para o anúncio também)
   perform muse_marcar(an, 'novo');
+  if (select condicao from produto_anuncios where id = an) is distinct from 'novo' then falhas := falhas || 'condição não foi para o anúncio'; end if;
   x := muse_situacao(p);
   if exists (select 1 from jsonb_array_elements(x) e where e ->> 'anuncio_id' = an::text and e ->> 'status' = 'pendente')
   then oks := oks + 1; else falhas := falhas || 'situação após marcar'; end if;
@@ -87,6 +110,11 @@ begin
   end;
   reset role;
 
+  -- trocar a condição no anúncio já vale para quem está na fila
+  update produto_anuncios set condicao = 'seminovo' where id = an;
+  if muse_fila_do_dono(a) -> 'itens' -> 0 ->> 'condicao' = 'seminovo' then oks := oks + 1; else falhas := falhas || 'fila com a condição antiga'; end if;
+  update produto_anuncios set condicao = 'novo' where id = an;
+
   -- 9: o conector recebe só os campos do anúncio
   set local role service_role;
   j := muse_fila_do_dono(a);
@@ -128,6 +156,7 @@ begin
   r := muse_desmarcar(an);
   if r = 'publicado' and muse_marcar(an, 'seminovo') = 'publicado'
      and exists (select 1 from muse_fila where anuncio_id = an and status = 'publicado' and condicao = 'novo')
+     and exists (select 1 from produto_anuncios where id = an and condicao = 'novo')
   then oks := oks + 1; else falhas := falhas || 'republicou'; end if;
   -- publicar de novo não põe na fila o que não pode sair
   reset role;

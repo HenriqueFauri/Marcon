@@ -27,7 +27,7 @@ export function CartaoDaFila({ conectado, fila, mensagem }: { conectado: boolean
   if (fila.length === 0) {
     return cartao(
       "Nenhum anúncio na fila",
-      "Escolha quais o Muse publica no Marketplace.",
+      "Escolha entre os anúncios completos.",
       <EscolherAnuncios className={btnPrimary}>Escolher anúncios</EscolherAnuncios>,
     );
   }

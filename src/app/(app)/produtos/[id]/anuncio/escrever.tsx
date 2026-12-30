@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { gerarAnuncio, type DadosAnuncio } from "@/lib/anuncio";
 import {
   AJUSTES,
-  ESTADOS,
   LIMITE_ACOMPANHA,
   LIMITE_DICA,
   PERGUNTAS_VAZIAS,
@@ -15,6 +14,7 @@ import {
   type PerguntasIA,
   type TipoTexto,
 } from "@/lib/ia-perguntas";
+import type { CondicaoMuse } from "@/lib/muse";
 import { useToast } from "@/components/toaster";
 import { btnPrimary, btnSecondary, btnSmallNeutro, Field, inputClass } from "@/components/ui";
 import { Chip, Grupo, ItemEscolha, ListaEscolha, Segmentado } from "@/components/ajustes";
@@ -26,6 +26,11 @@ import { escreverAnuncioIA } from "../../anuncio-actions";
 export interface Texto {
   titulo: string;
   descricao: string;
+}
+
+// o que a versão guarda sozinha: o texto e a condição escolhida
+export interface TextoECondicao extends Texto {
+  condicao: CondicaoMuse | null;
 }
 
 // O que a pessoa contou do produto vale para todas as versões e fica neste aparelho: sair da tela não perde.
@@ -53,8 +58,6 @@ export function useFatos(produtoId: string) {
   return [fatos, mudar] as const;
 }
 
-const CURTO_ESTADO: Record<string, string> = { usado_bom: "Usado", usado_marcas: "Com marcas de uso" };
-
 // Painel de escrita: antes do texto, o que contar do produto; depois dele, os outros títulos, as mudanças
 // de um toque e o que falta contar. O que fica em branco a IA não inventa.
 export function Escrever({
@@ -76,7 +79,7 @@ export function Escrever({
   produtoId: string;
   anuncioId: string | null;
   dados: DadosAnuncio;
-  fatos: PerguntasIA;
+  fatos: PerguntasIA; // o estado vem da condição do anúncio
   setFatos: (p: PerguntasIA) => void;
   textoAgora: () => Texto;
   temTexto: boolean;
@@ -220,15 +223,6 @@ export function Escrever({
               <Segmentado rotulo="Tipo de texto" valor={tipo} opcoes={TIPOS_TEXTO.map((t) => ({ valor: t.id, label: t.rotulo }))} onMudar={setTipo} />
             </Field>
           )}
-          <Field as="div" label="Estado">
-            <div className="flex flex-wrap gap-2">
-              {ESTADOS.map((e) => (
-                <Chip key={e.id} ativo={p.estado === e.id} onClick={() => setFatos({ ...p, estado: p.estado === e.id ? "" : e.id })}>
-                  {CURTO_ESTADO[e.id] ?? e.curto}
-                </Chip>
-              ))}
-            </div>
-          </Field>
           {iaDisponivel && (
             <>
               <Field as="div" label="Você oferece">
