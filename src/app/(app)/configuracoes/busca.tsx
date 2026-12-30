@@ -10,6 +10,7 @@ const INDICE = [
   { rotulo: "Chave PIX", href: "/configuracoes/loja", termos: "cobrança saque" },
   { rotulo: "Formas de pagamento", href: "/configuracoes/pagamentos", termos: "pix cartão dinheiro ordem" },
   { rotulo: "Canais de venda", href: "/configuracoes/canais", termos: "marketplace whatsapp olx instagram padrão" },
+  { rotulo: "Muse", href: "/configuracoes/muse", termos: "conectar marketplace publicar anúncio ia chave acesso" },
   { rotulo: "Notificações no celular", href: "/configuracoes/avisos", termos: "avisos push lembrete resumo" },
   { rotulo: "Plano e assinatura", href: "/assinatura", termos: "pagar mensal anual cancelar teste" },
   { rotulo: "Indique e ganhe", href: "/indique", termos: "link saque comissão" },

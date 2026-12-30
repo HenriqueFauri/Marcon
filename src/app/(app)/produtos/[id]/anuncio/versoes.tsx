@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { ProdutoAnuncio } from "@/types/domain";
 import type { DadosAnuncio } from "@/lib/anuncio";
+import type { VersaoNoMuse } from "@/lib/muse";
 import { MAX_FOTOS_POR_ITEM } from "@/lib/imagem";
 import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toaster";
@@ -30,6 +31,8 @@ export function AnunciosVersoes({
   dados,
   iaDisponivel,
   iaRestante,
+  muse,
+  versaoInicial,
 }: {
   produtoId: string;
   anuncios: ProdutoAnuncio[]; // do mais antigo ao mais novo
@@ -40,10 +43,12 @@ export function AnunciosVersoes({
   dados: DadosAnuncio;
   iaDisponivel: boolean;
   iaRestante: number | null; // escritas com IA que sobram no mês; null = sem limite
+  muse: { versoes: VersaoNoMuse[]; conectado: boolean } | null; // null = não deu para ler: a tela segue sem ele
+  versaoInicial: string | null; // versão pedida no link
 }) {
   const toast = useToast();
   const [fatos, setFatos] = useFatos(produtoId);
-  const [escolhida, setEscolhida] = useState<string | null>(anuncios[0]?.id ?? null);
+  const [escolhida, setEscolhida] = useState<string | null>(versaoInicial ?? anuncios[0]?.id ?? null);
   const [organizando, setOrganizando] = useState(false);
   const [criando, startCriar] = useTransition();
   const indice = Math.max(
@@ -79,6 +84,11 @@ export function AnunciosVersoes({
         toast.error("Não foi possível criar a versão. Tente de novo.");
       }
     });
+  }
+
+  function museDa(a: ProdutoAnuncio | null) {
+    const versao = muse?.versoes.find((v) => v.anuncioId === a?.id);
+    return muse && versao ? { versao, conectado: muse.conectado } : null;
   }
 
   // a capa da versão: a primeira foto escolhida ou a primeira do produto
@@ -145,6 +155,7 @@ export function AnunciosVersoes({
             iaRestante={iaRestante}
             fatos={fatos}
             setFatos={setFatos}
+            muse={museDa(a)}
             aoOrganizar={() => setOrganizando(true)}
           />
         </div>

@@ -7,6 +7,7 @@ import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
 import type { DadosAnuncio } from "@/lib/anuncio";
 import { formatBRL } from "@/lib/format";
 import type { PerguntasIA } from "@/lib/ia-perguntas";
+import { CONDICOES_MUSE, type VersaoNoMuse } from "@/lib/muse";
 import { useToast } from "@/components/toaster";
 import { btnPrimary } from "@/components/ui";
 import { Grupo, Segmentado } from "@/components/ajustes";
@@ -16,6 +17,7 @@ import { FotoProduto } from "@/components/foto-produto";
 import { definirFotosVersao, renomearVersaoAnuncio, salvarAnuncio } from "../../anuncio-actions";
 import { Escrever, type Texto } from "./escrever";
 import type { FotoComUrl } from "./fotos-section";
+import { NoMuse } from "./no-muse";
 import { useEnviarFotos, useLevarFotos } from "./usar-fotos";
 
 const campo = "block w-full bg-transparent text-ink outline-none placeholder:text-ink-muted/75 disabled:opacity-50";
@@ -34,6 +36,7 @@ export function AnunciosEditor({
   iaRestante,
   fatos,
   setFatos,
+  muse,
   aoOrganizar,
 }: {
   produtoId: string;
@@ -47,6 +50,7 @@ export function AnunciosEditor({
   iaRestante: number | null;
   fatos: PerguntasIA; // o que a pessoa contou do produto, igual em todas as versões
   setFatos: (p: PerguntasIA) => void;
+  muse: { versao: VersaoNoMuse; conectado: boolean } | null; // null = versão ainda sem texto salvo, ou não deu para ler
   aoOrganizar: () => void;
 }) {
   const toast = useToast();
@@ -56,7 +60,7 @@ export function AnunciosEditor({
   const [feito, setFeito] = useState<Record<Parte, boolean>>(NADA_FEITO);
   const [escrevendo, startEscrever] = useTransition();
   const folha = useRef<HTMLDivElement>(null);
-  const { guardar, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
+  const { guardar, emDia, estado, naFila, textoAgora, mexeu } = useSalvarSozinho({ produtoId, anuncio, texto: { titulo, descricao } });
 
   // fotos da versão, na ordem. Sem escolha no banco, valem todas as do produto
   const [escolhidas, setEscolhidas] = useState(escolhidasNoBanco);
@@ -190,6 +194,21 @@ export function AnunciosEditor({
         )}
       </Grupo>
 
+      {muse && (temTexto || muse.versao.status !== "nao_marcado") && (
+        <div className="mt-5">
+          <NoMuse
+            versao={muse.versao}
+            conectado={muse.conectado}
+            condicaoSugerida={muse.versao.condicao ?? CONDICOES_MUSE.find((c) => c.id === fatos.estado)?.id ?? null}
+            antesDeMarcar={async () => {
+              await guardar(textoAgora());
+              return emDia();
+            }}
+            aoEscolherCondicao={(estado) => setFatos({ ...fatos, estado })}
+          />
+        </div>
+      )}
+
       <div className="mt-5" hidden={vista === "ver"}>
         <Escrever
           produtoId={produtoId}
@@ -307,7 +326,10 @@ function useSalvarSozinho({ produtoId, anuncio, texto }: { produtoId: string; an
     };
   }, []);
 
-  return { guardar, estado, naFila, textoAgora: () => agora.current, mexeu: () => setEstado("") };
+  // o texto da tela é o que está no banco
+  const emDia = () => salvo.current.titulo === agora.current.titulo && salvo.current.descricao === agora.current.descricao;
+
+  return { guardar, emDia, estado, naFila, textoAgora: () => agora.current, mexeu: () => setEstado("") };
 }
 
 // O nome da versão se edita ali mesmo, no topo do anúncio.
