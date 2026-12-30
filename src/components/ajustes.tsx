@@ -43,6 +43,7 @@ export function Interruptor({
   padrao,
   titulo,
   ajuda,
+  icone,
   onMudar,
   desabilitado,
 }: {
@@ -50,12 +51,15 @@ export function Interruptor({
   padrao: boolean;
   titulo: string;
   ajuda?: ReactNode;
+  // quadro de 30px antes do título, como o da LinhaLink
+  icone?: ReactNode;
   onMudar?: (ligado: boolean) => void;
   desabilitado?: boolean;
 }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-4">
-      <span className="min-w-0">
+      {icone && <span className="-mr-1 shrink-0">{icone}</span>}
+      <span className={icone ? "min-w-0 flex-1" : "min-w-0"}>
         <span className="block text-[17px] text-ink">{titulo}</span>
         {ajuda && <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{ajuda}</span>}
       </span>
@@ -96,7 +100,7 @@ export function LinhaLink({
   const classeInterna = `${classe} ${linkPendente}`;
   const conteudo = (
     <>
-      {icone && <span className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg ${tom}`}>{icone}</span>}
+      {icone && <span className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg ${tom ?? ""}`}>{icone}</span>}
       <span className="min-w-0 flex-1 truncate">{rotulo}</span>
       {detalhe && <span className="max-w-[45%] truncate text-ink-muted">{detalhe}</span>}
       {externo ? (

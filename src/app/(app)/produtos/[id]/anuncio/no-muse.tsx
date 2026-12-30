@@ -7,6 +7,7 @@ import { useAction } from "@/components/use-action";
 import { Modal } from "@/components/modal";
 import { btnGhost, btnPrimary } from "@/components/ui";
 import { Grupo, Interruptor, ItemEscolha, LinhaCampo, LinhaLink, ListaEscolha } from "@/components/ajustes";
+import { LogoMuse } from "@/components/logo-muse";
 import { SelecaoLinha } from "@/components/selecao-linha";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { desmarcarDoMuse, marcarParaMuse, publicarDeNovoNoMuse } from "../../muse-actions";
@@ -92,7 +93,7 @@ export function NoMuse({
   if (status === "publicado") {
     return (
       <Grupo titulo="Muse" semPadding>
-        {versao.link && <LinhaLink href={versao.link} externo rotulo="Publicado no Marketplace" detalhe="Ver" />}
+        {versao.link && <LinhaLink href={versao.link} externo icone={<LogoMuse />} rotulo="Publicado no Marketplace" detalhe="Ver" />}
         <button
           type="button"
           onClick={() => setConfirmando(true)}
@@ -133,6 +134,7 @@ export function NoMuse({
             name={`muse-${anuncioId}`}
             padrao={naFila}
             titulo="Publicar pelo Muse"
+            icone={<LogoMuse />}
             // o que falta trava só o ligar: tirar da fila sempre pode
             desabilitado={isPending || (!naFila && problemas.length > 0)}
             onMudar={mudar}

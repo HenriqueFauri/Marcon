@@ -14,6 +14,7 @@ Quando houver dúvida, copie o jeito da tela do mesmo tipo.
 | Um item | Produto (Estoque e Anúncio) | `src/app/(app)/produtos/[id]/page.tsx` |
 | Análise com gráficos | Relatórios | `src/app/(app)/relatorios/page.tsx` |
 | Área de configurar e publicar | Vitrine e Editar loja | `src/app/(app)/vitrine/page.tsx`, `vitrine/editar/editar-loja.tsx` |
+| Conexão com outro app | Muse | `src/app/(app)/configuracoes/muse/conectar.tsx` |
 
 ## Princípios
 
@@ -43,6 +44,7 @@ Quando houver dúvida, copie o jeito da tela do mesmo tipo.
 | Grupo de campos ou lista | `Grupo` (título pequeno em cima, rodapé opcional) | `src/components/ajustes.tsx` |
 | Liga/desliga | `Interruptor` (switch verde do iOS, `bg-positive`) | `src/components/ajustes.tsx` |
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
+| Logo de app conectado (oficial, em `public/logos`, sempre no quadro branco) | `LogoMuse` | `src/components/logo-muse.tsx` |
 | Botões | `btnPrimary` (terracota cheia, chapada, canto 9px), `btnSecondary`, `btnGhost`, `btnDanger` | `src/components/ui.tsx` |
 | Ação dentro de uma linha (Pagar, Receber, Copiar) | `btnSmall` (botão pequeno, some a cor) ou `btnSmallNeutro` (cinza pronto) | `src/components/ui.tsx` |
 | Copiar um texto pronto | `BotaoCopiar` (copia e avisa) | `src/components/botao-copiar.tsx` |

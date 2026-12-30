@@ -5,7 +5,19 @@ import { useToast } from "./toaster";
 import { btnSmallNeutro } from "./ui";
 
 // Copia um texto pronto e avisa. `children` é o rótulo do botão.
-export function BotaoCopiar({ texto, aviso, className = btnSmallNeutro, children = "Copiar" }: { texto: string; aviso: string; className?: string; children?: ReactNode }) {
+export function BotaoCopiar({
+  texto,
+  aviso,
+  className = btnSmallNeutro,
+  children = "Copiar",
+  aoCopiar,
+}: {
+  texto: string;
+  aviso: string;
+  className?: string;
+  children?: ReactNode;
+  aoCopiar?: () => void; // só quando a cópia deu certo
+}) {
   const toast = useToast();
   return (
     <button
@@ -14,6 +26,7 @@ export function BotaoCopiar({ texto, aviso, className = btnSmallNeutro, children
         try {
           await navigator.clipboard.writeText(texto);
           toast.success(aviso);
+          aoCopiar?.();
         } catch {
           toast.error("Não foi possível copiar.");
         }

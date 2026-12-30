@@ -54,7 +54,7 @@ export function ListaDoMuse({ titulo, linhas }: { titulo: string; linhas: LinhaD
           <li key={v.anuncioId} className={`relative flex items-center gap-3 px-4 py-3 transition hover:bg-fill/40 ${linkPendente}`}>
             <FotoProduto url={foto} />
             <div className="min-w-0 flex-1">
-              <Link href={`/produtos/${v.produtoId}?aba=anuncio&versao=${v.anuncioId}`} className="line-clamp-2 text-[15px] font-medium text-ink after:absolute after:inset-0">
+              <Link href={`/produtos/${v.produtoId}?aba=anuncio&versao=${v.anuncioId}`} className="line-clamp-2 text-[16px] font-medium leading-snug text-ink after:absolute after:inset-0 sm:text-[17px]">
                 {v.titulo ?? v.produtoNome}
               </Link>
               <p className="mt-0.5 text-[13px] text-ink-muted">

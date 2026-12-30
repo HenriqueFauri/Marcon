@@ -8,16 +8,23 @@ import { Modal } from "@/components/modal";
 import { BotaoCopiar } from "@/components/botao-copiar";
 import { RotuloAcao } from "@/components/rotulo-acao";
 import { Grupo, LinhaLink } from "@/components/ajustes";
+import { IconCheck } from "@/components/icons";
+import { LogoMuse } from "@/components/logo-muse";
 import { btnDanger, btnGhost, btnPrimary, btnSmall, btnSmallNeutro } from "@/components/ui";
 import { gerarChaveMuse, revogarChaveMuse } from "../../produtos/muse-actions";
 
-// Conectar o Muse à loja: um texto para mandar no chat dele e uma chave para colar quando ele pedir.
+const SITE_DO_MUSE = "https://muse.ai";
+
+// Conectar o Muse à loja e, depois de conectado, pedir para ele publicar. "Ligado" só quando o Muse já usou a
+// chave: gerar a chave não conecta nada.
 export function ConectarMuse({
   chave,
+  fila,
   mensagemParaConectar,
   mensagemParaPublicar,
 }: {
   chave: { prefixo: string; ultimoUso: string | null } | null;
+  fila: { total: number; prontos: number } | null; // null: não deu para ler
   mensagemParaConectar: string;
   mensagemParaPublicar: string;
 }) {
@@ -25,7 +32,11 @@ export function ConectarMuse({
   const { isPending, run } = useAction();
   // só existe aqui: o servidor não devolve a chave de novo
   const [nova, setNova] = useState<string | null>(null);
+  const [copiouTexto, setCopiouTexto] = useState(false);
   const [janela, setJanela] = useState<"trocar" | "desligar" | null>(null);
+
+  // logo depois de trocar, `chave` ainda é a antiga até a tela reler: a nova precisa continuar à vista
+  const ligado = !!chave?.ultimoUso && (!nova || nova.startsWith(chave.prefixo));
 
   function gerar() {
     run(
@@ -48,6 +59,7 @@ export function ConectarMuse({
     run(revogarChaveMuse, {
       onSuccess: () => {
         setNova(null);
+        setCopiouTexto(false);
         setJanela(null);
         router.refresh();
       },
@@ -56,53 +68,50 @@ export function ConectarMuse({
 
   return (
     <div className="flex flex-col gap-7">
-      <Grupo titulo="Conectar" semPadding>
-        <Passo n={1} titulo="Mande este texto pro Muse" detalhe={<Previa texto={mensagemParaConectar} />}>
-          <BotaoCopiar texto={mensagemParaConectar} aviso="Texto copiado. Agora cole no Muse." />
-        </Passo>
-        <Passo
-          n={2}
-          titulo="Cole a chave quando ele pedir"
-          detalhe={
-            nova ? (
-              <span className="block break-all font-mono text-ink">{nova}</span>
-            ) : chave ? (
-              `Chave ${chave.prefixo}... ${chave.ultimoUso ? `usada em ${chave.ultimoUso}` : "ainda não usada"}`
+      <Grupo semPadding>
+        <div className="flex items-center gap-3 p-4">
+          <LogoMuse tamanho="cartao" />
+          <span className="min-w-0 flex-1">
+            <b className="block truncate text-[17px] font-semibold text-ink">Muse da Meta</b>
+            {ligado ? (
+              <span className="block text-[13px] text-ink-muted">
+                <span className="font-medium text-positive">Ligado</span> · Último uso em {chave?.ultimoUso}
+              </span>
             ) : (
-              "Use a tela segura do Muse, nunca o chat"
-            )
-          }
-          extra={
-            nova && (
-              <>
-                <p className="text-[13px] text-warning">Copie agora. Ela não aparece de novo.</p>
-                <BotaoCopiar texto={nova} aviso="Chave copiada." className={`${btnPrimary} max-sm:w-full`}>
-                  Copiar chave
-                </BotaoCopiar>
-              </>
-            )
-          }
-        >
-          {nova ? null : chave ? (
+              <span className="block text-[13px] text-ink-muted">Publica seus anúncios no Marketplace</span>
+            )}
+          </span>
+        </div>
+        <div className="border-t border-line">
+          <LinhaLink href={SITE_DO_MUSE} externo rotulo="Abrir o Muse" />
+        </div>
+      </Grupo>
+
+      {ligado ? (
+        <Publicar fila={fila} mensagem={mensagemParaPublicar} />
+      ) : (
+        <Conectar
+          nova={nova}
+          chave={chave}
+          copiouTexto={copiouTexto}
+          aoCopiarTexto={() => setCopiouTexto(true)}
+          mensagem={mensagemParaConectar}
+          gerando={isPending}
+          aoGerar={gerar}
+          aoGerarOutra={() => setJanela("trocar")}
+        />
+      )}
+
+      {ligado && (
+        <Grupo titulo="Chave de acesso" semPadding>
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1 truncate text-[17px] text-ink">{chave?.prefixo}...</span>
             <button type="button" onClick={() => setJanela("trocar")} className={btnSmallNeutro}>
               Trocar
             </button>
-          ) : (
-            <button type="button" onClick={gerar} disabled={isPending} className={`${btnSmall} bg-botao`}>
-              <RotuloAcao pendente={isPending} ocupado="Gerando">
-                Gerar chave
-              </RotuloAcao>
-            </button>
-          )}
-        </Passo>
-      </Grupo>
-
-      <Grupo titulo="Publicar" semPadding>
-        <Passo titulo="Peça pro Muse publicar a fila" detalhe={<Previa texto={mensagemParaPublicar} />}>
-          <BotaoCopiar texto={mensagemParaPublicar} aviso="Pedido copiado. Agora cole no Muse." />
-        </Passo>
-        <LinhaLink href="/produtos/muse" rotulo="Ver a fila" />
-      </Grupo>
+          </div>
+        </Grupo>
+      )}
 
       {chave && (
         <div className="flex justify-center">
@@ -131,25 +140,116 @@ export function ConectarMuse({
   );
 }
 
-// O começo do texto, para saber o que vai colado; o botão copia inteiro
-function Previa({ texto }: { texto: string }) {
-  return <span className="line-clamp-2">{texto}</span>;
+function Conectar({
+  nova,
+  chave,
+  copiouTexto,
+  aoCopiarTexto,
+  mensagem,
+  gerando,
+  aoGerar,
+  aoGerarOutra,
+}: {
+  nova: string | null;
+  chave: { prefixo: string } | null;
+  copiouTexto: boolean;
+  aoCopiarTexto: () => void;
+  mensagem: string;
+  gerando: boolean;
+  aoGerar: () => void;
+  aoGerarOutra: () => void;
+}) {
+  // quem já tem chave passou do primeiro passo
+  const mandou = copiouTexto || !!chave || !!nova;
+  return (
+    <Grupo titulo={`Conectar · ${mandou ? 1 : 0} de 2`} rodape="Fica ligado quando o Muse usar a chave." semPadding>
+      <Passo
+        feito={mandou}
+        titulo="Mande o convite"
+        detalhe="Cole na conversa com o Muse"
+        acao={
+          <BotaoCopiar texto={mensagem} aviso="Convite copiado. Agora cole no Muse." aoCopiar={aoCopiarTexto} className={mandou ? btnSmallNeutro : `${btnSmall} bg-botao`}>
+            Copiar
+          </BotaoCopiar>
+        }
+      />
+      <Passo
+        feito={false}
+        titulo="Cole a chave"
+        detalhe={nova ? "Copie agora. Ela não aparece de novo." : chave ? "Ainda não foi usada. Perdeu? Gere outra." : "Só na tela segura do Muse"}
+        acao={
+          nova ? null : chave ? (
+            <button type="button" onClick={aoGerarOutra} className={btnSmallNeutro}>
+              Gerar outra
+            </button>
+          ) : (
+            <button type="button" onClick={aoGerar} disabled={gerando} className={mandou ? `${btnSmall} bg-botao` : btnSmallNeutro}>
+              <RotuloAcao pendente={gerando} ocupado="Gerando">
+                Gerar chave
+              </RotuloAcao>
+            </button>
+          )
+        }
+      >
+        {nova && (
+          <div className="mt-3 flex flex-col gap-3">
+            <p className="break-all rounded-2xl bg-fill px-4 py-3 font-mono text-[13px] text-ink">{nova}</p>
+            <BotaoCopiar texto={nova} aviso="Chave copiada. Agora cole no Muse." className={`${btnPrimary} max-sm:w-full sm:self-start`}>
+              Copiar chave
+            </BotaoCopiar>
+          </div>
+        )}
+      </Passo>
+      {chave && <LinhaLink href="/produtos/muse" rotulo="Ver a fila" />}
+    </Grupo>
+  );
 }
 
-function Passo({ n, titulo, detalhe, extra, children }: { n?: number; titulo: string; detalhe: ReactNode; extra?: ReactNode; children?: ReactNode }) {
+function Publicar({ fila, mensagem }: { fila: { total: number; prontos: number } | null; mensagem: string }) {
+  if (fila?.total === 0) {
+    return (
+      <Grupo titulo="Publicar" rodape="Abra o anúncio de um produto e ligue Publicar pelo Muse." semPadding>
+        <LinhaLink href="/produtos" rotulo="Escolher um produto" />
+        <LinhaLink href="/produtos/muse" rotulo="Fila" detalhe="Vazia" />
+      </Grupo>
+    );
+  }
+  const parado = fila?.prontos === 0;
+  return (
+    <Grupo titulo="Publicar" rodape={parado ? "Falta completar os anúncios da fila antes de publicar." : "O Muse confirma com você antes de publicar."} semPadding>
+      <LinhaLink href="/produtos/muse" rotulo="Fila" detalhe={fila ? (fila.total === 1 ? "1 anúncio" : `${fila.total} anúncios`) : undefined} />
+      {!parado && (
+        <div className="border-t border-line p-4">
+          <BotaoCopiar texto={mensagem} aviso="Pedido copiado. Agora cole no Muse." className={`${btnPrimary} w-full`}>
+            Copiar pedido pro Muse
+          </BotaoCopiar>
+        </div>
+      )}
+    </Grupo>
+  );
+}
+
+// Mesmo desenho dos Primeiros passos do Início: círculo vazio até fazer, verde com check depois.
+function Passo({ feito, titulo, detalhe, acao, children }: { feito: boolean; titulo: string; detalhe: ReactNode; acao?: ReactNode; children?: ReactNode }) {
   return (
     <div className="border-t border-line px-4 py-3 first:border-t-0">
       <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${feito ? "bg-tile-positive text-on-tile-positive" : "border border-line-strong"}`}
+        >
+          {feito && <IconCheck width={14} height={14} strokeWidth={2.6} />}
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[17px] text-ink">
-            {n && <span className="tabular-nums text-ink-muted">{n}. </span>}
+          <p className={`text-[17px] leading-snug ${feito ? "text-ink-muted" : "text-ink"}`}>
             {titulo}
+            {feito && <span className="sr-only"> (feito)</span>}
           </p>
-          <div className="mt-0.5 text-[13px] leading-snug text-ink-muted">{detalhe}</div>
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-muted">{detalhe}</p>
         </div>
-        {children}
+        {acao}
       </div>
-      {extra && <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">{extra}</div>}
+      {children}
     </div>
   );
 }

@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { capasDosProdutos } from "@/lib/capas-produto";
-import { EmptyState, ErrorMessage, PageHeader, btnPrimary } from "@/components/ui";
+import { EmptyState, ErrorMessage, PageHeader, btnPrimary, btnSecondary } from "@/components/ui";
+import { Grupo, LinhaLink } from "@/components/ajustes";
 import { BotaoCopiar } from "@/components/botao-copiar";
+import { LogoMuse } from "@/components/logo-muse";
 import { conexaoMuse, situacaoMuse } from "../muse-actions";
 import { ListaDoMuse, RelerAoVoltar } from "./lista";
 
@@ -14,11 +16,17 @@ export default async function MusePage() {
   const supabase = await createClient();
   const [situacao, conexao] = await Promise.all([situacaoMuse(), conexaoMuse()]);
   const back = { href: "/produtos", label: "Produtos" };
+  const titulo = (
+    <span className="flex items-center gap-2.5">
+      <LogoMuse tamanho="titulo" />
+      Muse
+    </span>
+  );
 
   if (!situacao.ok) {
     return (
       <div className="mx-auto max-w-4xl">
-        <PageHeader title="Muse" back={back} />
+        <PageHeader title={titulo} back={back} />
         <ErrorMessage>{situacao.error}</ErrorMessage>
       </div>
     );
@@ -47,14 +55,27 @@ export default async function MusePage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Muse" back={back} action={acao} />
+      <PageHeader title={titulo} back={back} action={acao} />
       <RelerAoVoltar />
       {linhas.length === 0 ? (
-        <EmptyState title="Nenhum anúncio no Muse" description="Abra o anúncio de um produto e ligue Publicar pelo Muse." />
+        <EmptyState
+          title="Nenhum anúncio no Muse"
+          description="Abra o anúncio de um produto e ligue Publicar pelo Muse."
+          action={
+            <Link href="/produtos" className={acao ? btnSecondary : btnPrimary}>
+              Escolher um produto
+            </Link>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-7">
           <ListaDoMuse titulo="Na fila" linhas={fila} />
           <ListaDoMuse titulo="Publicados" linhas={publicados} />
+          {conectado && (
+            <Grupo semPadding>
+              <LinhaLink href="/configuracoes/muse" rotulo="Conexão com o Muse" />
+            </Grupo>
+          )}
         </div>
       )}
     </div>

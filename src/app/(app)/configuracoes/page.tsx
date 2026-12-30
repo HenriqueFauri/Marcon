@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconBell, IconDocumento, IconMegaphone, IconReceipt, IconSparkles, IconWallet } from "@/components/icons";
+import { IconBell, IconDocumento, IconMegaphone, IconReceipt, IconWallet } from "@/components/icons";
+import { LogoMuse } from "@/components/logo-muse";
 import { btnSmallNeutro } from "@/components/ui";
 import { lerPreferencias, GRUPOS } from "@/lib/notificacoes";
 import { BuscaAjustes } from "./busca";
@@ -66,7 +67,7 @@ export default async function ConfiguracoesPage() {
             <LinhaLink href="/configuracoes/pagamentos" icone={<IconWallet width={17} height={17} />} tom="bg-tile-positive text-on-tile-positive" rotulo="Pagamentos" />
             <LinhaLink href="/configuracoes/canais" icone={<IconMegaphone width={17} height={17} />} tom="bg-tile-warning text-on-tile-warning" rotulo="Canais de venda" />
             {muse.ok && (
-              <LinhaLink href="/configuracoes/muse" icone={<IconSparkles width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Muse" detalhe={muse.chave ? "Ligado" : undefined} />
+              <LinhaLink href="/configuracoes/muse" icone={<LogoMuse />} rotulo="Muse" detalhe={muse.chave ? (muse.chave.ultimoUsoEm ? "Ligado" : "Falta conectar") : undefined} />
             )}
             <LinhaLink href="/configuracoes/avisos" icone={<IconBell width={17} height={17} />} tom="bg-tile-danger text-on-tile-danger" rotulo="Notificações" detalhe={avisos === 1 ? "1 ligada" : `${avisos} ligadas`} />
           </Grupo>
