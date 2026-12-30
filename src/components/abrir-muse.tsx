@@ -25,7 +25,7 @@ function copiarNaHora(texto: string) {
 }
 
 // Copia o texto e abre o Muse no mesmo toque: lá é só colar.
-export function CopiarEAbrirMuse({ texto, aviso, aoCopiar }: { texto: string; aviso: string; aoCopiar?: () => void }) {
+export function CopiarEAbrirMuse({ texto, aviso, aoCopiar, aoFalhar }: { texto: string; aviso: string; aoCopiar?: () => void; aoFalhar?: () => void }) {
   const toast = useToast();
   const [falhou, setFalhou] = useState(false);
 
@@ -38,6 +38,7 @@ export function CopiarEAbrirMuse({ texto, aviso, aoCopiar }: { texto: string; av
       if (aoCopiar) setTimeout(aoCopiar, 600);
     } catch {
       setFalhou(true);
+      aoFalhar?.();
     }
   }
 

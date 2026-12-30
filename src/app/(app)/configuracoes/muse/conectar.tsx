@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/lib/action";
@@ -21,6 +21,8 @@ export function ConectarMuse({ chave, mensagemParaConectar }: { chave: { prefixo
   // só existe aqui: o servidor não devolve a chave de novo
   const [nova, setNova] = useState<string | null>(null);
   const [passo, setPasso] = useState<"convite" | "chave">("convite");
+  // sem cópia automática, ou de volta ao convite, falta um jeito de seguir sem copiar de novo
+  const [podeSeguir, setPodeSeguir] = useState(false);
   const [esperando, setEsperando] = useState(false);
   const [desligando, setDesligando] = useState(false);
 
@@ -34,6 +36,7 @@ export function ConectarMuse({ chave, mensagemParaConectar }: { chave: { prefixo
         if (!r.ok) return r;
         setNova(r.chave);
         setPasso(depois);
+        setPodeSeguir(false);
         setEsperando(false);
         return { ok: true };
       },
@@ -72,7 +75,16 @@ export function ConectarMuse({ chave, mensagemParaConectar }: { chave: { prefixo
         ilustracao={<Topo passo="1 de 2" />}
         title="Mande o convite"
         description="Cole na conversa com o Muse e envie. Depois volte aqui."
-        action={<CopiarEAbrirMuse texto={mensagemParaConectar} aviso="Convite copiado. Cole no Muse." aoCopiar={() => setPasso("chave")} />}
+        action={
+          <div className="flex flex-col items-stretch gap-2 sm:items-center">
+            <CopiarEAbrirMuse texto={mensagemParaConectar} aviso="Convite copiado. Cole no Muse." aoCopiar={() => setPasso("chave")} aoFalhar={() => setPodeSeguir(true)} />
+            {podeSeguir && (
+              <button type="button" onClick={() => setPasso("chave")} className={btnGhost}>
+                Já mandei o convite
+              </button>
+            )}
+          </div>
+        }
       />
     );
   } else if (nova) {
@@ -85,8 +97,15 @@ export function ConectarMuse({ chave, mensagemParaConectar }: { chave: { prefixo
         action={
           <div className="flex flex-col items-stretch gap-2 sm:items-center">
             <CopiarEAbrirMuse texto={nova} aviso="Chave copiada. Cole no Muse." aoCopiar={() => setEsperando(true)} />
-            {esperando && <Esperando />}
-            <button type="button" onClick={() => setPasso("convite")} className={btnGhost}>
+            {esperando && <Esperando aoParar={() => setEsperando(false)} />}
+            <button
+              type="button"
+              onClick={() => {
+                setPodeSeguir(true);
+                setPasso("convite");
+              }}
+              className={btnGhost}
+            >
               Voltar ao convite
             </button>
           </div>
@@ -164,14 +183,15 @@ function Topo({ passo }: { passo?: string }) {
 }
 
 // Com o Muse aberto ao lado, a tela vira "ligado" sozinha. Para depois de dois minutos: voltar à aba também relê.
-function Esperando() {
+function Esperando({ aoParar }: { aoParar: () => void }) {
   const router = useRouter();
+  const parar = useEffectEvent(aoParar);
   useEffect(() => {
     let vezes = 0;
     const relogio = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       router.refresh();
-      if (++vezes >= 24) clearInterval(relogio);
+      if (++vezes >= 24) parar();
     }, 5000);
     return () => clearInterval(relogio);
   }, [router]);

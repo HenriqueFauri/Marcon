@@ -54,5 +54,5 @@ export function CartaoDaFila({ conectado, fila, mensagem }: { conectado: boolean
       </>,
     );
   }
-  return cartao(fila.length === 1 ? "Falta completar o anúncio" : `Falta completar ${fila.length} anúncios`, "Toque nele na lista pra arrumar.");
+  return cartao(fila.length === 1 ? "Falta completar o anúncio" : `Falta completar ${fila.length} anúncios`, "Toque no anúncio pra arrumar.");
 }
