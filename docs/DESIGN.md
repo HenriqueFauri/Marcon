@@ -45,6 +45,7 @@ Quando houver dúvida, copie o jeito da tela do mesmo tipo.
 | Linha que navega | `LinhaLink` (ícone em quadrado colorido, detalhe cinza, `›`) | `src/components/ajustes.tsx` |
 | Botões | `btnPrimary` (terracota cheia, chapada, canto 9px), `btnSecondary`, `btnGhost`, `btnDanger` | `src/components/ui.tsx` |
 | Ação dentro de uma linha (Pagar, Receber, Copiar) | `btnSmall` (botão pequeno, some a cor) ou `btnSmallNeutro` (cinza pronto) | `src/components/ui.tsx` |
+| Copiar um texto pronto | `BotaoCopiar` (copia e avisa) | `src/components/botao-copiar.tsx` |
 | Quatro números de um mesmo período | `FaixaNumeros` (uma faixa só; com `href`, o número leva à lista dele; o primeiro é o principal; no celular o primeiro ocupa a linha e os outros dividem colunas). Nunca grade 2x2 de cartões | `src/components/ui.tsx` |
 | Período | `PeriodoMenu` (mês com setas e menu: Este mês, 3, 6, 12 meses, Tudo, Escolher datas) e `FormDatas` para o intervalo | `src/components/seletor-periodo.tsx` |
 | Qualquer menu que abre por cima (lista suspensa no computador, folha de baixo no celular) | `MenuPopover` com `ItemMenu` (links que mudam a URL; `contagem` mostra quantos) | `src/components/menu-popover.tsx` |

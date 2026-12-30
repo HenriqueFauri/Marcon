@@ -28,6 +28,7 @@ import { Movimento } from "./movimento";
 import { MaisAcoes } from "./mais-acoes";
 import { VariacoesSection } from "./variacoes-section";
 import { AnunciosVersoes } from "./anuncio/versoes";
+import { conexaoMuse, situacaoMuse } from "../muse-actions";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -49,12 +50,13 @@ export default async function ProdutoDetalhePage({ params, searchParams }: PageP
   const aba = sp.aba === "anuncio" ? "anuncio" : "estoque";
   const supabase = await createClient();
 
-  const [{ data: produto }, { data: variacoesData }, capas, estoque, anuncio] = await Promise.all([
+  const [{ data: produto }, { data: variacoesData }, capas, estoque, anuncio, muse] = await Promise.all([
     supabase.from("produtos_com_estoque").select("*, categorias(nome)").eq("id", id).maybeSingle(),
     supabase.from("produto_variacoes").select("*").eq("produto_id", id).order("nome_combinacao"),
     capasDosProdutos(supabase, [id]),
     aba === "estoque" ? carregarEstoque(supabase, id) : null,
     aba === "anuncio" ? carregarAnuncio(supabase, id) : null,
+    aba === "anuncio" ? carregarMuse(id) : null,
   ]);
 
   if (!produto) notFound();
@@ -90,6 +92,8 @@ export default async function ProdutoDetalhePage({ params, searchParams }: PageP
               maxFotos={anuncio.maxFotos}
               iaDisponivel={iaDisponivel()}
               iaRestante={anuncio.iaRestante}
+              muse={muse}
+              versaoInicial={typeof sp.versao === "string" ? sp.versao : null}
               dados={{
                 nome: p.nome,
                 marca: p.marca,
@@ -320,6 +324,12 @@ async function carregarEstoque(supabase: Supabase, id: string) {
     movimentos: (movimentos ?? []) as MovimentoEstoque[],
     fornecedores: (fornecedores ?? []) as Pick<Fornecedor, "id" | "nome">[],
   };
+}
+
+// O que vai para o Muse. Se não der para ler, a aba Anúncio aparece sem ele.
+async function carregarMuse(id: string) {
+  const [situacao, conexao] = await Promise.all([situacaoMuse(id), conexaoMuse()]);
+  return situacao.ok ? { versoes: situacao.versoes, conectado: conexao.ok && !!conexao.chave } : null;
 }
 
 // Fotos (com a URL assinada), as versões de anúncio do produto (da mais antiga à mais nova) e a escolha de fotos de cada uma.

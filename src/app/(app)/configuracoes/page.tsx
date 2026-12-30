@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Grupo, LinhaLink } from "@/components/ajustes";
-import { IconBell, IconDocumento, IconMegaphone, IconReceipt, IconWallet } from "@/components/icons";
+import { IconBell, IconDocumento, IconMegaphone, IconReceipt, IconSparkles, IconWallet } from "@/components/icons";
 import { btnSmallNeutro } from "@/components/ui";
 import { lerPreferencias, GRUPOS } from "@/lib/notificacoes";
 import { BuscaAjustes } from "./busca";
+import { conexaoMuse } from "../produtos/muse-actions";
 import { CartaoConta } from "./conta";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -29,7 +30,10 @@ export default async function ConfiguracoesPage() {
   const nome = texto("nome") || texto("full_name") || texto("name");
   const negocio = texto("nome_negocio") || "Sua loja";
   const logoPath = texto("empresa_logo_path");
-  const { data: logo } = logoPath ? await supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600) : { data: null };
+  const [{ data: logo }, muse] = await Promise.all([
+    logoPath ? supabase.storage.from("logo-empresa").createSignedUrl(logoPath, 3600) : { data: null },
+    conexaoMuse(),
+  ]);
 
   // o que vai no recibo: quantos dados ainda faltam
   const faltam = [
@@ -61,6 +65,9 @@ export default async function ConfiguracoesPage() {
           <Grupo titulo="Vendas" semPadding>
             <LinhaLink href="/configuracoes/pagamentos" icone={<IconWallet width={17} height={17} />} tom="bg-tile-positive text-on-tile-positive" rotulo="Pagamentos" />
             <LinhaLink href="/configuracoes/canais" icone={<IconMegaphone width={17} height={17} />} tom="bg-tile-warning text-on-tile-warning" rotulo="Canais de venda" />
+            {muse.ok && (
+              <LinhaLink href="/configuracoes/muse" icone={<IconSparkles width={17} height={17} />} tom="bg-fill-strong text-ink" rotulo="Muse" detalhe={muse.chave ? "Ligado" : undefined} />
+            )}
             <LinhaLink href="/configuracoes/avisos" icone={<IconBell width={17} height={17} />} tom="bg-tile-danger text-on-tile-danger" rotulo="Notificações" detalhe={avisos === 1 ? "1 ligada" : `${avisos} ligadas`} />
           </Grupo>
 

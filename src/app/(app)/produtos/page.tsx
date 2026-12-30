@@ -42,7 +42,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
 
   const supabase = await createClient();
   const desde = somarDias(hojeISO(), -DIAS);
-  const [{ data, error }, capasLidas, comAnuncio, vendidos, { data: fornecedoresData }] = await Promise.all([
+  const [{ data, error }, capasLidas, comAnuncio, vendidos, { data: fornecedoresData }, { count: noMuse }] = await Promise.all([
     supabase.from("produtos_com_estoque").select("*, categorias(nome)").order("nome"),
     lerCapas(supabase),
     // quem tem algum anúncio escrito; se a leitura falhar, a tela não acusa ninguém de estar sem
@@ -68,6 +68,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
       })
       .catch(() => null),
     supabase.from("fornecedores").select("id, nome").order("nome"),
+    // anúncios marcados para o Muse; sem a tabela (0092), a contagem vem nula
+    supabase.from("muse_fila").select("id", { count: "exact", head: true }),
   ]);
 
   const novo = (
@@ -150,6 +152,11 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
                 {f.label}
               </ItemMenu>
             ))}
+            {!!noMuse && (
+              <ItemMenu href="/produtos/muse" contagem={noMuse} substituir={false}>
+                No Muse
+              </ItemMenu>
+            )}
           </MenuPopover>
           <TrocaVista vista={vista} />
         </div>
