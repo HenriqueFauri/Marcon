@@ -164,6 +164,8 @@ begin
 end;
 $$;
 
+revoke execute on function salvar_anuncio_versao(uuid, uuid, uuid, uuid, text, text, text) from public, anon;
+grant execute on function salvar_anuncio_versao(uuid, uuid, uuid, uuid, text, text, text) to authenticated;
 revoke execute on function muse_marcar(uuid, text) from public, anon;
 revoke execute on function muse_situacao(uuid) from public, anon;
 revoke execute on function muse_fila_do_dono(uuid, integer) from public, anon, authenticated;
