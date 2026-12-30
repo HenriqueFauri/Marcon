@@ -108,6 +108,7 @@ export function Escrever({
   const acabou = iaRestante === 0;
   const parado = escrevendo || acabou;
   const mostrarDados = aberto || !temTexto;
+  const temResposta = temTexto && respostas.some((r) => r.trim()); // resposta digitada entra em qualquer botão de escrever, para não se perder
 
   function comIA(qual: string, ajuste: AjusteTexto | null, comFatos = p, aoDar?: () => void) {
     setPedido(qual);
@@ -130,13 +131,12 @@ export function Escrever({
     });
   }
 
-  // a resposta entra na ficha, na frente, para valer também nas próximas escritas
+  // a resposta entra na descrição do fornecedor, na frente, para valer também nas próximas escritas
   function responder() {
     const novas = perguntas.flatMap((q, i) => (respostas[i]?.trim() ? [`${q} ${respostas[i].trim()}`] : []));
     const somar = (f: PerguntasIA) => ({ ...f, dica: [...novas, f.dica].filter(Boolean).join("\n") });
     if (somar(p).dica.length > LIMITE_DICA) {
-      toast.error(`A ficha passou de ${LIMITE_DICA} caracteres. Encurte a ficha para caber a resposta.`);
-      setAberto(true);
+      toast.error(`A descrição do fornecedor passou de ${LIMITE_DICA.toLocaleString("pt-BR")} caracteres. Encurte para caber a resposta.`);
       return;
     }
     // só grava quando o texto chega: se a IA falhar, tocar de novo não repete a resposta
@@ -193,7 +193,7 @@ export function Escrever({
                     />
                   </Field>
                 ))}
-                <button type="button" onClick={responder} disabled={parado || !respostas.some((r) => r.trim())} className={`${btnSecondary} sm:self-start`}>
+                <button type="button" onClick={responder} disabled={parado || !temResposta} className={`${btnSecondary} sm:self-start`}>
                   <RotuloAcao pendente={escrevendo && pedido === "respostas"} ocupado="Escrevendo...">
                     Reescrever com as respostas
                   </RotuloAcao>
@@ -201,16 +201,36 @@ export function Escrever({
               </div>
             </Field>
           )}
-          <button
-            type="button"
-            aria-expanded={aberto}
-            onClick={() => setAberto(!aberto)}
-            className="-mb-1 flex items-center justify-between gap-3 border-t border-line pt-4 text-left text-[17px] text-ink"
-          >
-            Tipo de texto e dados
-            <IconChevronDown width={18} height={18} className={`shrink-0 text-ink-muted transition ${aberto ? "rotate-180" : ""}`} />
-          </button>
         </>
+      )}
+
+      {/* sempre à vista: é o que mais melhora o texto. Colagem longa rola dentro do campo, para não empurrar o resto. */}
+      {iaDisponivel && (
+        <Field
+          label="Descrição do fornecedor"
+          hint={p.dica.length >= LIMITE_DICA ? `Chegou ao limite de ${LIMITE_DICA.toLocaleString("pt-BR")} caracteres. O que passou ficou de fora.` : undefined}
+        >
+          <AutoTextarea
+            rows={3}
+            value={p.dica}
+            onChange={(e) => setFatos({ ...p, dica: e.target.value })}
+            maxLength={LIMITE_DICA}
+            placeholder="Cole aqui ou conte: medidas, material, voltagem"
+            className={`${inputClass} max-h-60 overflow-y-auto!`}
+          />
+        </Field>
+      )}
+
+      {iaDisponivel && temTexto && (
+        <button
+          type="button"
+          aria-expanded={aberto}
+          onClick={() => setAberto(!aberto)}
+          className="-mb-1 flex items-center justify-between gap-3 border-t border-line pt-4 text-left text-[17px] text-ink"
+        >
+          Tipo de texto e dados
+          <IconChevronDown width={18} height={18} className={`shrink-0 text-ink-muted transition ${aberto ? "rotate-180" : ""}`} />
+        </button>
       )}
 
       {(mostrarDados || !iaDisponivel) && (
@@ -253,38 +273,29 @@ export function Escrever({
                   className={inputClass}
                 />
               </Field>
-              <Field label="Ficha do produto">
-                <AutoTextarea
-                  rows={3}
-                  value={p.dica}
-                  onChange={(e) => setFatos({ ...p, dica: e.target.value })}
-                  maxLength={LIMITE_DICA}
-                  placeholder="Cole a ficha do fornecedor ou conte: medidas, material, voltagem"
-                  className={inputClass}
-                />
-              </Field>
             </>
           )}
-          <div className="flex flex-col items-center gap-3 sm:flex-row">
-            <button
-              type="button"
-              onClick={iaDisponivel ? () => comIA("texto", null) : semIA}
-              disabled={iaDisponivel && parado}
-              className={`${temTexto ? btnSecondary : btnPrimary} max-sm:w-full`}
-            >
-              <IconSparkles width={16} height={16} />
-              <RotuloAcao pendente={escrevendo && pedido === "texto"} ocupado="Escrevendo...">
-                {iaDisponivel ? (temTexto ? "Escrever outro texto" : "Escrever anúncio") : temTexto ? "Gerar outro texto" : "Gerar texto"}
-              </RotuloAcao>
-            </button>
-            {iaDisponivel && (
-              <button type="button" onClick={semIA} disabled={escrevendo} className="py-1 text-[14px] font-medium text-brand-text hover:underline disabled:opacity-50">
-                Usar um modelo, sem IA
-              </button>
-            )}
-          </div>
         </>
       )}
+
+      <div className="flex flex-col items-center gap-3 sm:flex-row">
+        <button
+          type="button"
+          onClick={!iaDisponivel ? semIA : temResposta ? responder : () => comIA("texto", null)}
+          disabled={iaDisponivel && parado}
+          className={`${temTexto ? btnSecondary : btnPrimary} max-sm:w-full`}
+        >
+          <IconSparkles width={16} height={16} />
+          <RotuloAcao pendente={escrevendo && pedido === "texto"} ocupado="Escrevendo...">
+            {iaDisponivel ? (temTexto ? "Escrever outro texto" : "Escrever anúncio") : temTexto ? "Gerar outro texto" : "Gerar texto"}
+          </RotuloAcao>
+        </button>
+        {iaDisponivel && mostrarDados && (
+          <button type="button" onClick={semIA} disabled={escrevendo} className="py-1 text-[14px] font-medium text-brand-text hover:underline disabled:opacity-50">
+            Usar um modelo, sem IA
+          </button>
+        )}
+      </div>
     </Grupo>
   );
 }

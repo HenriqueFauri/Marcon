@@ -86,7 +86,10 @@ for (const ruim of [
   test(`tira: ${ruim}`, () => assert.equal(limpar(`${BASE} ${ruim}\n• Tampa que vira copo`).descricao, `${BASE}\n• Tampa que vira copo`));
 
 test("garantia fica quando o vendedor informou", () => {
-  assert.ok(limpar(`${BASE}\nTem garantia.`, produto({}, { dica: "Tem garantia." })).descricao.includes("Tem garantia."));
+  assert.ok(limpar(`${BASE}\nTem garantia.`, produto({}, { garantia: true })).descricao.includes("Tem garantia."));
+  // garantia e frete grátis colados são da loja do fornecedor
+  const forn = { dica: "Garantia de 12 meses. Frete grátis." };
+  assert.equal(limpar(`${BASE}\nGarantia de 12 meses.\nFrete grátis.`, produto({}, forn)).descricao, BASE);
 });
 
 test("medidas, voltagem e nomes de modelo passam inteiros", () => {
@@ -118,6 +121,11 @@ test("expressão que é do próprio produto fica", () => {
 test("linha legítima com número, arroba ou Pix fica", () => {
   const ok = `${BASE}\n• QR code para receber Pix no balcão\n• 100W RMS @4ohms\n• Gol 1.0 08 2008-2012\n• Lixas 80 1000 1200\n• Código 0242235666\n• Código de barras 7891999991234\n• Fio de 1,50 m, vendido por 12,50 m`;
   assert.equal(limpar(ok).descricao, ok);
+});
+
+test("descrição longa do fornecedor chega inteira até o limite", () => {
+  const p = montarPedido(produto({}, { dica: `${"a".repeat(4995)} FIM ${"b".repeat(50)}` }), "abc", 0);
+  assert.ok(p.includes("FIM") && !p.includes("b".repeat(5)));
 });
 
 test("link e telefone da ficha não ganham passe livre", () => {

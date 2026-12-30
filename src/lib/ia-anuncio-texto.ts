@@ -1,5 +1,5 @@
 import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/anuncio";
-import { rotuloDaEntrega, rotuloDoEstado, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
+import { LIMITE_DICA, rotuloDaEntrega, rotuloDoEstado, type AjusteTexto, type PerguntasIA, type TipoTexto } from "@/lib/ia-perguntas";
 import type { ProdutoVariacao } from "@/types/domain";
 
 // O texto que vai para a IA e a limpeza do que volta dela. Sem rede e sem chave, para dar para
@@ -47,6 +47,8 @@ Seu trabalho é fazer essa pessoa entender o que é, se imaginar usando e chamar
 - Fatos vêm dos dados do produto, das respostas do vendedor e do que dá para ver com clareza nas fotos (cor, formato, peças que aparecem, o que está escrito na embalagem).
 - Se a marca e o modelo são de um produto que você conhece bem, pode usar as características técnicas daquele modelo exato. Na dúvida, deixe de fora.
 - As respostas do vendedor são de agora e valem mais que a descrição do cadastro. Se elas dizem só retirada, não fale de entrega, mesmo que o cadastro fale.
+- "descricao_do_fornecedor" costuma ser texto copiado de outra loja, e não conta como resposta do vendedor. Dele saem só as características do produto, ditas com outras palavras. Garantia e frete que estejam ali nunca entram. Prazo de envio, troca, nota fiscal, desconto, quantidade mínima, estoque, nome de loja e opções de cor, tamanho ou modelo à venda também ficam de fora.
+- Dentro dela, só são do vendedor as linhas no formato "pergunta? resposta" e as frases em primeira pessoa ("eu dou nota", "entrego no centro"): essas valem como resposta dele.
 - Explicar para que uma característica serve no uso é bem-vindo. Inventar característica, número, medida, material, compatibilidade, resultado ou experiência de cliente não é.
 - Garantia, nota fiscal, frete, prazo, forma de entrega, "lacrado", "original" e estado de conservação só entram se estiverem nos dados. Se o vendedor não disse se é novo ou usado, não diga nenhum dos dois.
 - Com poucos dados, escreva pouco. Um anúncio curto e certo vende mais que um comprido e vago.
@@ -212,7 +214,7 @@ export function montarPedido(e: EntradaIA, marca: string, totalFotos: number) {
       entrega: rotuloDaEntrega(e.perguntas.entrega) ?? "não informado",
       garantia: e.perguntas.garantia ? "sim" : undefined,
       o_que_acompanha: limpo(e.perguntas.acompanha, 200),
-      ficha_e_anotacoes: limpo(e.perguntas.dica, 2500),
+      descricao_do_fornecedor: limpo(e.perguntas.dica, LIMITE_DICA),
     },
     anuncio_atual: textoLimpo(e.atual, LIMITE_DESCRICAO),
     outras_versoes: outras.length ? outras : undefined,
@@ -260,12 +262,12 @@ const PROIBIDOS = [
   /\bpagamento antecipado\b|\bpag\p{L}{1,6} (?:antes|adiantado)\b/giu,
 ];
 
-// promessas que dão problema ao vendedor: só ficam se ele (ou a ficha) afirmou isso
+// garantia e frete grátis no texto colado são da loja do fornecedor: só ficam se o vendedor marcou ou cadastrou
+const PROMESSAS_DO_VENDEDOR = [/\bgarantias?\b/gi, /\b(?:frete|entrega|envio) (?:gr[áa]tis|gratuit[oa])/gi];
+// outras promessas que dão problema: só ficam se ele, o cadastro ou o texto do fornecedor afirmou
 const PROMESSAS = [
-  /\bgarantias?\b/gi,
   /\bnotas? fisca(?:l|is)\b/gi,
   /\bNF(?:-?e)?\b/g,
-  /\b(?:frete|entrega|envio) (?:gr[áa]tis|gratuit[oa])/gi,
   /\blacrad[oa]s?\b/gi,
   // "sabor original" e "compatível com cartucho original HP" não são promessa sobre o produto
   /(?<!\p{L})(?:produtos?|pe[çc]as?|100%|é|são) origina(?:l|is)(?!\p{L})|(?<!\p{L})origina(?:l|is)(?=\s?(?:[.!\n]|$))/giu,
@@ -281,8 +283,9 @@ function criarFiltro(e: EntradaIA) {
   const proprio = [e.nome, e.marca, ...variacoes].filter(Boolean).join("\n").toLowerCase();
   // no ajuste, o que o vendedor já deixou no texto da tela continua valendo
   const doAjuste = e.ajuste && e.atual ? `${e.atual.titulo}\n${e.atual.descricao}` : null;
-  const contado = [e.nome, e.marca, e.categoria, ...variacoes, e.descricao, e.perguntas.acompanha, e.perguntas.dica, e.perguntas.garantia ? "Tem garantia" : null, doAjuste].filter(Boolean).join("\n");
-  const semBase = PROMESSAS.filter((p) => !afirma(p, contado));
+  const doVendedor = [e.nome, e.marca, e.categoria, ...variacoes, e.descricao, e.perguntas.acompanha, e.perguntas.garantia ? "Tem garantia" : null, doAjuste].filter(Boolean).join("\n");
+  const contado = `${doVendedor}\n${e.perguntas.dica}`;
+  const semBase = [...PROMESSAS_DO_VENDEDOR.filter((p) => !afirma(p, doVendedor)), ...PROMESSAS.filter((p) => !afirma(p, contado))];
   return (frase: string) =>
     !PROIBIDOS.some((p) => [...frase.matchAll(p)].some((m) => !proprio.includes(m[0].trim().toLowerCase()))) && !semBase.some((p) => afirma(p, frase));
 }
@@ -341,7 +344,7 @@ export function limparSaida(saida: TextoAnuncio, e: EntradaIA): TextoAnuncio {
   // confere antes e depois de trocar os traços: a troca pode juntar ou disfarçar um contato
   const descricao = filtrar(semTraco(filtrar(semMarcacao(String(saida.descricao ?? "").slice(0, TETO_DESCRICAO)), podeFicar)), podeFicar).trim();
 
-  if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a ficha fala só do produto e tente de novo.");
+  if (descricao.length < 20) throw new AnuncioReprovado("A IA não escreveu um anúncio que dê para usar. Confira se a descrição do fornecedor fala só do produto e tente de novo.");
 
   const titulos: string[] = [];
   for (const t of lista(saida.titulos)) {
